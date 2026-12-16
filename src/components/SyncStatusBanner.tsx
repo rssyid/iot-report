@@ -30,6 +30,8 @@ type BannerState =
   | { status: "complete"; summary: string }
   | { status: "error"; error: string };
 
+type ActiveBannerState = Exclude<BannerState, { status: "idle" }>;
+
 export default function SyncStatusBanner() {
   const [jobs, setJobs] = useState<Record<SyncKind, BannerState>>({
     rainfall: { status: "idle" },
@@ -173,7 +175,7 @@ export default function SyncStatusBanner() {
   }, []);
 
   const activeEntries = (Object.entries(jobs) as Array<[SyncKind, BannerState]>).filter(
-    ([, item]) => item.status !== "idle"
+    (entry): entry is [SyncKind, ActiveBannerState] => entry[1].status !== "idle"
   );
 
   if (activeEntries.length === 0) return null;
