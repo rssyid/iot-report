@@ -12,6 +12,9 @@ import {
 } from "lucide-react";
 import EditStationModal, { StationItem } from "@/components/EditStationModal";
 import SettingNavTabs from "@/components/SettingNavTabs";
+import PageHeader from "@/components/ui/PageHeader";
+import PanelCard from "@/components/ui/PanelCard";
+import InlineAlert from "@/components/ui/InlineAlert";
 
 type CompanyOption = {
   company_code: string;
@@ -22,6 +25,7 @@ export default function SettingStationsPage() {
   const [companies, setCompanies] = useState<CompanyOption[]>([]);
   const [stations, setStations] = useState<StationItem[]>([]);
   const [isStationsLoading, setIsStationsLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [editingStation, setEditingStation] = useState<StationItem | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
@@ -32,11 +36,16 @@ export default function SettingStationsPage() {
 
   const loadData = async () => {
     setIsStationsLoading(true);
+    setFetchError(null);
     try {
       const [cRes, sRes] = await Promise.all([
         fetch(`/api/companies?_t=${Date.now()}`, { cache: "no-store" }),
         fetch(`/api/stations?_t=${Date.now()}`, { cache: "no-store" }),
       ]);
+      if (!cRes.ok || !sRes.ok) {
+        const failedStatus = !cRes.ok ? cRes.status : sRes.status;
+        throw new Error(`Gagal memuat data stasiun curah hujan (HTTP ${failedStatus}).`);
+      }
       const cJson = await cRes.json();
       const sJson = await sRes.json();
 
@@ -44,6 +53,9 @@ export default function SettingStationsPage() {
       if (sJson.data) setStations(sJson.data);
     } catch (err) {
       console.error("Error loading station data:", err);
+      setFetchError(
+        err instanceof Error ? err.message : "Gagal memuat data stasiun curah hujan."
+      );
     } finally {
       setIsStationsLoading(false);
     }
@@ -103,31 +115,31 @@ export default function SettingStationsPage() {
   return (
     <div className="min-h-screen pb-16 text-black">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-40 bg-[#FFFDF5] border-b-[3px] border-black shadow-[0px_4px_0px_0px_#000]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FFE600] text-black border-2 border-black shadow-[3px_3px_0px_0px_#000]">
-              <MapPin className="h-6 w-6 stroke-[2.5]" />
-            </div>
-            <div>
-              <h1 className="text-xl font-black text-black tracking-tight uppercase">
-                Koordinat Stasiun Curah Hujan
-              </h1>
-              <p className="text-[11px] font-bold text-slate-700">
-                Input Latitude, Longitude & Lokasi Sensor untuk Visualisasi Spasial
-              </p>
-            </div>
-          </div>
-        </div>
-      </header>
+      <PageHeader
+        title="Koordinat Stasiun Curah Hujan"
+        subtitle="Input Latitude, Longitude & Lokasi Sensor untuk Visualisasi Spasial"
+        icon={<MapPin className="h-5 w-5 stroke-[2.5]" />}
+        iconBg="#FFE600"
+      />
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
         {/* Navigation Tabs */}
         <SettingNavTabs />
 
+        {fetchError && (
+          <InlineAlert
+            variant="error"
+            title="Gagal Memuat Data"
+            message={fetchError}
+            action={{ label: "Coba Lagi", onClick: loadData }}
+            onDismiss={() => setFetchError(null)}
+          />
+        )}
+
         {/* Station GPS Coordinates Management Section */}
-        <div className="rounded-xl bg-[#FFFDF5] p-6 sm:p-8 border-[3px] border-black shadow-[6px_6px_0px_0px_#000] space-y-6">
+        <PanelCard noPadding>
+          <div className="p-6 sm:p-8 space-y-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b-2 border-black pb-5">
             <div>
               <span className="inline-block bg-[#E9D5FF] border-2 border-black text-black text-[11px] font-black uppercase px-2.5 py-1 rounded shadow-[2px_2px_0px_0px_#000] mb-2">
@@ -163,13 +175,13 @@ export default function SettingStationsPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {/* Search Box */}
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600" />
               <input
                 type="text"
                 placeholder="Cari ID stasiun, estate, perusahaan..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full rounded-lg border-2 border-black bg-white pl-9 pr-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:outline-none focus:bg-[#FFF385] transition"
+                className="w-full rounded-lg border-2 border-black bg-white pl-9 pr-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385] transition"
               />
             </div>
 
@@ -178,7 +190,7 @@ export default function SettingStationsPage() {
               <select
                 value={selectedCompanyFilter}
                 onChange={(e) => setSelectedCompanyFilter(e.target.value)}
-                className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:outline-none focus:bg-[#FFF385] transition cursor-pointer"
+                className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385] transition cursor-pointer"
               >
                 <option value="ALL">Semua Perusahaan ({companies.length})</option>
                 {companies.map((c) => (
@@ -194,7 +206,7 @@ export default function SettingStationsPage() {
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as any)}
-                className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:outline-none focus:bg-[#FFF385] transition cursor-pointer"
+                className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385] transition cursor-pointer"
               >
                 <option value="ALL">Semua Status Koordinat ({stations.length})</option>
                 <option value="MAPPED">Hanya Yang Berkoordinat ({mappedCount})</option>
@@ -247,7 +259,7 @@ export default function SettingStationsPage() {
                           key={st.id}
                           className="hover:bg-[#FFFDF5] transition duration-150"
                         >
-                          <td className="py-3 px-4 text-center font-mono text-[11px] text-slate-500">
+                          <td className="py-3 px-4 text-center font-mono text-[11px] text-slate-600">
                             {index + 1}
                           </td>
                           <td className="py-3 px-4">
@@ -266,7 +278,7 @@ export default function SettingStationsPage() {
                               <span className="font-black text-black">
                                 {st.estComplete}
                               </span>
-                              <span className="text-[11px] text-slate-500 font-bold">
+                              <span className="text-[11px] text-slate-600 font-bold">
                                 ({st.estAlias || st.estCode})
                               </span>
                             </div>
@@ -275,7 +287,7 @@ export default function SettingStationsPage() {
                             {st.location ? (
                               <span className="text-black font-bold">{st.location}</span>
                             ) : (
-                              <span className="text-slate-400 italic font-normal text-[11px]">Belum diisi</span>
+                              <span className="text-slate-600 italic font-normal text-[11px]">Belum diisi</span>
                             )}
                           </td>
                           <td className="py-3 px-4">
@@ -328,7 +340,8 @@ export default function SettingStationsPage() {
               </div>
             </div>
           </div>
-        </div>
+          </div>
+        </PanelCard>
       </main>
 
       {/* Edit Station GPS Modal */}

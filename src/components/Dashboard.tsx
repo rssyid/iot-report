@@ -18,7 +18,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Filter,
-  ArrowUpRight,
   BarChart3,
   AlertTriangle,
 } from "lucide-react";
@@ -37,6 +36,9 @@ import CompanyWeeklyMatrix from "./CompanyWeeklyMatrix";
 import StationWeeklyMatrix from "./StationWeeklyMatrix";
 import DailyRainfallMatrix from "./DailyRainfallMatrix";
 import ExportCopyButtons from "./ExportCopyButtons";
+import PageHeader from "./ui/PageHeader";
+import PanelCard from "./ui/PanelCard";
+import InlineAlert from "./ui/InlineAlert";
 import {
   exportWeeklyGisExcel,
   buildWeeklyGisClipboardData,
@@ -155,13 +157,14 @@ export default function Dashboard() {
   });
 
   const [isLoading, setIsLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   // Check if yesterday's observation is missing in database
   const isYesterdayDataMissing = useMemo(() => {
-    if (isLoading) return false;
+    if (isLoading || fetchError) return false;
     if (!summary.latestObservedDate) return true;
     return summary.latestObservedDate < yesterdayStr;
-  }, [isLoading, summary.latestObservedDate, yesterdayStr]);
+  }, [isLoading, fetchError, summary.latestObservedDate, yesterdayStr]);
   const [tableSearch, setTableSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 15;
@@ -234,6 +237,7 @@ export default function Dashboard() {
   // Load KPI Summary, Daily Data, and Weekly Data
   const fetchData = useCallback(async () => {
     setIsLoading(true);
+    setFetchError(null);
     try {
       const params = new URLSearchParams();
       if (startDate) params.set("startDate", startDate);
@@ -248,13 +252,25 @@ export default function Dashboard() {
         fetch(`/api/rainfall/weekly?${params.toString()}&limit=1000`),
       ]);
 
+      if (!sumRes.ok || !dailyRes.ok || !weeklyRes.ok) {
+        const failedRes = !sumRes.ok ? sumRes : !dailyRes.ok ? dailyRes : weeklyRes;
+        const errJson = await failedRes.json().catch(() => null);
+        throw new Error(
+          errJson?.error || `Gagal mengambil data (${failedRes.status})`
+        );
+      }
+
       const [sumJson, dailyJson, weeklyJson] = await Promise.all([
         sumRes.json(),
         dailyRes.json(),
         weeklyRes.json(),
       ]);
 
-      if (sumJson && !sumJson.error) {
+      if (sumJson?.error) throw new Error(sumJson.error);
+      if (dailyJson?.error) throw new Error(dailyJson.error);
+      if (weeklyJson?.error) throw new Error(weeklyJson.error);
+
+      if (sumJson) {
         setSummary(sumJson);
       }
       if (dailyJson && dailyJson.data) {
@@ -263,8 +279,10 @@ export default function Dashboard() {
       if (weeklyJson && weeklyJson.data) {
         setWeeklyData(weeklyJson.data);
       }
-    } catch (err) {
+    } catch (err: unknown) {
       console.error("Error loading dashboard data:", err);
+      const msg = err instanceof Error ? err.message : String(err);
+      setFetchError(`Gagal memuat data curah hujan: ${msg}`);
     } finally {
       setIsLoading(false);
       setCurrentPage(1);
@@ -381,35 +399,23 @@ export default function Dashboard() {
   return (
     <div className="min-h-screen pb-16 text-black">
       {/* Neobrutalism Top Navbar */}
-      <header className="sticky top-0 z-40 bg-[#FFFDF5] border-b-[3px] border-black shadow-[0px_4px_0px_0px_#000]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FFE600] text-black border-2 border-black shadow-[3px_3px_0px_0px_#000]">
-              <CloudRain className="h-6 w-6 stroke-[2.5]" />
-            </div>
-            <div>
-              <h1 className="text-xl font-black text-black tracking-tight uppercase">
-                Rainfall Data
-              </h1>
-              <p className="text-[11px] font-bold text-slate-700">
-                Curah Hujan Mingguan
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => fetchData()}
-              disabled={isLoading}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white border-2 border-black px-3.5 py-2 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none transition disabled:opacity-50"
-              title="Segarkan data saat ini"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 stroke-[2.5] ${isLoading ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">Segarkan</span>
-            </button>
-          </div>
-        </div>
-      </header>
+      <PageHeader
+        title="Rainfall Data"
+        subtitle="Curah Hujan Mingguan"
+        icon={<CloudRain className="h-6 w-6 stroke-[2.5]" />}
+        iconBg="#FFE600"
+        actions={
+          <button
+            onClick={() => fetchData()}
+            disabled={isLoading}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-white border-2 border-black px-3.5 py-2 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none transition disabled:opacity-50"
+            title="Segarkan data saat ini"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 stroke-[2.5] ${isLoading ? "animate-spin" : ""}`} />
+            <span className="hidden sm:inline">Segarkan</span>
+          </button>
+        }
+      />
 
       {/* Main Container */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
@@ -417,12 +423,12 @@ export default function Dashboard() {
         {isYesterdayDataMissing && (
           <div className="rounded-xl bg-[#FFF385] p-4 sm:p-5 border-[3px] border-black shadow-[6px_6px_0px_0px_#000] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start sm:items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-black text-[#FFE600] border-2 border-black shadow-[2px_2px_0px_0px_#000]">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-black text-[#FFE600] border-2 border-black">
                 <AlertTriangle className="h-6 w-6 stroke-[2.5]" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="bg-[#FF4D4D] text-white border border-black text-[10px] font-black uppercase px-2 py-0.5 rounded shadow-[1px_1px_0px_0px_#000]">
+                  <span className="bg-[#DC2626] text-white border border-black text-[10px] font-black uppercase px-2 py-0.5 rounded">
                     Peringatan Update Data
                   </span>
                   <span className="text-[11px] font-black text-black uppercase">
@@ -451,206 +457,219 @@ export default function Dashboard() {
           </div>
         )}
 
-        {/* Neobrutalism Filter Box */}
-        <div className="rounded-xl bg-[#FFFDF5] p-5 border-[3px] border-black shadow-[6px_6px_0px_0px_#000] space-y-4">
-          <div className="flex items-center justify-between border-b-2 border-black pb-3">
-            <div className="flex items-center gap-2 font-black text-xs uppercase tracking-wider text-black bg-[#FFE600] border-2 border-black px-2.5 py-1 rounded-md shadow-[2px_2px_0px_0px_#000]">
-              <Filter className="h-3.5 w-3.5 stroke-[2.5]" />
-              Filter & Parameter
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => {
-                  setStartDate(defaultStartStr);
-                  setEndDate(yesterdayStr);
-                  setSelectedCompany("ALL");
-                  setSelectedEstate("ALL");
-                  setSelectedStation("ALL");
-                }}
-                className="text-xs font-black uppercase px-2.5 py-1 rounded-md border-2 border-black bg-white hover:bg-[#FFD1D1] transition shadow-[2px_2px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
-              >
-                Reset Filter
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            {/* Start Date */}
-            <div>
-              <label className="block text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5">
-                <Calendar className="h-3.5 w-3.5" />
-                Mulai
-              </label>
-              <input
-                type="date"
-                value={startDate}
-                min="2025-01-01"
-                max={endDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:outline-none focus:bg-[#FFF385]"
-              />
-            </div>
-
-            {/* End Date */}
-            <div>
-              <label className="block text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5">
-                <Calendar className="h-3.5 w-3.5" />
-                Sampai
-              </label>
-              <input
-                type="date"
-                value={endDate}
-                min={startDate}
-                max={todayStr}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:outline-none focus:bg-[#FFF385]"
-              />
-            </div>
-
-            {/* Company Searchable Dropdown */}
-            <SearchableSelect
-              label="Perusahaan"
-              icon={Building2}
-              value={selectedCompany}
-              options={companyOptions}
-              allOptionLabel="Semua Perusahaan"
-              placeholder="Cari perusahaan..."
-              onChange={(val) => {
-                setSelectedCompany(val);
-                setSelectedEstate("ALL");
-                setSelectedStation("ALL");
-              }}
-            />
-
-            {/* Estate Searchable Dropdown */}
-            <SearchableSelect
-              label="Estate"
-              icon={MapPin}
-              value={selectedEstate}
-              options={estateOptions}
-              allOptionLabel="Semua Estate"
-              placeholder="Cari estate..."
-              onChange={(val) => {
-                setSelectedEstate(val);
-                setSelectedStation("ALL");
-              }}
-            />
-
-            {/* Station Searchable Dropdown */}
-            <SearchableSelect
-              label="Ombrometer"
-              icon={Radio}
-              value={selectedStation}
-              options={stationOptions}
-              allOptionLabel="Semua Ombrometer"
-              placeholder="Cari ombrometer..."
-              onChange={(val) => setSelectedStation(val)}
-            />
-          </div>
-        </div>
-
-        {/* 5 Bold Neobrutalist KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          {/* Card 1: Total Curah Hujan (Blue) */}
-          <div className="rounded-xl bg-[#93C5FD] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-black uppercase text-black tracking-wider">
-                Total Curah Hujan
-              </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#93C5FD] border-2 border-black">
-                <Droplets className="h-4 w-4" />
-              </div>
-            </div>
-            <div>
-              <div className="text-2xl font-black text-black tracking-tight">
-                {numberFormatter.format(summary.totalRainfall)}
-                <span className="text-xs font-black ml-1 uppercase">mm</span>
-              </div>
-              <p className="text-[10px] font-bold text-slate-800 mt-1">Volume akumulasi teramati</p>
-            </div>
-          </div>
-
-          {/* Card 2: Rata-Rata Harian (Green) */}
-          <div className="rounded-xl bg-[#86EFAC] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-black uppercase text-black tracking-wider">
-                Rata-Rata Harian
-              </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#86EFAC] border-2 border-black">
-                <TrendingUp className="h-4 w-4" />
-              </div>
-            </div>
-            <div>
-              <div className="text-2xl font-black text-black tracking-tight">
-                {numberFormatter.format(summary.averageDaily)}
-                <span className="text-xs font-black ml-1 uppercase">mm</span>
-              </div>
-              <p className="text-[10px] font-bold text-slate-800 mt-1">Intensitas harian rata-rata</p>
-            </div>
-          </div>
-
-          {/* Card 3: Hari Hujan (Pink) */}
-          <div className="rounded-xl bg-[#FBCFE8] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-black uppercase text-black tracking-wider">
-                Hari Hujan
-              </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#FBCFE8] border-2 border-black">
-                <CalendarDays className="h-4 w-4" />
-              </div>
-            </div>
-            <div>
-              <div className="text-2xl font-black text-black tracking-tight">
-                {summary.rainyDays.toLocaleString("id-ID")}
-                <span className="text-xs font-bold text-black/70 ml-1">
-                  / {summary.totalRecords.toLocaleString("id-ID")}
-                </span>
-              </div>
-              <p className="text-[10px] font-bold text-slate-800 mt-1">Hari dengan curah hujan &gt; 0 mm</p>
-            </div>
-          </div>
-
-          {/* Card 4: Stasiun Aktif (Orange) */}
-          <div className="rounded-xl bg-[#FED7AA] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-black uppercase text-black tracking-wider">
-                Stasiun Terhubung
-              </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#FED7AA] border-2 border-black">
-                <Radio className="h-4 w-4" />
-              </div>
-            </div>
-            <div>
-              <div className="text-2xl font-black text-black tracking-tight">
-                {summary.stationCount.toLocaleString("id-ID")}
-                <span className="text-xs font-black ml-1 uppercase">Stasiun</span>
-              </div>
-              <p className="text-[10px] font-bold text-slate-800 mt-1">Ombrometer Aktif</p>
-            </div>
-          </div>
-
-          {/* Card 5: Data Terakhir (Purple) */}
-          <div className="rounded-xl bg-[#E9D5FF] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-black uppercase text-black tracking-wider">
-                Data Terakhir
-              </span>
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#E9D5FF] border-2 border-black">
-                <Clock className="h-4 w-4" />
-              </div>
-            </div>
-            <div>
-              <div className="text-lg font-black text-black tracking-tight truncate">
-                {summary.latestObservedDate || "N/A"}
-              </div>
-              {summary.latestWeekName && (
-                <div className="text-[10px] font-black text-black mt-1 bg-white/70 px-1.5 py-0.5 rounded border border-black inline-block">
-                  {summary.latestWeekName} ({numberFormatter.format(summary.latestWeekRainfall)} mm)
+        {(activeTab === "daily" || activeTab === "weekly") && (
+          <>
+            {/* Neobrutalism Filter Box */}
+            <section className="rounded-xl bg-[#FFFDF5] p-5 border-[3px] border-black shadow-[6px_6px_0px_0px_#000] space-y-4">
+              <div className="flex items-center justify-between border-b border-black pb-3">
+                <div className="flex items-center gap-2 font-black text-xs uppercase tracking-wider text-black bg-[#FFE600] border border-black px-2.5 py-1 rounded-md">
+                  <Filter className="h-3.5 w-3.5 stroke-[2.5]" />
+                  Filter & Parameter
                 </div>
-              )}
-            </div>
-          </div>
-        </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => {
+                      setStartDate(defaultStartStr);
+                      setEndDate(yesterdayStr);
+                      setSelectedCompany("ALL");
+                      setSelectedEstate("ALL");
+                      setSelectedStation("ALL");
+                    }}
+                    className="text-xs font-black uppercase px-2.5 py-1 rounded-md border border-black bg-white hover:bg-[#FFD1D1] transition"
+                  >
+                    Reset Filter
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                {/* Start Date */}
+                <div>
+                  <label className="block text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5">
+                    <Calendar className="h-3.5 w-3.5" />
+                    Mulai
+                  </label>
+                  <input
+                    type="date"
+                    value={startDate}
+                    min="2025-01-01"
+                    max={endDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385]"
+                  />
+                </div>
+
+                {/* End Date */}
+                <div>
+                  <label className="block text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5">
+                    <Calendar className="h-3.5 w-3.5" />
+                    Sampai
+                  </label>
+                  <input
+                    type="date"
+                    value={endDate}
+                    min={startDate}
+                    max={todayStr}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385]"
+                  />
+                </div>
+
+                {/* Company Searchable Dropdown */}
+                <SearchableSelect
+                  label="Perusahaan"
+                  icon={Building2}
+                  value={selectedCompany}
+                  options={companyOptions}
+                  allOptionLabel="Semua Perusahaan"
+                  placeholder="Cari perusahaan..."
+                  onChange={(val) => {
+                    setSelectedCompany(val);
+                    setSelectedEstate("ALL");
+                    setSelectedStation("ALL");
+                  }}
+                />
+
+                {/* Estate Searchable Dropdown */}
+                <SearchableSelect
+                  label="Estate"
+                  icon={MapPin}
+                  value={selectedEstate}
+                  options={estateOptions}
+                  allOptionLabel="Semua Estate"
+                  placeholder="Cari estate..."
+                  onChange={(val) => {
+                    setSelectedEstate(val);
+                    setSelectedStation("ALL");
+                  }}
+                />
+
+                {/* Station Searchable Dropdown */}
+                <SearchableSelect
+                  label="Ombrometer"
+                  icon={Radio}
+                  value={selectedStation}
+                  options={stationOptions}
+                  allOptionLabel="Semua Ombrometer"
+                  placeholder="Cari ombrometer..."
+                  onChange={(val) => setSelectedStation(val)}
+                />
+              </div>
+            </section>
+
+            {fetchError ? (
+              <InlineAlert
+                variant="error"
+                title="Gagal Memuat Data"
+                message={fetchError}
+                action={{ label: "Coba Lagi", onClick: fetchData }}
+              />
+            ) : (
+              /* 5 Bold Neobrutalist KPI Cards */
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                {/* Card 1: Total Curah Hujan (Blue) */}
+                <div className="rounded-xl bg-[#93C5FD] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-black uppercase text-black tracking-wider">
+                      Total Curah Hujan
+                    </span>
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#93C5FD] border-2 border-black">
+                      <Droplets className="h-4 w-4" />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-2xl font-black text-black tracking-tight">
+                      {numberFormatter.format(summary.totalRainfall)}
+                      <span className="text-xs font-black ml-1 uppercase">mm</span>
+                    </div>
+                    <p className="text-[10px] font-bold text-slate-800 mt-1">Volume akumulasi teramati</p>
+                  </div>
+                </div>
+
+                {/* Card 2: Rata-Rata Harian (Green) */}
+                <div className="rounded-xl bg-[#86EFAC] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-black uppercase text-black tracking-wider">
+                      Rata-Rata Harian
+                    </span>
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#86EFAC] border-2 border-black">
+                      <TrendingUp className="h-4 w-4" />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-2xl font-black text-black tracking-tight">
+                      {numberFormatter.format(summary.averageDaily)}
+                      <span className="text-xs font-black ml-1 uppercase">mm</span>
+                    </div>
+                    <p className="text-[10px] font-bold text-slate-800 mt-1">Intensitas harian rata-rata</p>
+                  </div>
+                </div>
+
+                {/* Card 3: Hari Hujan (Pink) */}
+                <div className="rounded-xl bg-[#FBCFE8] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-black uppercase text-black tracking-wider">
+                      Hari Hujan
+                    </span>
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#FBCFE8] border-2 border-black">
+                      <CalendarDays className="h-4 w-4" />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-2xl font-black text-black tracking-tight">
+                      {summary.rainyDays.toLocaleString("id-ID")}
+                      <span className="text-xs font-bold text-slate-800 ml-1">
+                        / {summary.totalRecords.toLocaleString("id-ID")}
+                      </span>
+                    </div>
+                    <p className="text-[10px] font-bold text-slate-800 mt-1">Hari dengan curah hujan &gt; 0 mm</p>
+                  </div>
+                </div>
+
+                {/* Card 4: Stasiun Aktif (Orange) */}
+                <div className="rounded-xl bg-[#FED7AA] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-black uppercase text-black tracking-wider">
+                      Stasiun Terhubung
+                    </span>
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#FED7AA] border-2 border-black">
+                      <Radio className="h-4 w-4" />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-2xl font-black text-black tracking-tight">
+                      {summary.stationCount.toLocaleString("id-ID")}
+                      <span className="text-xs font-black ml-1 uppercase">Stasiun</span>
+                    </div>
+                    <p className="text-[10px] font-bold text-slate-800 mt-1">Ombrometer Aktif</p>
+                  </div>
+                </div>
+
+                {/* Card 5: Data Terakhir (Purple) */}
+                <div className="rounded-xl bg-[#E9D5FF] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[11px] font-black uppercase text-black tracking-wider">
+                      Data Terakhir
+                    </span>
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#E9D5FF] border-2 border-black">
+                      <Clock className="h-4 w-4" />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-lg font-black text-black tracking-tight truncate">
+                      {summary.latestObservedDate || "N/A"}
+                    </div>
+                    {summary.latestWeekName && (
+                      <div className="text-[10px] font-black text-black mt-1 bg-white/80 px-1.5 py-0.5 rounded border border-black inline-block">
+                        {summary.latestWeekName} ({numberFormatter.format(summary.latestWeekRainfall)} mm)
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </>
+        )}
 
         {/* Tab Selection Segments */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -701,7 +720,7 @@ export default function Dashboard() {
             </button>
           </div>
 
-          {activeTab !== "company-weekly" && activeTab !== "station-weekly" && (
+          {activeTab !== "company-weekly" && activeTab !== "station-weekly" && !fetchError && (
             <div className="text-xs font-black uppercase bg-white border-2 border-black px-3 py-1.5 rounded-lg shadow-[3px_3px_0px_0px_#000]">
               {isLoading
                 ? "MEMUAT DATA..."
@@ -717,259 +736,257 @@ export default function Dashboard() {
         ) : (
           <>
             {/* Neobrutalism Chart Box */}
-            <div className="rounded-xl bg-[#FFFDF5] p-5 border-[3px] border-black shadow-[6px_6px_0px_0px_#000] space-y-4">
-          <div className="flex items-center justify-between border-b-2 border-black pb-3">
-            <div>
-              <h3 className="text-sm font-black uppercase tracking-tight text-black flex items-center gap-2">
-                <BarChart3 className="h-4 w-4" />
-                {activeTab === "daily"
+            {!fetchError && (
+            <PanelCard
+              title={
+                activeTab === "daily"
                   ? "Grafik Volume Curah Hujan Harian (mm)"
-                  : "Grafik Agregasi Mingguan Berdasarkan Kalender GIS (mm)"}
-              </h3>
-              <p className="text-[11px] font-bold text-slate-600">
-                {activeTab === "daily"
+                  : "Grafik Agregasi Mingguan Berdasarkan Kalender GIS (mm)"
+              }
+              subtitle={
+                activeTab === "daily"
                   ? "Fluktuasi curah hujan per hari pengamatan"
-                  : "Perbandingan total curah hujan mingguan perkebunan"}
-              </p>
-            </div>
-            <div className="hidden sm:block">
-              <span className="text-[10px] font-black uppercase bg-[#00E599] border-2 border-black px-2 py-1 rounded shadow-[2px_2px_0px_0px_#000]">
-                Data Curah Hujan
-              </span>
-            </div>
-          </div>
-
-          <div className="h-80 w-full pt-4">
-            {isLoading ? (
-              <div className="h-full w-full flex items-center justify-center text-xs font-black uppercase">
-                <RefreshCw className="h-6 w-6 animate-spin text-black mb-2 mr-2" />
-                Memuat grafik...
-              </div>
-            ) : activeTab === "daily" ? (
-              dailyChartData.length === 0 ? (
-                <div className="h-full flex items-center justify-center text-xs font-black text-slate-500 uppercase">
-                  Tidak ada data untuk rentang tanggal ini.
-                </div>
-              ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={dailyChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#000" strokeOpacity={0.15} />
-                    <XAxis
-                      dataKey="date"
-                      tick={{ fontSize: 11, fill: "#000", fontWeight: 700 }}
-                      axisLine={{ stroke: "#000", strokeWidth: 2 }}
-                      tickLine={{ stroke: "#000", strokeWidth: 2 }}
-                    />
-                    <YAxis
-                      tick={{ fontSize: 11, fill: "#000", fontWeight: 700 }}
-                      axisLine={{ stroke: "#000", strokeWidth: 2 }}
-                      tickLine={{ stroke: "#000", strokeWidth: 2 }}
-                    />
-                    <Tooltip
-                      formatter={(val: number) => [`${numberFormatter.format(val)} mm`, "Curah Hujan"]}
-                      labelFormatter={(label) => `Tanggal: ${label}`}
-                      contentStyle={{
-                        borderRadius: "8px",
-                        border: "2px solid #000",
-                        boxShadow: "3px 3px 0px 0px #000",
-                        backgroundColor: "#FFE600",
-                        fontWeight: 900,
-                        fontSize: "12px",
-                        color: "#000",
-                      }}
-                    />
-                    <Bar
-                      dataKey="totalMm"
-                      fill="#3B82F6"
-                      stroke="#000"
-                      strokeWidth={2}
-                      name="Curah Hujan (mm)"
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              )
-            ) : weeklyChartData.length === 0 ? (
-              <div className="h-full flex items-center justify-center text-xs font-black text-slate-500 uppercase">
-                Tidak ada data mingguan pada rentang ini.
-              </div>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={weeklyChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#000" strokeOpacity={0.15} />
-                  <XAxis
-                    dataKey="weekName"
-                    tick={{ fontSize: 11, fill: "#000", fontWeight: 700 }}
-                    axisLine={{ stroke: "#000", strokeWidth: 2 }}
-                    tickLine={{ stroke: "#000", strokeWidth: 2 }}
-                  />
-                  <YAxis
-                    tick={{ fontSize: 11, fill: "#000", fontWeight: 700 }}
-                    axisLine={{ stroke: "#000", strokeWidth: 2 }}
-                    tickLine={{ stroke: "#000", strokeWidth: 2 }}
-                  />
-                  <Tooltip
-                    formatter={(val: number) => [`${numberFormatter.format(val)} mm`, "Total Mingguan"]}
-                    labelFormatter={(label) => `Minggu: ${label}`}
-                    contentStyle={{
-                      borderRadius: "8px",
-                      border: "2px solid #000",
-                      boxShadow: "3px 3px 0px 0px #000",
-                      backgroundColor: "#00E599",
-                      fontWeight: 900,
-                      fontSize: "12px",
-                      color: "#000",
-                    }}
-                  />
-                  <Bar
-                    dataKey="rainfallMm"
-                    fill="#00E599"
-                    stroke="#000"
-                    strokeWidth={2}
-                    name="Curah Hujan Mingguan (mm)"
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-        </div>
-
-        {/* Data Table Section */}
-        {activeTab === "daily" ? (
-          <DailyRainfallMatrix
-            startDate={startDate}
-            endDate={endDate}
-            selectedCompany={selectedCompany}
-            selectedEstate={selectedEstate}
-          />
-        ) : (
-          <div className="rounded-xl bg-[#FFFDF5] border-[3px] border-black shadow-[6px_6px_0px_0px_#000] overflow-hidden">
-            <div className="p-4 border-b-2 border-black bg-[#F4F0EA] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <h3 className="text-sm font-black uppercase tracking-tight text-black flex items-center gap-2">
-                <Layers className="h-4 w-4" />
-                Tabel Agregat Mingguan (GIS Week)
-              </h3>
-
-              <div className="flex items-center gap-3 flex-wrap">
-                <ExportCopyButtons
-                  onExportExcel={() => exportWeeklyGisExcel(weeklyData, startDate, endDate)}
-                  onCopyTable={async () => {
-                    const { html, tsv } = buildWeeklyGisClipboardData(weeklyData);
-                    return await copyTableToClipboard(html, tsv);
-                  }}
-                  disabled={weeklyData.length === 0}
-                />
-
-                <div className="relative w-full sm:w-64">
-                  <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-black" />
-                  <input
-                    type="text"
-                    placeholder="Cari stasiun, estate, kode..."
-                    value={tableSearch}
-                    onChange={(e) => {
-                      setTableSearch(e.target.value);
-                      setCurrentPage(1);
-                    }}
-                    className="w-full rounded-lg border-2 border-black pl-8 pr-3 py-1.5 text-xs font-bold text-black placeholder-black/50 bg-white shadow-[2px_2px_0px_0px_#000] focus:outline-none focus:bg-[#FFF385]"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-[#FFE600] border-b-2 border-black text-black font-black uppercase">
-                    <th className="py-3 px-4 border-r border-black/20">Minggu GIS</th>
-                    <th className="py-3 px-4 border-r border-black/20">Periode</th>
-                    <th className="py-3 px-4 border-r border-black/20">Company</th>
-                    <th className="py-3 px-4 border-r border-black/20">Estate</th>
-                    <th className="py-3 px-4 border-r border-black/20">Stasiun ID</th>
-                    <th className="py-3 px-4 text-right border-r border-black/20">Total Curah Hujan</th>
-                    <th className="py-3 px-4 text-center border-r border-black/20">Observed</th>
-                    <th className="py-3 px-4 text-center">Hari Hujan</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-black/10 text-black font-medium">
-                  {paginatedWeekly.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="py-8 text-center text-slate-500 font-bold uppercase text-xs">
-                        Tidak ada data mingguan yang cocok.
-                      </td>
-                    </tr>
+                  : "Perbandingan total curah hujan mingguan perkebunan"
+              }
+              icon={<BarChart3 className="h-4 w-4" />}
+              actions={
+                <span className="hidden sm:inline-block text-[10px] font-black uppercase bg-[#00E599] border border-black px-2 py-1 rounded">
+                  Data Curah Hujan
+                </span>
+              }
+            >
+              <div className="h-80 w-full pt-2">
+                {isLoading ? (
+                  <div className="h-full w-full flex items-center justify-center text-xs font-black uppercase">
+                    <RefreshCw className="h-6 w-6 animate-spin text-black mb-2 mr-2" />
+                    Memuat grafik...
+                  </div>
+                ) : activeTab === "daily" ? (
+                  dailyChartData.length === 0 ? (
+                    <div className="h-full flex items-center justify-center text-xs font-black text-slate-600 uppercase">
+                      Tidak ada data untuk rentang tanggal ini.
+                    </div>
                   ) : (
-                    paginatedWeekly.map((row, idx) => (
-                      <tr key={idx} className="hover:bg-[#FFFDEB] transition">
-                        <td className="py-3 px-4 font-black border-r border-black/10">
-                          <span className="bg-[#E9D5FF] border border-black px-2 py-0.5 rounded shadow-[1px_1px_0px_0px_#000]">
-                            {row.formattedName}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 font-mono text-[11px] font-bold border-r border-black/10">
-                          {row.startDate} s/d {row.endDate}
-                        </td>
-                        <td className="py-3 px-4 font-black border-r border-black/10">
-                          {row.companyCode}
-                        </td>
-                        <td className="py-3 px-4 border-r border-black/10">
-                          <span className="font-black">{row.estCode}</span>
-                          <span className="block text-[11px] text-slate-600 font-bold">
-                            {row.estComplete}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 font-mono font-bold border-r border-black/10">
-                          {row.stationId}
-                        </td>
-                        <td className="py-3 px-4 text-right font-mono font-black border-r border-black/10">
-                          <span
-                            className={
-                              row.rainfallMm > 0
-                                ? "bg-[#00E599] border border-black px-2 py-0.5 rounded shadow-[1px_1px_0px_0px_#000]"
-                                : "text-black/40"
-                            }
-                          >
-                            {numberFormatter.format(row.rainfallMm)} mm
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-center font-bold border-r border-black/10">
-                          {row.observedDays} hari
-                        </td>
-                        <td className="py-3 px-4 text-center font-black">
-                          <span className="bg-[#FBCFE8] border border-black px-2 py-0.5 rounded shadow-[1px_1px_0px_0px_#000]">
-                            {row.rainyDays} hari
-                          </span>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={dailyChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#000" strokeOpacity={0.15} />
+                        <XAxis
+                          dataKey="date"
+                          tick={{ fontSize: 11, fill: "#000", fontWeight: 700 }}
+                          axisLine={{ stroke: "#000", strokeWidth: 2 }}
+                          tickLine={{ stroke: "#000", strokeWidth: 2 }}
+                        />
+                        <YAxis
+                          tick={{ fontSize: 11, fill: "#000", fontWeight: 700 }}
+                          axisLine={{ stroke: "#000", strokeWidth: 2 }}
+                          tickLine={{ stroke: "#000", strokeWidth: 2 }}
+                        />
+                        <Tooltip
+                          formatter={(val: number) => [`${numberFormatter.format(val)} mm`, "Curah Hujan"]}
+                          labelFormatter={(label) => `Tanggal: ${label}`}
+                          contentStyle={{
+                            borderRadius: "8px",
+                            border: "2px solid #000",
+                            boxShadow: "3px 3px 0px 0px #000",
+                            backgroundColor: "#FFE600",
+                            fontWeight: 900,
+                            fontSize: "12px",
+                            color: "#000",
+                          }}
+                        />
+                        <Bar
+                          dataKey="totalMm"
+                          fill="#3B82F6"
+                          stroke="#000"
+                          strokeWidth={2}
+                          name="Curah Hujan (mm)"
+                        />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )
+                ) : weeklyChartData.length === 0 ? (
+                  <div className="h-full flex items-center justify-center text-xs font-black text-slate-600 uppercase">
+                    Tidak ada data mingguan pada rentang ini.
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={weeklyChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#000" strokeOpacity={0.15} />
+                      <XAxis
+                        dataKey="weekName"
+                        tick={{ fontSize: 11, fill: "#000", fontWeight: 700 }}
+                        axisLine={{ stroke: "#000", strokeWidth: 2 }}
+                        tickLine={{ stroke: "#000", strokeWidth: 2 }}
+                      />
+                      <YAxis
+                        tick={{ fontSize: 11, fill: "#000", fontWeight: 700 }}
+                        axisLine={{ stroke: "#000", strokeWidth: 2 }}
+                        tickLine={{ stroke: "#000", strokeWidth: 2 }}
+                      />
+                      <Tooltip
+                        formatter={(val: number) => [`${numberFormatter.format(val)} mm`, "Total Mingguan"]}
+                        labelFormatter={(label) => `Minggu: ${label}`}
+                        contentStyle={{
+                          borderRadius: "8px",
+                          border: "2px solid #000",
+                          boxShadow: "3px 3px 0px 0px #000",
+                          backgroundColor: "#00E599",
+                          fontWeight: 900,
+                          fontSize: "12px",
+                          color: "#000",
+                        }}
+                      />
+                      <Bar
+                        dataKey="rainfallMm"
+                        fill="#00E599"
+                        stroke="#000"
+                        strokeWidth={2}
+                        name="Curah Hujan Mingguan (mm)"
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+            </PanelCard>
+            )}
 
-          {/* Neobrutalism Pagination */}
-          <div className="flex items-center justify-between p-4 border-t-2 border-black bg-[#F4F0EA] text-xs font-black uppercase">
-            <div>
-              Halaman {currentPage} dari {totalPages} ({totalTableItems.toLocaleString("id-ID")} total baris)
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                disabled={currentPage <= 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="flex items-center justify-center h-8 w-8 rounded-lg border-2 border-black bg-white hover:bg-[#FFE600] disabled:opacity-40 disabled:hover:bg-white shadow-[2px_2px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition disabled:cursor-not-allowed"
+            {/* Data Table Section */}
+            {activeTab === "daily" ? (
+              <DailyRainfallMatrix
+                startDate={startDate}
+                endDate={endDate}
+                selectedCompany={selectedCompany}
+                selectedEstate={selectedEstate}
+                selectedStation={selectedStation}
+              />
+            ) : !fetchError ? (
+              <PanelCard
+                title="Tabel Agregat Mingguan (GIS Week)"
+                icon={<Layers className="h-4 w-4" />}
+                headerBg="#F4F0EA"
+                noPadding
+                actions={
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <ExportCopyButtons
+                      onExportExcel={() => exportWeeklyGisExcel(weeklyData, startDate, endDate)}
+                      onCopyTable={async () => {
+                        const { html, tsv } = buildWeeklyGisClipboardData(weeklyData);
+                        return await copyTableToClipboard(html, tsv);
+                      }}
+                      disabled={weeklyData.length === 0}
+                    />
+
+                    <div className="relative w-full sm:w-64">
+                      <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-black" />
+                      <input
+                        type="text"
+                        placeholder="Cari stasiun, estate, kode..."
+                        value={tableSearch}
+                        onChange={(e) => {
+                          setTableSearch(e.target.value);
+                          setCurrentPage(1);
+                        }}
+                        className="w-full rounded-lg border-2 border-black pl-8 pr-3 py-1.5 text-xs font-bold text-black placeholder-slate-600 bg-white shadow-[2px_2px_0px_0px_#000] focus:bg-[#FFF385]"
+                      />
+                    </div>
+                  </div>
+                }
               >
-                <ChevronLeft className="h-4 w-4 stroke-[2.5]" />
-              </button>
-              <button
-                disabled={currentPage >= totalPages}
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                className="flex items-center justify-center h-8 w-8 rounded-lg border-2 border-black bg-white hover:bg-[#FFE600] disabled:opacity-40 disabled:hover:bg-white shadow-[2px_2px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition disabled:cursor-not-allowed"
-              >
-                <ChevronRight className="h-4 w-4 stroke-[2.5]" />
-              </button>
-            </div>
-          </div>
-        </div>
-        )}
-        </>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-[#FFE600] border-b-2 border-black text-black font-black uppercase">
+                        <th className="py-3 px-4 border-r border-black/20">Minggu GIS</th>
+                        <th className="py-3 px-4 border-r border-black/20">Periode</th>
+                        <th className="py-3 px-4 border-r border-black/20">Company</th>
+                        <th className="py-3 px-4 border-r border-black/20">Estate</th>
+                        <th className="py-3 px-4 border-r border-black/20">Stasiun ID</th>
+                        <th className="py-3 px-4 text-right border-r border-black/20">Total Curah Hujan</th>
+                        <th className="py-3 px-4 text-center border-r border-black/20">Observed</th>
+                        <th className="py-3 px-4 text-center">Hari Hujan</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-black/10 text-black font-medium">
+                      {paginatedWeekly.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="py-8 text-center text-slate-600 font-bold uppercase text-xs">
+                            Tidak ada data mingguan yang cocok.
+                          </td>
+                        </tr>
+                      ) : (
+                        paginatedWeekly.map((row, idx) => (
+                          <tr key={idx} className="hover:bg-[#FFFDEB] transition">
+                            <td className="py-3 px-4 font-black border-r border-black/10">
+                              <span className="bg-[#E9D5FF] border border-black px-2 py-0.5 rounded">
+                                {row.formattedName}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 font-mono text-[11px] font-bold border-r border-black/10">
+                              {row.startDate} s/d {row.endDate}
+                            </td>
+                            <td className="py-3 px-4 font-black border-r border-black/10">
+                              {row.companyCode}
+                            </td>
+                            <td className="py-3 px-4 border-r border-black/10">
+                              <span className="font-black">{row.estCode}</span>
+                              <span className="block text-[11px] text-slate-600 font-bold">
+                                {row.estComplete}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 font-mono font-bold border-r border-black/10">
+                              {row.stationId}
+                            </td>
+                            <td className="py-3 px-4 text-right font-mono font-black border-r border-black/10">
+                              <span
+                                className={
+                                  row.rainfallMm > 0
+                                    ? "bg-[#00E599] border border-black px-2 py-0.5 rounded"
+                                    : "text-slate-600"
+                                }
+                              >
+                                {numberFormatter.format(row.rainfallMm)} mm
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-center font-bold border-r border-black/10">
+                              {row.observedDays} hari
+                            </td>
+                            <td className="py-3 px-4 text-center font-black">
+                              <span className="bg-[#FBCFE8] border border-black px-2 py-0.5 rounded">
+                                {row.rainyDays} hari
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Neobrutalism Pagination */}
+                <div className="flex items-center justify-between p-4 border-t-2 border-black bg-[#F4F0EA] text-xs font-black uppercase">
+                  <div>
+                    Halaman {currentPage} dari {totalPages} ({totalTableItems.toLocaleString("id-ID")} total baris)
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      disabled={currentPage <= 1}
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      className="flex items-center justify-center h-8 w-8 rounded-lg border-2 border-black bg-white hover:bg-[#FFE600] disabled:opacity-40 disabled:hover:bg-white shadow-[2px_2px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition disabled:cursor-not-allowed"
+                    >
+                      <ChevronLeft className="h-4 w-4 stroke-[2.5]" />
+                    </button>
+                    <button
+                      disabled={currentPage >= totalPages}
+                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      className="flex items-center justify-center h-8 w-8 rounded-lg border-2 border-black bg-white hover:bg-[#FFE600] disabled:opacity-40 disabled:hover:bg-white shadow-[2px_2px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition disabled:cursor-not-allowed"
+                    >
+                      <ChevronRight className="h-4 w-4 stroke-[2.5]" />
+                    </button>
+                  </div>
+                </div>
+              </PanelCard>
+            ) : null}
+          </>
         )}
       </main>
 

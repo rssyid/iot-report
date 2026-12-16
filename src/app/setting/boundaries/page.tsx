@@ -12,6 +12,9 @@ import {
 import UploadBoundaryModal from "@/components/UploadBoundaryModal";
 import SettingNavTabs from "@/components/SettingNavTabs";
 import Link from "next/link";
+import PageHeader from "@/components/ui/PageHeader";
+import PanelCard from "@/components/ui/PanelCard";
+import InlineAlert from "@/components/ui/InlineAlert";
 
 type CompanyItem = {
   company_code: string;
@@ -22,22 +25,32 @@ type CompanyItem = {
 export default function SettingBoundariesPage() {
   const [companies, setCompanies] = useState<CompanyItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [selectedBoundaryCompany, setSelectedBoundaryCompany] = useState<CompanyItem | null>(null);
   const [isBoundaryModalOpen, setIsBoundaryModalOpen] = useState(false);
 
   const loadCompanies = async () => {
     setIsLoading(true);
+    setFetchError(null);
     try {
       const res = await fetch(`/api/companies?_t=${Date.now()}`, {
         cache: "no-store",
         headers: { "Cache-Control": "no-cache" },
       });
+      if (!res.ok) {
+        throw new Error(`Gagal memuat data batas perusahaan (HTTP ${res.status}).`);
+      }
       const json = await res.json();
       if (json.data) {
         setCompanies(json.data);
+      } else if (json.error) {
+        throw new Error(json.error);
       }
     } catch (err) {
       console.error("Error loading companies:", err);
+      setFetchError(
+        err instanceof Error ? err.message : "Gagal memuat data batas perusahaan."
+      );
     } finally {
       setIsLoading(false);
     }
@@ -52,24 +65,15 @@ export default function SettingBoundariesPage() {
   return (
     <div className="min-h-screen pb-16 text-black">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-40 bg-[#FFFDF5] border-b-[3px] border-black shadow-[0px_4px_0px_0px_#000]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#93C5FD] text-black border-2 border-black shadow-[3px_3px_0px_0px_#000]">
-              <Layers className="h-6 w-6 stroke-[2.5]" />
-            </div>
-            <div>
-              <h1 className="text-xl font-black text-black tracking-tight uppercase">
-                Batas Wilayah Perusahaan (GeoJSON)
-              </h1>
-              <p className="text-[11px] font-bold text-slate-700">
-                Upload Poligon Batas Kebun Konsesi untuk Masking Peta Isohyet
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
+      <PageHeader
+        title="Batas Wilayah Perusahaan (GeoJSON)"
+        subtitle="Upload Poligon Batas Kebun Konsesi untuk Masking Peta Isohyet"
+        icon={<Layers className="h-5 w-5 stroke-[2.5]" />}
+        iconBg="#93C5FD"
+        actions={
+          <>
             <button
+              type="button"
               onClick={loadCompanies}
               disabled={isLoading}
               title="Perbarui data tabel batas"
@@ -86,14 +90,24 @@ export default function SettingBoundariesPage() {
               <ExternalLink className="h-3.5 w-3.5" />
               Buka Peta Isohyet
             </Link>
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
         {/* Navigation Tabs */}
         <SettingNavTabs />
+
+        {fetchError && (
+          <InlineAlert
+            variant="error"
+            title="Gagal Memuat Data"
+            message={fetchError}
+            action={{ label: "Coba Lagi", onClick: loadCompanies }}
+            onDismiss={() => setFetchError(null)}
+          />
+        )}
 
         {/* Feature Highlights Banner */}
         <div className="rounded-xl bg-[#E9D5FF] border-[3px] border-black p-4 shadow-[4px_4px_0px_0px_#000] flex items-start gap-3">
@@ -109,7 +123,8 @@ export default function SettingBoundariesPage() {
         </div>
 
         {/* Company GeoJSON Boundaries Section */}
-        <div className="rounded-xl bg-[#FFFDF5] p-6 sm:p-8 border-[3px] border-black shadow-[6px_6px_0px_0px_#000] space-y-6">
+        <PanelCard noPadding>
+          <div className="p-6 sm:p-8 space-y-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b-2 border-black pb-5">
             <div>
               <span className="inline-block bg-[#93C5FD] border-2 border-black text-black text-[11px] font-black uppercase px-2.5 py-1 rounded shadow-[2px_2px_0px_0px_#000] mb-2">
@@ -166,7 +181,7 @@ export default function SettingBoundariesPage() {
                   ) : (
                     companies.map((c, idx) => (
                       <tr key={c.company_code} className="hover:bg-[#FFFDF5] transition duration-150">
-                        <td className="py-3 px-4 text-center font-mono text-[11px] text-slate-500">
+                        <td className="py-3 px-4 text-center font-mono text-[11px] text-slate-600">
                           {idx + 1}
                         </td>
                         <td className="py-3 px-4">
@@ -218,7 +233,8 @@ export default function SettingBoundariesPage() {
               </div>
             </div>
           </div>
-        </div>
+          </div>
+        </PanelCard>
       </main>
 
       {/* Upload Boundary Modal */}

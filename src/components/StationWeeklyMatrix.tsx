@@ -1,13 +1,11 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
-  CalendarDays,
   Radio,
   RefreshCw,
   Search,
   Droplets,
-  Calendar,
   CloudRain,
   Building2,
   MapPin,
@@ -15,6 +13,7 @@ import {
 } from "lucide-react";
 import SearchableSelect, { SelectOption } from "./SearchableSelect";
 import ExportCopyButtons from "./ExportCopyButtons";
+import InlineAlert from "./ui/InlineAlert";
 import {
   exportStationWeeklyExcel,
   buildStationWeeklyClipboardData,
@@ -128,40 +127,43 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
   }, [companies, selectedCompany]);
 
   // Fetch Matrix Data
-  const fetchMatrixData = async (
-    numWeeks: 4 | 8 | 12,
-    compFilter: string,
-    estFilter: string
-  ) => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({
-        weeks: String(numWeeks),
-        company: compFilter,
-        estate: estFilter,
-        _t: String(Date.now()),
-      });
-      const res = await fetch(`/api/rainfall/station-weekly?${params.toString()}`, {
-        cache: "no-store",
-      });
-      const data = await res.json();
-      if (data.error) {
-        throw new Error(data.error);
+  const fetchMatrixData = useCallback(
+    async (
+      numWeeks: 4 | 8 | 12,
+      compFilter: string,
+      estFilter: string
+    ) => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const params = new URLSearchParams({
+          weeks: String(numWeeks),
+          company: compFilter,
+          estate: estFilter,
+          _t: String(Date.now()),
+        });
+        const res = await fetch(`/api/rainfall/station-weekly?${params.toString()}`, {
+          cache: "no-store",
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.error) {
+          throw new Error(data.error || `HTTP ${res.status}`);
+        }
+        setWeeks(data.weeks || []);
+        setStations(data.stations || []);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setError(`Gagal memuat matriks mingguan stasiun: ${msg}`);
+      } finally {
+        setIsLoading(false);
       }
-      setWeeks(data.weeks || []);
-      setStations(data.stations || []);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setError(`Gagal memuat matriks mingguan stasiun: ${msg}`);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    },
+    []
+  );
 
   useEffect(() => {
     fetchMatrixData(selectedWeeksOption, selectedCompany, selectedEstate);
-  }, [selectedWeeksOption, selectedCompany, selectedEstate]);
+  }, [fetchMatrixData, selectedWeeksOption, selectedCompany, selectedEstate]);
 
   // Filter stations based on real-time search input
   const filteredStations = useMemo(() => {
@@ -215,7 +217,7 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
-              <span className="inline-block bg-[#00E599] border-2 border-black text-black text-[10px] font-black uppercase px-2 py-0.5 rounded shadow-[1.5px_1.5px_0px_0px_#000]">
+              <span className="inline-block bg-[#00E599] border border-black text-black text-[10px] font-black uppercase px-2 py-0.5 rounded">
                 Matriks Mingguan
               </span>
               <span className="text-xs font-bold text-slate-600">
@@ -250,7 +252,7 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
         </div>
 
         {/* Filters Row: Company, Estate, Search & Actions */}
-        <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 pt-3 border-t-2 border-black">
+        <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 pt-3 border-t border-black">
           {/* Inputs Section */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 flex-1">
             <SearchableSelect
@@ -281,13 +283,13 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
                 Cari Stasiun
               </span>
               <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600" />
                 <input
                   type="text"
                   placeholder="ID stasiun, lokasi, dll..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full rounded-xl border-2 border-black bg-white pl-9 pr-3 py-2 text-xs font-bold text-black shadow-[2px_2px_0px_0px_#000] focus:outline-none focus:bg-[#FFF385] transition"
+                  className="w-full rounded-xl border-2 border-black bg-white pl-9 pr-3 py-2 text-xs font-bold text-black shadow-[2px_2px_0px_0px_#000] focus:bg-[#FFF385] transition"
                 />
               </div>
             </div>
@@ -317,12 +319,19 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
 
       {/* Error Banner */}
       {error && (
-        <div className="rounded-xl border-[3px] border-red-600 bg-red-100 p-4 font-black text-red-900 shadow-[4px_4px_0px_0px_#b91c1c] text-xs">
-          {error}
-        </div>
+        <InlineAlert
+          variant="error"
+          message={error}
+          action={{
+            label: "Coba Lagi",
+            onClick: () =>
+              fetchMatrixData(selectedWeeksOption, selectedCompany, selectedEstate),
+          }}
+        />
       )}
 
       {/* Main Table Matrix */}
+      {!error && (
       <div className="rounded-xl bg-[#FFFDF5] border-[3px] border-black shadow-[6px_6px_0px_0px_#000] overflow-hidden">
         {/* Table Top Status Bar */}
         <div className="flex items-center justify-between px-5 py-3 border-b-2 border-black bg-white">
@@ -402,7 +411,7 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
                 <tr>
                   <td
                     colSpan={weeks.length + 1}
-                    className="p-12 text-center text-xs font-black uppercase text-slate-500"
+                    className="p-12 text-center text-xs font-black uppercase text-slate-600"
                   >
                     Tidak ada stasiun yang cocok dengan filter atau pencarian.
                   </td>
@@ -459,8 +468,8 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
                               <Droplets
                                 className={`h-3 w-3 ${
                                   stat.totalMm > 0
-                                    ? "text-blue-600 fill-blue-600"
-                                    : "text-slate-400"
+                                    ? "text-blue-700 fill-blue-700"
+                                    : "text-slate-600"
                                 }`}
                               />
                               <span className="text-xs font-black text-black">
@@ -475,8 +484,8 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
                             <span
                               className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-black uppercase border ${
                                 stat.rainyDays > 0
-                                  ? "bg-white border-black text-black shadow-[1px_1px_0px_0px_#000]"
-                                  : "bg-slate-100 border-slate-300 text-slate-500"
+                                  ? "bg-white border-black text-black"
+                                  : "bg-slate-100 border-slate-400 text-slate-700"
                               }`}
                             >
                               <CloudRain className="h-2.5 w-2.5" />
@@ -523,6 +532,7 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

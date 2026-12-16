@@ -3,28 +3,19 @@
 import React from "react";
 import { Server, CheckCircle2, Sliders, Database, Globe, Calendar, Cpu } from "lucide-react";
 import SettingNavTabs from "@/components/SettingNavTabs";
+import PageHeader from "@/components/ui/PageHeader";
+import PanelCard from "@/components/ui/PanelCard";
 
 export default function SettingConfigPage() {
   return (
     <div className="min-h-screen pb-16 text-black">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-40 bg-[#FFFDF5] border-b-[3px] border-black shadow-[0px_4px_0px_0px_#000]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FED7AA] text-black border-2 border-black shadow-[3px_3px_0px_0px_#000]">
-              <Sliders className="h-6 w-6 stroke-[2.5]" />
-            </div>
-            <div>
-              <h1 className="text-xl font-black text-black tracking-tight uppercase">
-                Konfigurasi Sistem
-              </h1>
-              <p className="text-[11px] font-bold text-slate-700">
-                Parameter Lingkungan, Konektivitas Database & Web Services IoT
-              </p>
-            </div>
-          </div>
-        </div>
-      </header>
+      <PageHeader
+        title="Konfigurasi Sistem"
+        subtitle="Parameter Lingkungan, Konektivitas Database & Web Services IoT"
+        icon={<Sliders className="h-5 w-5 stroke-[2.5]" />}
+        iconBg="#FED7AA"
+      />
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
@@ -32,7 +23,8 @@ export default function SettingConfigPage() {
         <SettingNavTabs />
 
         {/* System Configuration Details Card */}
-        <div className="rounded-xl bg-[#FFFDF5] p-6 sm:p-8 border-[3px] border-black shadow-[6px_6px_0px_0px_#000] space-y-6">
+        <PanelCard noPadding>
+          <div className="p-6 sm:p-8 space-y-6">
           <div className="flex items-center justify-between border-b-2 border-black pb-4">
             <div>
               <span className="inline-block bg-[#FED7AA] border-2 border-black text-black text-[11px] font-black uppercase px-2.5 py-1 rounded shadow-[2px_2px_0px_0px_#000] mb-2">
@@ -51,7 +43,7 @@ export default function SettingConfigPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-bold">
             <div className="rounded-xl border-2 border-black bg-white p-4 shadow-[3px_3px_0px_0px_#000] space-y-1.5">
-              <span className="text-[10px] uppercase font-black text-slate-500 flex items-center gap-1.5">
+              <span className="text-[10px] uppercase font-black text-slate-600 flex items-center gap-1.5">
                 <Globe className="h-3.5 w-3.5 text-black" />
                 Endpoint Web Service IoT
               </span>
@@ -61,7 +53,7 @@ export default function SettingConfigPage() {
             </div>
 
             <div className="rounded-xl border-2 border-black bg-white p-4 shadow-[3px_3px_0px_0px_#000] space-y-1.5">
-              <span className="text-[10px] uppercase font-black text-slate-500 flex items-center gap-1.5">
+              <span className="text-[10px] uppercase font-black text-slate-600 flex items-center gap-1.5">
                 <Database className="h-3.5 w-3.5 text-black" />
                 Database Engine
               </span>
@@ -72,7 +64,7 @@ export default function SettingConfigPage() {
             </div>
 
             <div className="rounded-xl border-2 border-black bg-white p-4 shadow-[3px_3px_0px_0px_#000] space-y-1.5">
-              <span className="text-[10px] uppercase font-black text-slate-500 flex items-center gap-1.5">
+              <span className="text-[10px] uppercase font-black text-slate-600 flex items-center gap-1.5">
                 <Sliders className="h-3.5 w-3.5 text-black" />
                 Parameter Arsiran Default
               </span>
@@ -82,7 +74,7 @@ export default function SettingConfigPage() {
             </div>
 
             <div className="rounded-xl border-2 border-black bg-white p-4 shadow-[3px_3px_0px_0px_#000] space-y-1.5">
-              <span className="text-[10px] uppercase font-black text-slate-500 flex items-center gap-1.5">
+              <span className="text-[10px] uppercase font-black text-slate-600 flex items-center gap-1.5">
                 <Globe className="h-3.5 w-3.5 text-black" />
                 Zona Waktu Aplikasi
               </span>
@@ -93,7 +85,7 @@ export default function SettingConfigPage() {
             </div>
 
             <div className="rounded-xl border-2 border-black bg-white p-4 shadow-[3px_3px_0px_0px_#000] space-y-1.5">
-              <span className="text-[10px] uppercase font-black text-slate-500 flex items-center gap-1.5">
+              <span className="text-[10px] uppercase font-black text-slate-600 flex items-center gap-1.5">
                 <Cpu className="h-3.5 w-3.5 text-black" />
                 Batas Request Paralel (Concurrency)
               </span>
@@ -103,17 +95,18 @@ export default function SettingConfigPage() {
             </div>
 
             <div className="rounded-xl border-2 border-black bg-white p-4 shadow-[3px_3px_0px_0px_#000] space-y-1.5">
-              <span className="text-[10px] uppercase font-black text-slate-500 flex items-center gap-1.5">
+              <span className="text-[10px] uppercase font-black text-slate-600 flex items-center gap-1.5">
                 <Calendar className="h-3.5 w-3.5 text-black" />
                 Kalender Kerja Perkebunan
               </span>
               <div className="text-xs text-black font-black flex items-center justify-between bg-[#F4F0EA] p-2 rounded border border-black">
-                <span>GIS Week Calendar 2025–2026 (105 Minggu)</span>
+                <span>GIS Week Calendar 2025-2026 (105 Minggu)</span>
                 <span className="bg-[#E9D5FF] border border-black px-1.5 py-0.5 rounded text-[10px]">SQL View</span>
               </div>
             </div>
           </div>
-        </div>
+          </div>
+        </PanelCard>
       </main>
     </div>
   );

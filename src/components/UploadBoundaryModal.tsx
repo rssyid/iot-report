@@ -1,19 +1,17 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect, useId } from "react";
 import {
   UploadCloud,
-  X,
-  AlertTriangle,
-  CheckCircle2,
   FileCheck,
   Building2,
   Trash2,
   Layers,
   Sparkles,
-  Compass,
 } from "lucide-react";
 import { sanitizeAndValidateGeoJson, SanitizeResult } from "@/lib/geojson";
+import NeoModal from "@/components/ui/NeoModal";
+import InlineAlert from "@/components/ui/InlineAlert";
 
 type CompanyItem = {
   company_code: string;
@@ -39,8 +37,28 @@ export default function UploadBoundaryModal({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fileInputId = useId();
 
-  if (!isOpen || !company) return null;
+  useEffect(() => {
+    setSelectedFile(null);
+    setParsedResult(null);
+    setError(null);
+    setSuccessMsg(null);
+    setIsConfirmingDelete(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+
+    return () => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+    };
+  }, [isOpen, company?.company_code]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setError(null);
@@ -50,6 +68,11 @@ export default function UploadBoundaryModal({
 
     if (!file.name.toLowerCase().endsWith(".geojson") && !file.name.toLowerCase().endsWith(".json")) {
       setError("File harus berekstensi .geojson atau .json");
+      setSelectedFile(null);
+      setParsedResult(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
       return;
     }
 
@@ -66,12 +89,16 @@ export default function UploadBoundaryModal({
         setError(`Validasi GeoJSON gagal: ${msg}`);
         setSelectedFile(null);
         setParsedResult(null);
+        if (fileInputRef.current) {
+          fileInputRef.current.value = "";
+        }
       }
     };
     reader.readAsText(file);
   };
 
   const handleUpload = async () => {
+    if (!company) return;
     if (!parsedResult) {
       setError("Pilih file GeoJSON terlebih dahulu");
       return;
@@ -94,7 +121,11 @@ export default function UploadBoundaryModal({
       }
 
       setSuccessMsg(data.message || `Batas GeoJSON untuk ${company.company_code} berhasil disimpan!`);
-      setTimeout(() => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+      }
+      closeTimerRef.current = setTimeout(() => {
+        closeTimerRef.current = null;
         onSuccess();
         onClose();
       }, 900);
@@ -107,10 +138,7 @@ export default function UploadBoundaryModal({
   };
 
   const handleDeleteBoundary = async () => {
-    if (!confirm(`Yakin ingin menghapus batas GeoJSON untuk ${company.company_code}?`)) {
-      return;
-    }
-
+    if (!company) return;
     setIsLoading(true);
     setError(null);
     try {
@@ -123,7 +151,12 @@ export default function UploadBoundaryModal({
       }
 
       setSuccessMsg("Batas GeoJSON berhasil dihapus.");
-      setTimeout(() => {
+      setIsConfirmingDelete(false);
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+      }
+      closeTimerRef.current = setTimeout(() => {
+        closeTimerRef.current = null;
         onSuccess();
         onClose();
       }, 700);
@@ -136,62 +169,72 @@ export default function UploadBoundaryModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="w-full max-w-lg rounded-xl bg-[#FFFDF5] border-[3px] border-black shadow-[10px_10px_0px_0px_#000] overflow-hidden">
-        {/* Header Bar */}
-        <div className="flex items-center justify-between border-b-[3px] border-black px-6 py-3.5 bg-[#93C5FD]">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#93C5FD] font-black border-2 border-black shadow-[2px_2px_0px_0px_#000]">
-              <Layers className="h-4 w-4" />
-            </div>
-            <div>
-              <h3 className="text-base font-black text-black tracking-tight uppercase">
-                Batas Wilayah GeoJSON
-              </h3>
-            </div>
-          </div>
+    <NeoModal
+      isOpen={isOpen && Boolean(company)}
+      onClose={onClose}
+      title="Batas Wilayah GeoJSON"
+      icon={
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#FFE600] font-black border-2 border-black shadow-[2px_2px_0px_0px_#000]">
+          <Layers className="h-4 w-4" />
+        </div>
+      }
+      headerBg="#FFE600"
+      maxWidth="lg"
+      disableClose={isLoading}
+      footer={
+        <div className="flex items-center justify-end gap-3">
           <button
             type="button"
             onClick={onClose}
             disabled={isLoading}
-            className="flex h-8 w-8 items-center justify-center rounded-lg border-2 border-black bg-white text-black font-black hover:bg-[#FF6BB5] transition shadow-[2px_2px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50"
+            className="rounded-lg border-2 border-black bg-white px-4 py-2 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[1px_1px_0px_0px_#000] transition active:shadow-none disabled:opacity-50"
           >
-            <X className="h-4 w-4" />
+            Batal
+          </button>
+          <button
+            type="button"
+            onClick={handleUpload}
+            disabled={isLoading || !parsedResult}
+            className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#00E599] px-5 py-2 text-xs font-black uppercase text-black shadow-[4px_4px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <UploadCloud className="h-4 w-4" />
+            {isLoading ? "Mengunggah..." : "Simpan Batas GeoJSON"}
           </button>
         </div>
-
-        {/* Modal Body */}
-        <div className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+      }
+    >
+      {company ? (
+        <div className="space-y-4">
           {error && (
-            <div className="flex items-start gap-3 rounded-lg bg-[#FFD1D1] border-2 border-black p-3.5 text-black font-bold text-xs shadow-[3px_3px_0px_0px_#000]">
-              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-black" />
-              <div>
-                <span className="uppercase tracking-wide font-black">Error:</span> {error}
-              </div>
-            </div>
+            <InlineAlert
+              variant="error"
+              title="Error"
+              message={error}
+              onDismiss={() => setError(null)}
+            />
           )}
 
           {successMsg && (
-            <div className="flex items-start gap-3 rounded-lg bg-[#99F6D5] border-2 border-black p-3.5 text-black font-bold text-xs shadow-[3px_3px_0px_0px_#000]">
-              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-black" />
-              <span className="uppercase tracking-wide font-black">{successMsg}</span>
-            </div>
+            <InlineAlert
+              variant="success"
+              message={successMsg}
+            />
           )}
 
           {/* Company Target Card */}
-          <div className="rounded-lg bg-white border-2 border-black p-3.5 shadow-[3px_3px_0px_0px_#000] flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Building2 className="h-4 w-4 text-black" />
-              <span className="font-black text-black text-sm uppercase">
+          <div className="rounded-lg bg-white border-2 border-black p-3.5 shadow-[3px_3px_0px_0px_#000] flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Building2 className="h-4 w-4 text-black shrink-0" />
+              <span className="font-black text-black text-sm uppercase truncate">
                 {company.company_code} - {company.company_name}
               </span>
             </div>
             {company.hasBoundary ? (
-              <span className="text-[10px] font-black uppercase bg-[#86EFAC] border border-black px-2 py-0.5 rounded shadow-[1px_1px_0px_0px_#000]">
+              <span className="text-[10px] font-black uppercase text-black bg-[#86EFAC] border border-black px-2 py-0.5 rounded shadow-[1px_1px_0px_0px_#000] shrink-0">
                 GeoJSON Aktif
               </span>
             ) : (
-              <span className="text-[10px] font-black uppercase bg-[#FED7AA] border border-black px-2 py-0.5 rounded shadow-[1px_1px_0px_0px_#000]">
+              <span className="text-[10px] font-black uppercase text-black bg-[#FED7AA] border border-black px-2 py-0.5 rounded shadow-[1px_1px_0px_0px_#000] shrink-0">
                 Belum Ada Batas
               </span>
             )}
@@ -199,11 +242,16 @@ export default function UploadBoundaryModal({
 
           {/* Dropzone Upload Input */}
           <div>
-            <label className="block text-xs font-black uppercase text-black mb-1.5">
+            <label
+              htmlFor={fileInputId}
+              className="block text-xs font-black uppercase text-black mb-1.5"
+            >
               Pilih File Poligon Batas (.geojson / .json)
             </label>
-            <div className="relative border-2 border-dashed border-black rounded-xl p-5 text-center bg-white hover:bg-[#FFFDF5] transition shadow-[3px_3px_0px_0px_#000]">
+            <div className="relative border-2 border-dashed border-black rounded-xl p-5 text-center bg-white hover:bg-[#FFFDF5] focus-within:bg-[#FFF385] focus-within:ring-2 focus-within:ring-black transition shadow-[3px_3px_0px_0px_#000]">
               <input
+                id={fileInputId}
+                ref={fileInputRef}
                 type="file"
                 accept=".geojson,.json,application/geo+json,application/json"
                 onChange={handleFileChange}
@@ -217,7 +265,7 @@ export default function UploadBoundaryModal({
                 <div className="text-xs font-black uppercase text-black">
                   {selectedFile ? selectedFile.name : "Klik atau seret file GeoJSON ke sini"}
                 </div>
-                <p className="text-[11px] text-slate-500 font-bold">
+                <p className="text-[11px] text-slate-700 font-bold">
                   Mendukung Polygon & MultiPolygon (WGS84 EPSG:4326 maupun Web Mercator EPSG:3857)
                 </p>
               </div>
@@ -233,7 +281,7 @@ export default function UploadBoundaryModal({
                   GeoJSON Siap Diunggah
                 </span>
                 {parsedResult.isReprojected && (
-                  <span className="bg-[#FFE600] border border-black px-2 py-0.5 rounded text-[10px] flex items-center gap-1">
+                  <span className="bg-[#FFE600] border border-black px-2 py-0.5 rounded text-[10px] text-black flex items-center gap-1">
                     <Sparkles className="h-3 w-3" /> Auto-WGS84
                   </span>
                 )}
@@ -247,17 +295,17 @@ export default function UploadBoundaryModal({
 
               <div className="grid grid-cols-3 gap-2 text-[11px] font-bold">
                 <div className="bg-white p-2 rounded border border-black">
-                  <span className="text-slate-500 uppercase text-[9px] block">Jumlah Fitur</span>
+                  <span className="text-slate-700 uppercase text-[9px] block">Jumlah Fitur</span>
                   <span className="font-black text-black">{parsedResult.featureCount}</span>
                 </div>
                 <div className="bg-white p-2 rounded border border-black">
-                  <span className="text-slate-500 uppercase text-[9px] block">Geometri</span>
+                  <span className="text-slate-700 uppercase text-[9px] block">Geometri</span>
                   <span className="font-black text-black">
                     {parsedResult.geometryTypes.join(", ") || "Polygon"}
                   </span>
                 </div>
                 <div className="bg-white p-2 rounded border border-black">
-                  <span className="text-slate-500 uppercase text-[9px] block">Contoh Koordinat</span>
+                  <span className="text-slate-700 uppercase text-[9px] block">Contoh Koordinat</span>
                   <span className="font-mono text-[10px] font-bold text-black truncate block">
                     {parsedResult.sampleCoordinate
                       ? `${parsedResult.sampleCoordinate[1].toFixed(4)}, ${parsedResult.sampleCoordinate[0].toFixed(4)}`
@@ -270,44 +318,52 @@ export default function UploadBoundaryModal({
 
           {/* Delete Option if Boundary exists */}
           {company.hasBoundary && (
-            <div className="pt-2 border-t-2 border-dashed border-slate-300 flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-600">
-                Hapus poligon batas yang aktif saat ini:
-              </span>
-              <button
-                type="button"
-                onClick={handleDeleteBoundary}
-                disabled={isLoading}
-                className="inline-flex items-center gap-1 rounded-lg border-2 border-black bg-[#FFD1D1] px-2.5 py-1 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-red-300 transition active:shadow-none disabled:opacity-50"
-              >
-                <Trash2 className="h-3 w-3" />
-                Hapus Batas
-              </button>
+            <div className="pt-2 border-t-2 border-dashed border-black/30 flex items-center justify-between gap-2">
+              {isConfirmingDelete ? (
+                <>
+                  <span className="text-[11px] font-bold text-black">
+                    Yakin hapus batas {company.company_code}?
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setIsConfirmingDelete(false)}
+                      disabled={isLoading}
+                      className="inline-flex items-center rounded-lg border-2 border-black bg-white px-2.5 py-1 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-slate-100 transition active:shadow-none disabled:opacity-50"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDeleteBoundary}
+                      disabled={isLoading}
+                      className="inline-flex items-center gap-1 rounded-lg border-2 border-black bg-[#FFD1D1] px-2.5 py-1 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-red-300 transition active:shadow-none disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Ya, Hapus
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <span className="text-[11px] font-bold text-slate-700">
+                    Hapus poligon batas yang aktif saat ini:
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsConfirmingDelete(true)}
+                    disabled={isLoading}
+                    className="inline-flex items-center gap-1 rounded-lg border-2 border-black bg-[#FFD1D1] px-2.5 py-1 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-red-300 transition active:shadow-none disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Hapus Batas
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>
-
-        {/* Modal Footer */}
-        <div className="flex items-center justify-end gap-3 border-t-[3px] border-black px-6 py-4 bg-[#F4F0EA]">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isLoading}
-            className="rounded-lg border-2 border-black bg-white px-4 py-2 text-xs font-black uppercase shadow-[3px_3px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[1px_1px_0px_0px_#000] transition active:shadow-none disabled:opacity-50"
-          >
-            Batal
-          </button>
-          <button
-            type="button"
-            onClick={handleUpload}
-            disabled={isLoading || !parsedResult}
-            className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#00E599] px-5 py-2 text-xs font-black uppercase text-black shadow-[4px_4px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <UploadCloud className="h-4 w-4" />
-            {isLoading ? "Mengunggah..." : "Simpan Batas GeoJSON"}
-          </button>
-        </div>
-      </div>
-    </div>
+      ) : null}
+    </NeoModal>
   );
 }

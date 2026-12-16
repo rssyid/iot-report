@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -118,45 +118,95 @@ function formatSyncTime(dateStr: string | null | undefined): string {
   }
 }
 
+type StatusState = "loading" | "connected" | "error";
+
+const statusBadgeConfig: Record<
+  StatusState,
+  { label: string; className: string }
+> = {
+  loading: {
+    label: "MEMERIKSA...",
+    className: "bg-[#FEF08A] text-black",
+  },
+  connected: {
+    label: "CONNECTED",
+    className: "bg-[#86EFAC] text-black",
+  },
+  error: {
+    label: "OFFLINE",
+    className: "bg-[#FFD1D1] text-black",
+  },
+};
+
 export default function Sidebar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [statusData, setStatusData] = useState<SystemStatus | null>(null);
+  const [statusState, setStatusState] = useState<StatusState>("loading");
+  const isMountedRef = useRef(true);
+  const requestIdRef = useRef(0);
+
+  const fetchStatus = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+    try {
+      const res = await fetch(`/api/system/status?_t=${Date.now()}`, {
+        cache: "no-store",
+        headers: {
+          "Pragma": "no-cache",
+          "Cache-Control": "no-cache",
+        },
+      });
+      if (!res.ok) {
+        if (isMountedRef.current && requestId === requestIdRef.current) {
+          setStatusState("error");
+          setStatusData(null);
+        }
+        return;
+      }
+
+      const json: SystemStatus = await res.json();
+      if (!isMountedRef.current || requestId !== requestIdRef.current) return;
+
+      if (json?.database !== "CONNECTED") {
+        setStatusState("error");
+        setStatusData(null);
+        return;
+      }
+
+      setStatusData(json);
+      setStatusState("connected");
+    } catch (err) {
+      console.error("Failed to fetch system status:", err);
+      if (isMountedRef.current && requestId === requestIdRef.current) {
+        setStatusState("error");
+        setStatusData(null);
+      }
+    }
+  }, []);
+
+  const handleRetryStatus = useCallback(() => {
+    setStatusState("loading");
+    void fetchStatus();
+  }, [fetchStatus]);
 
   useEffect(() => {
-    let isMounted = true;
-    const fetchStatus = async () => {
-      try {
-        const res = await fetch(`/api/system/status?_t=${Date.now()}`, {
-          cache: "no-store",
-          headers: {
-            "Pragma": "no-cache",
-            "Cache-Control": "no-cache",
-          },
-        });
-        if (res.ok) {
-          const json = await res.json();
-          if (isMounted) setStatusData(json);
-        }
-      } catch (err) {
-        console.error("Failed to fetch system status:", err);
-      }
-    };
-
-    fetchStatus();
-    const interval = setInterval(fetchStatus, 15000);
+    isMountedRef.current = true;
+    void fetchStatus();
+    const interval = setInterval(() => {
+      void fetchStatus();
+    }, 15000);
 
     const handleSyncComplete = () => {
-      fetchStatus();
+      void fetchStatus();
     };
     window.addEventListener("iot:sync-complete", handleSyncComplete);
 
     return () => {
-      isMounted = false;
+      isMountedRef.current = false;
       clearInterval(interval);
       window.removeEventListener("iot:sync-complete", handleSyncComplete);
     };
-  }, []);
+  }, [fetchStatus]);
 
   // Auto-expand sections that contain active route
   const isSubActive = (href: string) => {
@@ -192,7 +242,7 @@ export default function Sidebar() {
   return (
     <>
       {/* Mobile Hamburger Toggle Bar */}
-      <div className="lg:hidden sticky top-0 z-30 flex items-center justify-between bg-[#FFFDF5] border-b-[3px] border-black px-4 py-3 shadow-[0px_3px_0px_0px_#000]">
+      <div className="lg:hidden sticky top-0 z-40 flex items-center justify-between bg-[#FFFDF5] border-b-[3px] border-black px-4 py-3 shadow-[0px_3px_0px_0px_#000]">
         <div className="flex items-center gap-2">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#FFE600] border-2 border-black font-black text-black shadow-[2px_2px_0px_0px_#000]">
             <Radio className="h-5 w-5" />
@@ -202,7 +252,10 @@ export default function Sidebar() {
           </span>
         </div>
         <button
+          type="button"
           onClick={() => setMobileOpen(!mobileOpen)}
+          aria-label={mobileOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
+          aria-expanded={mobileOpen}
           className="flex h-9 w-9 items-center justify-center rounded-lg border-2 border-black bg-white text-black font-black shadow-[2px_2px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
         >
           {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -213,13 +266,13 @@ export default function Sidebar() {
       {mobileOpen && (
         <div
           onClick={() => setMobileOpen(false)}
-          className="lg:hidden fixed inset-0 z-30 bg-black/60 backdrop-blur-sm"
+          className="lg:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm"
         />
       )}
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-30 w-72 bg-[#FFFDF5] border-r-[3px] border-black flex flex-col justify-between shadow-[4px_0px_0px_0px_#000] transition-transform duration-200 ease-in-out lg:translate-x-0 ${
+        className={`fixed top-0 bottom-0 left-0 z-[60] w-72 bg-[#FFFDF5] border-r-[3px] border-black flex flex-col justify-between shadow-[4px_0px_0px_0px_#000] transition-transform duration-200 ease-in-out lg:translate-x-0 ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -344,10 +397,27 @@ export default function Sidebar() {
                   <Sparkles className="h-3.5 w-3.5 text-black" />
                   Status Sistem
                 </div>
-                <span className="bg-[#86EFAC] border border-black px-1.5 py-0.5 rounded text-[9px] font-black text-black tracking-wider">
-                  {statusData?.database || "CONNECTED"}
+                <span
+                  className={`${statusBadgeConfig[statusState].className} border border-black px-1.5 py-0.5 rounded text-[9px] font-black tracking-wider`}
+                >
+                  {statusBadgeConfig[statusState].label}
                 </span>
               </div>
+
+              {statusState === "error" && (
+                <div className="flex items-center justify-between gap-2 bg-[#FFD1D1]/70 rounded-lg px-2 py-1.5 border border-black/40 text-[10px]">
+                  <span className="font-bold text-black">
+                    Gagal memuat status sistem
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleRetryStatus}
+                    className="shrink-0 px-2 py-0.5 rounded border border-black bg-white hover:bg-[#FFE600] text-[10px] font-black text-black uppercase tracking-wide transition cursor-pointer"
+                  >
+                    Coba Lagi
+                  </button>
+                </div>
+              )}
 
               {/* Ombrometer (CH) Card */}
               <div className="bg-white/80 rounded-lg p-2 border border-black/30 space-y-1">
@@ -357,19 +427,27 @@ export default function Sidebar() {
                     Ombrometer:
                   </span>
                   <span className="font-mono font-black text-black">
-                    {statusData?.ombrometer?.activeStations ?? 34} Aktif
+                    {statusState === "connected" && statusData
+                      ? `${statusData.ombrometer.activeStations} Aktif`
+                      : "--"}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-[10px] text-slate-600 font-semibold pt-0.5 border-t border-black/10">
-                  <span className="flex items-center gap-1 text-slate-500">
+                <div className="flex items-center justify-between text-[10px] text-slate-700 font-semibold pt-0.5 border-t border-black/10">
+                  <span className="flex items-center gap-1 text-slate-700">
                     <Clock className="h-2.5 w-2.5" />
                     Last Sync:
                   </span>
                   <span
                     className="font-mono text-black font-bold"
-                    title={`Data terbaru: ${statusData?.ombrometer?.latestDataDate || "-"}`}
+                    title={
+                      statusState === "connected" && statusData
+                        ? `Data terbaru: ${statusData.ombrometer.latestDataDate || "-"}`
+                        : undefined
+                    }
                   >
-                    {formatSyncTime(statusData?.ombrometer?.lastSyncAt)}
+                    {statusState === "connected" && statusData
+                      ? formatSyncTime(statusData.ombrometer.lastSyncAt)
+                      : "--"}
                   </span>
                 </div>
               </div>
@@ -382,19 +460,27 @@ export default function Sidebar() {
                     TMAT (Sensor):
                   </span>
                   <span className="font-mono font-black text-black">
-                    {statusData?.tmat?.activeDevices ?? 94} Aktif
+                    {statusState === "connected" && statusData
+                      ? `${statusData.tmat.activeDevices} Aktif`
+                      : "--"}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-[10px] text-slate-600 font-semibold pt-0.5 border-t border-black/10">
-                  <span className="flex items-center gap-1 text-slate-500">
+                <div className="flex items-center justify-between text-[10px] text-slate-700 font-semibold pt-0.5 border-t border-black/10">
+                  <span className="flex items-center gap-1 text-slate-700">
                     <Clock className="h-2.5 w-2.5" />
                     Last Sync:
                   </span>
                   <span
                     className="font-mono text-black font-bold"
-                    title={`Data terbaru: ${statusData?.tmat?.latestDataDate || "-"} Jam ${statusData?.tmat?.latestDataHour ?? 0}:00`}
+                    title={
+                      statusState === "connected" && statusData
+                        ? `Data terbaru: ${statusData.tmat.latestDataDate || "-"} Jam ${statusData.tmat.latestDataHour ?? 0}:00`
+                        : undefined
+                    }
                   >
-                    {formatSyncTime(statusData?.tmat?.lastSyncAt)}
+                    {statusState === "connected" && statusData
+                      ? formatSyncTime(statusData.tmat.lastSyncAt)
+                      : "--"}
                   </span>
                 </div>
               </div>

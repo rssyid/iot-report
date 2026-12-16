@@ -255,7 +255,7 @@ export default function DateTimelineSlider({
             max={Math.max(0, dateList.length - 1)}
             value={currentIndex}
             onChange={(e) => onChangeIndex(Number(e.target.value))}
-            className="w-full h-3 rounded-lg border-2 border-black bg-white appearance-none cursor-pointer focus:outline-none shadow-[2px_2px_0px_0px_#000] accent-[#FFE600]"
+            className="w-full h-3 rounded-lg border-2 border-black bg-white appearance-none cursor-pointer shadow-[2px_2px_0px_0px_#000] accent-[#FFE600]"
             style={{
               background: `linear-gradient(to right, #00E599 0%, #FFE600 ${
                 dateList.length > 1

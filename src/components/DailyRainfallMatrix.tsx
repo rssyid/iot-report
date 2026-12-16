@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { RefreshCw, Calendar, Sparkles } from "lucide-react";
+import React, { useState, useEffect, useCallback } from "react";
+import { RefreshCw, Calendar } from "lucide-react";
 import ExportCopyButtons from "./ExportCopyButtons";
+import InlineAlert from "./ui/InlineAlert";
 import {
   exportDailyMatrixExcel,
   buildDailyMatrixClipboardData,
@@ -63,6 +64,7 @@ type DailyRainfallMatrixProps = {
   endDate: string;
   selectedCompany: string;
   selectedEstate: string;
+  selectedStation?: string;
 };
 
 export default function DailyRainfallMatrix({
@@ -70,6 +72,7 @@ export default function DailyRainfallMatrix({
   endDate,
   selectedCompany,
   selectedEstate,
+  selectedStation = "ALL",
 }: DailyRainfallMatrixProps) {
   const [dates, setDates] = useState<DateInfo[]>([]);
   const [monthGroups, setMonthGroups] = useState<MonthGroup[]>([]);
@@ -78,7 +81,7 @@ export default function DailyRainfallMatrix({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
@@ -87,15 +90,16 @@ export default function DailyRainfallMatrix({
         endDate,
         companyCode: selectedCompany,
         estCode: selectedEstate,
+        stationId: selectedStation || "ALL",
         _t: String(Date.now()),
       });
 
       const res = await fetch(`/api/rainfall/daily-matrix?${params.toString()}`, {
         cache: "no-store",
       });
-      const data = await res.json();
-      if (data.error) {
-        throw new Error(data.error);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        throw new Error(data.error || `HTTP ${res.status}`);
       }
 
       setDates(data.dates || []);
@@ -108,11 +112,11 @@ export default function DailyRainfallMatrix({
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [startDate, endDate, selectedCompany, selectedEstate, selectedStation]);
 
   useEffect(() => {
     fetchData();
-  }, [startDate, endDate, selectedCompany, selectedEstate]);
+  }, [fetchData]);
 
   const handleExportExcel = async () => {
     await exportDailyMatrixExcel({
@@ -146,7 +150,7 @@ export default function DailyRainfallMatrix({
           <span className="text-xs font-black uppercase text-black">
             Matriks Catatan Harian Curah Hujan ({dates.length} Hari · {weekGroups.length} Minggu)
           </span>
-          <span className="inline-block bg-[#FFE600] border border-black text-[10px] font-black uppercase px-2 py-0.5 rounded shadow-[1px_1px_0px_0px_#000]">
+          <span className="inline-block bg-[#FFE600] border border-black text-[10px] font-black uppercase px-2 py-0.5 rounded">
             Bulan &rarr; Week &rarr; Tanggal
           </span>
         </div>
@@ -171,12 +175,17 @@ export default function DailyRainfallMatrix({
 
       {/* Error Banner */}
       {error && (
-        <div className="p-4 bg-red-100 border-b-2 border-black text-xs font-black text-red-900">
-          {error}
+        <div className="p-4 border-b-2 border-black bg-[#FFFDF5]">
+          <InlineAlert
+            variant="error"
+            message={error}
+            action={{ label: "Coba Lagi", onClick: fetchData }}
+          />
         </div>
       )}
 
       {/* Scrollable Pivot Matrix Table */}
+      {!error && (
       <div className="overflow-x-auto max-h-[750px] overflow-y-auto">
         <table className="w-full text-left border-collapse border border-black text-xs">
           {/* 3-Tier Sticky Header: Bulan -> Week -> Tanggal */}
@@ -266,7 +275,7 @@ export default function DailyRainfallMatrix({
               <tr>
                 <td
                   colSpan={dates.length + 3}
-                  className="p-12 text-center text-xs font-black uppercase text-slate-500"
+                  className="p-12 text-center text-xs font-black uppercase text-slate-600"
                 >
                   Tidak ada data untuk filter dan rentang tanggal yang dipilih.
                 </td>
@@ -312,7 +321,7 @@ export default function DailyRainfallMatrix({
                                   : "border-r border-black/20"
                               } ${
                                 val === 0
-                                  ? "text-slate-400 font-medium"
+                                  ? "text-slate-600 font-medium"
                                   : "text-black font-bold"
                               }`}
                             >
@@ -348,7 +357,7 @@ export default function DailyRainfallMatrix({
                               d.isEndOfWeek
                                 ? "border-r-[3px] border-black"
                                 : "border-r border-black/30"
-                            } ${val === 0 ? "text-slate-400" : "text-black"}`}
+                            } ${val === 0 ? "text-slate-700" : "text-black"}`}
                           >
                             {val}
                           </td>
@@ -375,7 +384,7 @@ export default function DailyRainfallMatrix({
                               d.isEndOfWeek
                                 ? "border-r-[3px] border-black"
                                 : "border-r border-black/30"
-                            } ${val === 0 ? "text-slate-400" : "text-blue-700"}`}
+                            } ${val === 0 ? "text-slate-700" : "text-blue-800"}`}
                           >
                             {val}
                           </td>
@@ -393,6 +402,7 @@ export default function DailyRainfallMatrix({
           </tbody>
         </table>
       </div>
+      )}
 
       {/* Legend & Note Footer */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-t-2 border-black bg-white text-xs font-bold text-slate-700">

@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { Copy, Download, Check, RefreshCw } from "lucide-react";
+import React, { useState, useRef, useEffect } from "react";
+import { Copy, Download, Check, RefreshCw, AlertTriangle } from "lucide-react";
 
 type ExportCopyButtonsProps = {
   onExportExcel: () => Promise<void> | void;
@@ -16,32 +16,72 @@ export default function ExportCopyButtons({
 }: ExportCopyButtonsProps) {
   const [isExporting, setIsExporting] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+    };
+  }, []);
+
+  const clearError = () => {
+    if (errorTimerRef.current) {
+      clearTimeout(errorTimerRef.current);
+      errorTimerRef.current = null;
+    }
+    setFeedbackError(null);
+  };
+
+  const showError = (message: string) => {
+    if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+    setFeedbackError(message);
+    errorTimerRef.current = setTimeout(() => {
+      setFeedbackError(null);
+      errorTimerRef.current = null;
+    }, 5000);
+  };
 
   const handleCopy = async () => {
     if (disabled || isCopied) return;
-    const success = await onCopyTable();
-    if (success) {
-      setIsCopied(true);
-      setTimeout(() => {
-        setIsCopied(false);
-      }, 2000);
+    clearError();
+    try {
+      const success = await onCopyTable();
+      if (success) {
+        setIsCopied(true);
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => {
+          setIsCopied(false);
+          copyTimerRef.current = null;
+        }, 2000);
+      } else {
+        showError("Gagal menyalin tabel ke clipboard");
+      }
+    } catch (err) {
+      console.error("Copy table error:", err);
+      showError("Gagal menyalin tabel ke clipboard");
     }
   };
 
   const handleExport = async () => {
     if (disabled || isExporting) return;
+    clearError();
     try {
       setIsExporting(true);
       await onExportExcel();
     } catch (err) {
       console.error("Export Excel error:", err);
+      showError("Gagal mengunduh file Excel");
     } finally {
       setIsExporting(false);
     }
   };
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {/* Copy Button */}
       <button
         type="button"
@@ -56,12 +96,12 @@ export default function ExportCopyButtons({
       >
         {isCopied ? (
           <>
-            <Check className="h-3.5 w-3.5 stroke-[3] text-black" />
+            <Check className="h-3.5 w-3.5 stroke-[3] text-black" aria-hidden="true" />
             <span>Tersalin!</span>
           </>
         ) : (
           <>
-            <Copy className="h-3.5 w-3.5 text-black" />
+            <Copy className="h-3.5 w-3.5 text-black" aria-hidden="true" />
             <span>Copy Tabel</span>
           </>
         )}
@@ -76,12 +116,28 @@ export default function ExportCopyButtons({
         title="Unduh file Microsoft Excel (.xlsx) dengan format rapi"
       >
         {isExporting ? (
-          <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+          <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
         ) : (
-          <Download className="h-3.5 w-3.5" />
+          <Download className="h-3.5 w-3.5" aria-hidden="true" />
         )}
         <span>{isExporting ? "Mengunduh..." : "Export Excel"}</span>
       </button>
+
+      {/* Inline Error Chip */}
+      {feedbackError && (
+        <span
+          role="alert"
+          className="inline-flex items-center gap-1.5 rounded-md border-2 border-black bg-[#FFD1D1] px-2.5 py-1 text-xs font-bold text-black"
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-black" aria-hidden="true" />
+          <span>{feedbackError}</span>
+        </span>
+      )}
+
+      {/* Polite screen reader announcement for clipboard copy */}
+      <span className="sr-only" aria-live="polite">
+        {isCopied ? "Tabel berhasil disalin ke clipboard" : ""}
+      </span>
     </div>
   );
 }

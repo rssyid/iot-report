@@ -20,6 +20,8 @@ import {
 import Link from "next/link";
 import { MapStation, getBmkgCategory } from "@/lib/isohyet";
 import DateTimelineSlider from "@/components/DateTimelineSlider";
+import PageHeader from "@/components/ui/PageHeader";
+import InlineAlert from "@/components/ui/InlineAlert";
 
 // Dynamic import for Leaflet map component (No SSR)
 const IsohyetMap = dynamic(() => import("@/components/IsohyetMap"), {
@@ -261,34 +263,23 @@ export default function RainfallMapPage() {
   return (
     <div className="min-h-screen pb-16 text-black">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-40 bg-[#FFFDF5] border-b-[3px] border-black shadow-[0px_4px_0px_0px_#000]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#93C5FD] text-black border-2 border-black shadow-[3px_3px_0px_0px_#000]">
-              <MapIcon className="h-6 w-6 stroke-[2.5]" />
-            </div>
-            <div>
-              <h1 className="text-xl font-black text-black tracking-tight uppercase">
-                Peta Isohyet Curah Hujan Harian
-              </h1>
-              <p className="text-[11px] font-bold text-slate-700">
-                Visualisasi Spasial Kontur Interpolasi IDW & Masking Batas Wilayah Perusahaan
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={fetchWindowData}
-              disabled={isLoading}
-              className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-white px-3 py-1.5 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:bg-[#FFE600] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none transition disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
-              Refresh
-            </button>
-          </div>
-        </div>
-      </header>
+      <PageHeader
+        title="Peta Isohyet Curah Hujan Harian"
+        subtitle="Visualisasi Spasial Kontur Interpolasi IDW & Masking Batas Wilayah Perusahaan"
+        icon={<MapIcon className="h-6 w-6 stroke-[2.5]" />}
+        iconBg="#93C5FD"
+        actions={
+          <button
+            type="button"
+            onClick={fetchWindowData}
+            disabled={isLoading}
+            className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-white px-3 py-1.5 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:bg-[#FFE600] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none transition disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
+            Refresh
+          </button>
+        }
+      />
 
       {/* Main Container */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
@@ -507,12 +498,11 @@ export default function RainfallMapPage() {
         {/* Map Visualization Area */}
         <div className="space-y-2">
           {error && (
-            <div className="flex items-start gap-3 rounded-lg bg-[#FFD1D1] border-2 border-black p-3.5 text-black font-bold text-xs shadow-[3px_3px_0px_0px_#000]">
-              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-black" />
-              <div>
-                <span className="uppercase tracking-wide font-black">Error:</span> {error}
-              </div>
-            </div>
+            <InlineAlert
+              variant="error"
+              message={error}
+              action={{ label: "Coba Lagi", onClick: fetchWindowData }}
+            />
           )}
 
           {/* Isohyet Map Component */}

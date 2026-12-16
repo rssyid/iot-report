@@ -79,13 +79,13 @@ export async function GET() {
       {
         database: "CONNECTED",
         ombrometer: {
-          activeStations: stationCountRes?.count ?? 34,
+          activeStations: stationCountRes?.count ?? 0,
           lastSyncAt: lastRainAt,
           lastSyncStatus: latestRainBatch?.status || null,
           latestDataDate: latestRainData?.maxDate || (latestRainBatch as any)?.requested_end_date || latestRainBatch?.requestedEndDate || null,
         },
         tmat: {
-          activeDevices: tmatDeviceCountRes?.count ?? 94,
+          activeDevices: tmatDeviceCountRes?.count ?? 0,
           lastSyncAt: lastTmatAt,
           lastSyncStatus: latestTmatBatch?.status || null,
           latestDataDate: latestTmatData?.record_date || latestTmatBatch?.requestedEndDate || null,

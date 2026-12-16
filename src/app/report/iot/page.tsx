@@ -18,13 +18,16 @@ import {
   Layers,
   Info,
   Building2,
-  X,
-  ExternalLink,
   Eye,
   EyeOff,
   Columns,
 } from "lucide-react";
 import ExcelJS from "exceljs";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PanelCard } from "@/components/ui/PanelCard";
+import { NeoModal } from "@/components/ui/NeoModal";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { InlineAlert } from "@/components/ui/InlineAlert";
 
 interface WeekColumn {
   id: number;
@@ -116,7 +119,7 @@ function getDiffColor(category: string): { bg: string; text: string } {
     // Hijau: Normal
     return { bg: "#22C55E", text: "#000000" };
   }
-  return { bg: "#CBD5E1", text: "#475569" };
+  return { bg: "#CBD5E1", text: "#334155" };
 }
 
 export default function ReportIotPage() {
@@ -133,6 +136,16 @@ export default function ReportIotPage() {
   const [isExporting, setIsExporting] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<
+    | { type: "company"; value: string }
+    | { type: "weeks"; value: number }
+    | { type: "refresh" }
+    | null
+  >(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; blockName: string } | null>(null);
+  const [isDeletingBlock, setIsDeletingBlock] = useState(false);
 
   // Column Visibility States for Screenshot & Custom View (WIL, STATUS TANAM, IDL)
   const [showWil, setShowWil] = useState(true);
@@ -190,6 +203,7 @@ export default function ReportIotPage() {
   }, [availableDevices]);
 
   const handleOpenEditModal = (b: ReportBlockItem) => {
+    setActionError(null);
     setEditingBlock(b);
     setEditWilayah(b.wilayah);
     setEditEstate(b.estate);
@@ -206,6 +220,10 @@ export default function ReportIotPage() {
     e.preventDefault();
     if (!editingBlock) return;
     setIsUpdatingBlock(true);
+    setActionError(null);
+
+    const targetId = editingBlock.id;
+    const currentBlock = blocks.find((b) => b.id === targetId) ?? editingBlock;
 
     try {
       const res = await fetch("/api/report/iot", {
@@ -214,7 +232,7 @@ export default function ReportIotPage() {
         body: JSON.stringify({
           blocks: [
             {
-              id: editingBlock.id,
+              id: targetId,
               wilayah: editWilayah,
               estate: editEstate,
               block: editBlock,
@@ -224,10 +242,10 @@ export default function ReportIotPage() {
               rainStationId: editRainStationId || null,
               tmatDeviceId: editTmatDeviceId || null,
               pic: editPic,
-              rekomendasi: editingBlock.rekomendasi,
-              targetPlan: editingBlock.targetPlan,
-              progressLastWeek: editingBlock.progressLastWeek,
-              progressThisWeek: editingBlock.progressThisWeek,
+              rekomendasi: currentBlock.rekomendasi,
+              targetPlan: currentBlock.targetPlan,
+              progressLastWeek: currentBlock.progressLastWeek,
+              progressThisWeek: currentBlock.progressThisWeek,
             },
           ],
         }),
@@ -236,12 +254,33 @@ export default function ReportIotPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Gagal mengupdate konfigurasi blok");
 
+      const refreshRes = await fetch(
+        `/api/report/iot?companyCode=${companyCode}&weeksCount=${weeksCount}&_t=${Date.now()}`
+      );
+      const refreshJson = await refreshRes.json();
+      if (!refreshRes.ok) {
+        throw new Error(refreshJson.error || "Gagal memuat ulang data blok yang diperbarui");
+      }
+
+      if (refreshJson.weeks) setWeeks(refreshJson.weeks);
+      if (Array.isArray(refreshJson.blocks)) {
+        const updatedBlock = (refreshJson.blocks as ReportBlockItem[]).find(
+          (b) => b.id === targetId
+        );
+        if (updatedBlock) {
+          setBlocks((prev) =>
+            prev.map((b) => (b.id === targetId ? updatedBlock : b))
+          );
+        }
+      }
+      if (refreshJson.availableStations) setAvailableStations(refreshJson.availableStations);
+      if (refreshJson.availableDevices) setAvailableDevices(refreshJson.availableDevices);
+
       setEditingBlock(null);
-      await loadReportData();
       setSaveSuccessMsg(`Konfigurasi blok ${editEstate} ${editBlock} berhasil diperbarui. Nilai telemetri mingguan telah dihitung ulang!`);
       setTimeout(() => setSaveSuccessMsg(null), 4000);
     } catch (err: any) {
-      alert(err.message || "Terjadi kesalahan saat mengupdate blok");
+      setActionError(err?.message || "Terjadi kesalahan saat mengupdate blok");
     } finally {
       setIsUpdatingBlock(false);
     }
@@ -251,10 +290,12 @@ export default function ReportIotPage() {
   const loadReportData = async () => {
     setIsLoading(true);
     setSaveSuccessMsg(null);
+    setFetchError(null);
     try {
       const url = `/api/report/iot?companyCode=${companyCode}&weeksCount=${weeksCount}&_t=${Date.now()}`;
       const res = await fetch(url);
       const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Gagal memuat data laporan");
 
       if (json.weeks) setWeeks(json.weeks);
       if (json.blocks) setBlocks(json.blocks);
@@ -262,8 +303,8 @@ export default function ReportIotPage() {
       if (json.availableStations) setAvailableStations(json.availableStations);
       if (json.availableDevices) setAvailableDevices(json.availableDevices);
       setHasUnsavedChanges(false);
-    } catch (err) {
-      console.error("Error loading report data:", err);
+    } catch (err: any) {
+      setFetchError(err?.message || "Gagal memuat data laporan");
     } finally {
       setIsLoading(false);
     }
@@ -272,6 +313,54 @@ export default function ReportIotPage() {
   useEffect(() => {
     loadReportData();
   }, [companyCode, weeksCount]);
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  const executePendingAction = (
+    action: { type: "company"; value: string } | { type: "weeks"; value: number } | { type: "refresh" }
+  ) => {
+    if (action.type === "company") {
+      setCompanyCode(action.value);
+    } else if (action.type === "weeks") {
+      setWeeksCount(action.value);
+    } else {
+      void loadReportData();
+    }
+  };
+
+  const handleRefreshClick = () => {
+    if (hasUnsavedChanges) {
+      setPendingAction({ type: "refresh" });
+      return;
+    }
+    void loadReportData();
+  };
+
+  const handleCompanyChange = (nextCode: string) => {
+    if (nextCode === companyCode) return;
+    if (hasUnsavedChanges) {
+      setPendingAction({ type: "company", value: nextCode });
+      return;
+    }
+    setCompanyCode(nextCode);
+  };
+
+  const handleWeeksCountChange = (num: number) => {
+    if (num === weeksCount) return;
+    if (hasUnsavedChanges) {
+      setPendingAction({ type: "weeks", value: num });
+      return;
+    }
+    setWeeksCount(num);
+  };
 
   // Handle inline changes in table
   const handleBlockFieldChange = (blockId: string, field: keyof ReportBlockItem, value: any) => {
@@ -287,9 +376,10 @@ export default function ReportIotPage() {
   };
 
   // Save inline changes to database
-  const handleSaveChanges = async () => {
+  const handleSaveChanges = async (): Promise<boolean> => {
     setIsSaving(true);
     setSaveSuccessMsg(null);
+    setActionError(null);
 
     try {
       const res = await fetch("/api/report/iot", {
@@ -321,8 +411,10 @@ export default function ReportIotPage() {
       setHasUnsavedChanges(false);
       setSaveSuccessMsg("Perubahan laporan berhasil disimpan!");
       setTimeout(() => setSaveSuccessMsg(null), 3000);
+      return true;
     } catch (err: any) {
-      alert(err.message);
+      setActionError(err?.message || "Gagal menyimpan laporan");
+      return false;
     } finally {
       setIsSaving(false);
     }
@@ -332,6 +424,7 @@ export default function ReportIotPage() {
   const handleAddBlockSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSaving(true);
+    setActionError(null);
 
     try {
       const res = await fetch("/api/report/iot", {
@@ -358,18 +451,45 @@ export default function ReportIotPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Gagal menambah blok");
 
+      const refreshRes = await fetch(
+        `/api/report/iot?companyCode=${companyCode}&weeksCount=${weeksCount}&_t=${Date.now()}`
+      );
+      const refreshJson = await refreshRes.json();
+      if (!refreshRes.ok) {
+        throw new Error(refreshJson.error || "Gagal memuat data blok baru");
+      }
+
+      if (refreshJson.weeks) setWeeks(refreshJson.weeks);
+      if (Array.isArray(refreshJson.blocks)) {
+        const fetchedBlocks = refreshJson.blocks as ReportBlockItem[];
+        setBlocks((prev) => {
+          const existingIds = new Set(prev.map((b) => b.id));
+          const addedBlocks = fetchedBlocks.filter((b) => !existingIds.has(b.id));
+          return addedBlocks.length > 0 ? [...prev, ...addedBlocks] : prev;
+        });
+      }
+      if (refreshJson.availableStations) setAvailableStations(refreshJson.availableStations);
+      if (refreshJson.availableDevices) setAvailableDevices(refreshJson.availableDevices);
+
       setIsAddModalOpen(false);
-      loadReportData();
     } catch (err: any) {
-      alert(err.message);
+      setActionError(err?.message || "Gagal menambah blok");
     } finally {
       setIsSaving(false);
     }
   };
 
   // Delete Block
-  const handleDeleteBlock = async (id: string, blockName: string) => {
-    if (!confirm(`Hapus blok ${blockName} dari laporan pemantauan ${companyCode}?`)) return;
+  const handleDeleteBlock = (id: string, blockName: string) => {
+    setActionError(null);
+    setDeleteTarget({ id, blockName });
+  };
+
+  const confirmDeleteBlock = async () => {
+    if (!deleteTarget) return;
+    const { id } = deleteTarget;
+    setIsDeletingBlock(true);
+    setActionError(null);
 
     try {
       const res = await fetch(`/api/report/iot?id=${id}`, {
@@ -377,8 +497,12 @@ export default function ReportIotPage() {
       });
       if (!res.ok) throw new Error("Gagal menghapus blok");
       setBlocks((prev) => prev.filter((b) => b.id !== id));
+      setDeleteTarget(null);
     } catch (err: any) {
-      alert(err.message);
+      setActionError(err?.message || "Gagal menghapus blok");
+      setDeleteTarget(null);
+    } finally {
+      setIsDeletingBlock(false);
     }
   };
 
@@ -409,6 +533,7 @@ export default function ReportIotPage() {
   const handleExportExcel = async () => {
     if (blocks.length === 0) return;
     setIsExporting(true);
+    setActionError(null);
 
     try {
       const workbook = new ExcelJS.Workbook();
@@ -694,1062 +819,1150 @@ export default function ReportIotPage() {
       URL.revokeObjectURL(url);
     } catch (err) {
       console.error("Export error:", err);
-      alert("Gagal mengunduh Excel");
+      setActionError("Gagal mengunduh Excel");
     } finally {
       setIsExporting(false);
     }
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-[100vw] overflow-x-hidden">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 max-w-7xl mx-auto">
-        <div>
-          <h1 className="text-2xl font-black uppercase tracking-tight flex items-center gap-2.5">
-            <div className="p-2 bg-[#FBCFE8] rounded-xl border-2 border-black shadow-[2px_2px_0px_0px_#000]">
-              <FileText className="h-6 w-6 text-black" />
-            </div>
-            Laporan Evaluasi Telemetri IoT (CH & TMAT)
-          </h1>
-          <p className="text-sm font-bold text-slate-600 mt-1">
-            Monitoring mingguan water management per blok, evaluasi dinamika fluktuasi air, dan tracking progress perbaikan.
-          </p>
-        </div>
-
-        {/* Global actions */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={loadReportData}
-            disabled={isLoading}
-            className="p-2.5 border-2 border-black rounded-xl bg-white hover:bg-slate-100 font-black text-xs shadow-[2px_2px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] flex items-center gap-1.5"
-            title="Refresh Data Dari Database"
-          >
-            <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
-            <span className="hidden sm:inline">Refresh Data</span>
-          </button>
-
-          <button
-            onClick={handleExportExcel}
-            disabled={isExporting || blocks.length === 0}
-            className="px-3.5 py-2.5 border-2 border-black rounded-xl bg-white hover:bg-slate-100 font-black text-xs uppercase shadow-[2.5px_2.5px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] flex items-center gap-1.5 disabled:opacity-50"
-          >
-            <Download className="h-4 w-4" />
-            <span className="hidden sm:inline">Export Excel (.xlsx)</span>
-          </button>
-
-          <button
-            onClick={() => setIsAddModalOpen(true)}
-            className="px-4 py-2.5 border-2 border-black rounded-xl bg-[#86EFAC] text-black font-black text-xs uppercase shadow-[2.5px_2.5px_0px_0px_#000] hover:bg-emerald-300 active:translate-x-[1px] active:translate-y-[1px] flex items-center gap-1.5"
-          >
-            <Plus className="h-4 w-4 stroke-[3]" />
-            Tambah Blok Pantauan
-          </button>
-
-          <button
-            onClick={handleSaveChanges}
-            disabled={isSaving || !hasUnsavedChanges}
-            className={`px-5 py-2.5 border-2 border-black rounded-xl font-black text-xs uppercase shadow-[3px_3px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] flex items-center gap-1.5 transition ${
-              hasUnsavedChanges
-                ? "bg-[#FFE600] text-black hover:bg-yellow-300 animate-pulse"
-                : "bg-slate-200 text-slate-400 cursor-not-allowed border-slate-400 shadow-none"
-            }`}
-          >
-            <Save className="h-4 w-4 stroke-[2.5]" />
-            {isSaving ? "Menyimpan..." : "Simpan Perubahan"}
-          </button>
-        </div>
-      </div>
-
-      {/* Save Success Alert */}
-      {saveSuccessMsg && (
-        <div className="max-w-7xl mx-auto p-3.5 bg-emerald-100 border-2 border-black rounded-xl shadow-[3px_3px_0px_0px_#000] flex items-center gap-2 text-xs font-black text-emerald-950">
-          <CheckCircle2 className="h-4 w-4 text-emerald-700" />
-          <span>{saveSuccessMsg}</span>
-        </div>
-      )}
-
-      {/* Filter & Control Bar */}
-      <div className="max-w-7xl mx-auto bg-white border-2 border-black rounded-xl p-4 shadow-[3px_3px_0px_0px_#000] flex flex-wrap items-center justify-between gap-4">
-        {/* Company Selector */}
-        <div className="flex items-center gap-3">
-          <label className="text-xs font-black uppercase text-slate-700 flex items-center gap-1.5">
-            <Building2 className="h-4 w-4 text-slate-500" />
-            Company:
-          </label>
-          <select
-            value={companyCode}
-            onChange={(e) => setCompanyCode(e.target.value)}
-            className="border-2 border-black rounded-xl px-3.5 py-2 text-xs font-black uppercase shadow-[2px_2px_0px_0px_#000] focus:ring-2 focus:ring-black"
-          >
-            {companies.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.code} - {c.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Weeks Count Toggle */}
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-black uppercase text-slate-600 mr-1 flex items-center gap-1">
-            <Sliders className="h-3.5 w-3.5" />
-            Rentang Mingguan:
-          </span>
-          {[4, 8, 12].map((num) => (
+    <div className="min-h-screen max-w-[100vw] overflow-x-hidden">
+      <PageHeader
+        title="REPORT IOT"
+        subtitle="Monitoring mingguan water management per blok, evaluasi dinamika fluktuasi air, dan tracking progress perbaikan."
+        icon={<FileText className="h-5 w-5" />}
+        iconBg="#FBCFE8"
+        actions={
+          <>
             <button
-              key={num}
-              onClick={() => setWeeksCount(num)}
-              className={`px-3 py-1.5 rounded-lg border-2 border-black text-xs font-black uppercase transition ${
-                weeksCount === num
-                  ? "bg-[#FFE600] text-black shadow-[2px_2px_0px_0px_#000]"
-                  : "bg-white text-slate-700 hover:bg-slate-100 shadow-[1px_1px_0px_0px_#000]"
+              type="button"
+              onClick={handleRefreshClick}
+              disabled={isLoading}
+              className="px-3 py-2 border-2 border-black rounded-xl bg-white hover:bg-[#FFE600] font-black text-xs text-black shadow-[2px_2px_0px_0px_#000] active:enabled:translate-x-[1px] active:enabled:translate-y-[1px] active:enabled:shadow-none flex items-center gap-1.5 disabled:opacity-50 transition"
+              title="Refresh Data Dari Database"
+            >
+              <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
+              <span className="hidden sm:inline">Refresh Data</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              disabled={isExporting || blocks.length === 0}
+              className="px-3.5 py-2 border-2 border-black rounded-xl bg-[#00E599] hover:bg-emerald-300 text-black font-black text-xs uppercase shadow-[2.5px_2.5px_0px_0px_#000] active:enabled:translate-x-[1px] active:enabled:translate-y-[1px] active:enabled:shadow-none flex items-center gap-1.5 disabled:opacity-50 transition"
+            >
+              <Download className="h-4 w-4" />
+              <span className="hidden sm:inline">Export Excel (.xlsx)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActionError(null);
+                setIsAddModalOpen(true);
+              }}
+              className="px-4 py-2 border-2 border-black rounded-xl bg-[#00E599] hover:bg-emerald-300 text-black font-black text-xs uppercase shadow-[2.5px_2.5px_0px_0px_#000] active:enabled:translate-x-[1px] active:enabled:translate-y-[1px] active:enabled:shadow-none flex items-center gap-1.5 transition"
+            >
+              <Plus className="h-4 w-4 stroke-[3]" />
+              <span>Tambah Blok Pantauan</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleSaveChanges()}
+              disabled={isSaving || !hasUnsavedChanges}
+              className={`px-5 py-2 border-2 rounded-xl font-black text-xs uppercase flex items-center gap-1.5 transition ${
+                hasUnsavedChanges
+                  ? "border-black bg-[#FFE600] text-black hover:bg-yellow-300 shadow-[3px_3px_0px_0px_#000] active:enabled:translate-x-[1px] active:enabled:translate-y-[1px] active:enabled:shadow-none animate-pulse"
+                  : "bg-slate-100 text-slate-700 border-black/60 shadow-none cursor-not-allowed"
               }`}
             >
-              {num} Minggu
+              <Save className="h-4 w-4 stroke-[2.5]" />
+              <span>{isSaving ? "Menyimpan..." : "Simpan Perubahan"}</span>
             </button>
-          ))}
-        </div>
+          </>
+        }
+      />
 
-        {/* Column Visibility Selector (Hide / Show WIL, STATUS TANAM, IDL) */}
-        <div className="flex items-center gap-1.5 flex-wrap bg-slate-100 border-2 border-black rounded-xl p-1.5 px-3 shadow-[2px_2px_0px_0px_#000]">
-          <span className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1 mr-1">
-            <Columns className="h-3.5 w-3.5 text-black" />
-            Kolom:
-          </span>
-          <button
-            type="button"
-            onClick={() => setShowWil((prev) => !prev)}
-            className={`px-2.5 py-1 rounded-lg border-2 border-black text-[11px] font-black uppercase transition flex items-center gap-1 ${
-              showWil
-                ? "bg-[#00E599] text-black shadow-[1.5px_1.5px_0px_0px_#000]"
-                : "bg-slate-200 text-slate-400 border-slate-400 line-through opacity-75 shadow-none"
-            }`}
-            title={showWil ? "Klik untuk sembunyikan kolom WIL" : "Klik untuk tampilkan kolom WIL"}
-          >
-            {showWil ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3 text-slate-500" />}
-            WIL
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowStatusTanam((prev) => !prev)}
-            className={`px-2.5 py-1 rounded-lg border-2 border-black text-[11px] font-black uppercase transition flex items-center gap-1 ${
-              showStatusTanam
-                ? "bg-[#00E599] text-black shadow-[1.5px_1.5px_0px_0px_#000]"
-                : "bg-slate-200 text-slate-400 border-slate-400 line-through opacity-75 shadow-none"
-            }`}
-            title={showStatusTanam ? "Klik untuk sembunyikan kolom STATUS TANAM" : "Klik untuk tampilkan kolom STATUS TANAM"}
-          >
-            {showStatusTanam ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3 text-slate-500" />}
-            STATUS TANAM
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowIdl((prev) => !prev)}
-            className={`px-2.5 py-1 rounded-lg border-2 border-black text-[11px] font-black uppercase transition flex items-center gap-1 ${
-              showIdl
-                ? "bg-[#00E599] text-black shadow-[1.5px_1.5px_0px_0px_#000]"
-                : "bg-slate-200 text-slate-400 border-slate-400 line-through opacity-75 shadow-none"
-            }`}
-            title={showIdl ? "Klik untuk sembunyikan kolom IDL" : "Klik untuk tampilkan kolom IDL"}
-          >
-            {showIdl ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3 text-slate-500" />}
-            IDL
-          </button>
-        </div>
-
-        {/* Unsaved status badge */}
-        <div>
-          {hasUnsavedChanges ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-black bg-amber-100 text-amber-900 text-[11px] font-black animate-pulse">
-              <AlertCircle className="h-3.5 w-3.5" />
-              Ada perubahan belum disimpan
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-black bg-emerald-100 text-emerald-900 text-[11px] font-bold">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Data tersimpan
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Legends Cards (Gambar 2 & Gambar 3) */}
-      <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Legend 1: Range Warna TMAT (Gambar 3) */}
-        <div className="bg-white border-2 border-black rounded-xl p-3.5 shadow-[3px_3px_0px_0px_#000] space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-black uppercase tracking-tight text-slate-800 flex items-center gap-1.5">
-              <Layers className="h-3.5 w-3.5 text-black" />
-              Klasifikasi Warna TMAT (Kedalaman Air Tanah):
-            </span>
+      <div className="p-4 sm:p-6 lg:p-8 space-y-6">
+        {/* Save Success Alert */}
+        {saveSuccessMsg && (
+          <div className="max-w-7xl mx-auto">
+            <InlineAlert
+              variant="success"
+              message={saveSuccessMsg}
+              onDismiss={() => setSaveSuccessMsg(null)}
+            />
           </div>
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-            <span className="px-2 py-0.5 rounded border border-black bg-[#000000] text-white font-mono">
-              Banjir (&lt;0)
-            </span>
-            <span className="px-2 py-0.5 rounded border border-black bg-[#2563EB] text-white font-mono">
-              Tergenang (0-40)
-            </span>
-            <span className="px-2 py-0.5 rounded border border-black bg-[#06B6D4] text-black font-mono">
-              A Tergenang (41-45)
-            </span>
-            <span className="px-2 py-0.5 rounded border border-black bg-[#4D7C0F] text-white font-mono">
-              Normal (46-60)
-            </span>
-            <span className="px-2 py-0.5 rounded border border-black bg-[#FFE600] text-black font-mono">
-              A Kering (61-65)
-            </span>
-            <span className="px-2 py-0.5 rounded border border-black bg-[#DC2626] text-white font-mono">
-              Kering (&gt;65)
-            </span>
-            <span className="px-2 py-0.5 rounded border border-black bg-[#94A3B8] text-black font-mono">
-              no data
-            </span>
+        )}
+
+        {/* Fetch Error Alert */}
+        {fetchError && (
+          <div className="max-w-7xl mx-auto">
+            <InlineAlert
+              variant="error"
+              title="Gagal Memuat Data Laporan"
+              message={fetchError}
+              action={{ label: "Coba Lagi", onClick: () => void loadReportData() }}
+              onDismiss={() => setFetchError(null)}
+            />
           </div>
-        </div>
+        )}
 
-        {/* Legend 2: Kriteria Penurunan / Selisih Mingguan (Gambar 2) */}
-        <div className="bg-white border-2 border-black rounded-xl p-3.5 shadow-[3px_3px_0px_0px_#000] space-y-2">
-          <span className="text-xs font-black uppercase tracking-tight text-slate-800 flex items-center gap-1.5">
-            <Info className="h-3.5 w-3.5 text-black" />
-            Kriteria Dinamika Selisih Mingguan (Minggu Ini vs Lalu):
-          </span>
-          <div className="grid grid-cols-3 gap-2 text-[10px] font-bold">
-            <div className="p-1.5 rounded border border-black bg-[#DC2626] text-white text-center">
-              <span className="block font-black">Terlalu Cepat (Merah)</span>
-              <span>TMAT &gt; 45 & Turun &gt; 7cm</span>
-            </div>
-            <div className="p-1.5 rounded border border-black bg-[#FFE600] text-black text-center">
-              <span className="block font-black">Terlalu Lambat (Kuning)</span>
-              <span>TMAT &le; 45 & Turun lambat (1 s.d 7 cm)</span>
-            </div>
-            <div className="p-1.5 rounded border border-black bg-[#22C55E] text-black text-center">
-              <span className="block font-black">Normal (Hijau)</span>
-              <span>Dinamika seimbang</span>
-            </div>
+        {/* Action Error Banner */}
+        {actionError && (
+          <div className="max-w-7xl mx-auto">
+            <InlineAlert
+              variant="error"
+              message={actionError}
+              onDismiss={() => setActionError(null)}
+            />
           </div>
-        </div>
-      </div>
+        )}
 
-      {/* Main Report Table (Gambar 1 style) */}
-      <div className="w-full bg-white border-3 border-black rounded-2xl shadow-[6px_6px_0px_0px_#000] overflow-hidden">
-        <div className="overflow-x-auto max-h-[750px]">
-          <table className="w-full text-left text-xs border-collapse border-spacing-0">
-            {/* Table Header with 2 Levels (Merah Marun #990000 / Red header) */}
-            <thead className="sticky top-0 z-20 bg-[#990000] text-white font-black text-[11px] uppercase tracking-tight select-none">
-              {/* Level 1 Header */}
-              <tr className="border-b border-black/40">
-                <th rowSpan={2} className="py-2.5 px-2 text-center border-r border-black/40 w-10">
-                  No
-                </th>
-                {showWil && (
-                  <th rowSpan={2} className="py-2.5 px-2 text-center border-r border-black/40 w-12">
-                    Wil
-                  </th>
-                )}
-                <th rowSpan={2} className="py-2.5 px-3 text-center border-r border-black/40 w-16">
-                  Estate
-                </th>
-                <th rowSpan={2} className="py-2.5 px-3 text-center border-r border-black/40 w-16">
-                  Block
-                </th>
-                {showStatusTanam && (
-                  <th rowSpan={2} className="py-2.5 px-2.5 text-center border-r border-black/40 w-20">
-                    Status Tanam
-                  </th>
-                )}
-                {showIdl && (
-                  <th rowSpan={2} className="py-2.5 px-2 text-center border-r border-black/40 w-14">
-                    IDL
-                  </th>
-                )}
-                <th rowSpan={2} className="py-2.5 px-3 text-center border-r-2 border-black w-24">
-                  Tgl survey
-                </th>
-
-                {/* Grouped Month Headers */}
-                {groupedMonths.map((gm, i) => (
-                  <th
-                    key={i}
-                    colSpan={gm.weeks.length * 2}
-                    className="py-1.5 px-2 text-center border-r-2 border-black bg-[#800000]"
-                  >
-                    {gm.monthName} {gm.year}
-                  </th>
+        {/* Filter & Control Bar */}
+        <PanelCard noPadding className="max-w-7xl mx-auto">
+          <div className="p-4 flex flex-wrap items-center justify-between gap-4">
+            {/* Company Selector */}
+            <div className="flex items-center gap-3">
+              <label className="text-xs font-black uppercase text-slate-700 flex items-center gap-1.5">
+                <Building2 className="h-4 w-4 text-slate-700" />
+                Company:
+              </label>
+              <select
+                value={companyCode}
+                onChange={(e) => handleCompanyChange(e.target.value)}
+                className="bg-white border-2 border-black rounded-xl px-3.5 py-2 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] focus:bg-[#FFF385]"
+              >
+                {companies.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code} - {c.name}
+                  </option>
                 ))}
+              </select>
+            </div>
 
-                <th rowSpan={2} className="py-2.5 px-3 text-center border-r-2 border-black w-24 bg-[#800000]">
-                  Selisih Mingguan (cm)
-                </th>
+            {/* Weeks Count Toggle */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-black uppercase text-slate-700 mr-1 flex items-center gap-1">
+                <Sliders className="h-3.5 w-3.5" />
+                Rentang Mingguan:
+              </span>
+              {[4, 8, 12].map((num) => (
+                <button
+                  type="button"
+                  key={num}
+                  onClick={() => handleWeeksCountChange(num)}
+                  className={`px-3 py-1.5 rounded-lg border-2 border-black text-xs font-black uppercase transition ${
+                    weeksCount === num
+                      ? "bg-[#FFE600] text-black shadow-[2px_2px_0px_0px_#000]"
+                      : "bg-white text-black hover:bg-[#F4F0EA] shadow-[1px_1px_0px_0px_#000]"
+                  }`}
+                >
+                  {num} Minggu
+                </button>
+              ))}
+            </div>
 
-                <th rowSpan={2} className="py-2.5 px-3 text-center border-r border-black/40 w-28">
-                  PIC
-                </th>
-                <th rowSpan={2} className="py-2.5 px-4 text-center border-r border-black/40 min-w-[200px]">
-                  Rekomendasi
-                </th>
-                <th rowSpan={2} className="py-2.5 px-4 text-center border-r border-black/40 min-w-[200px]">
-                  Target Plan
-                </th>
-                <th colSpan={2} className="py-1.5 px-3 text-center border-r border-black/40 bg-[#800000]">
-                  Progress Perbaikan
-                </th>
-                <th rowSpan={2} className="py-2.5 px-2 text-center w-16">
-                  Aksi
-                </th>
-              </tr>
+            {/* Column Visibility Selector (Hide / Show WIL, STATUS TANAM, IDL) */}
+            <div className="flex items-center gap-1.5 flex-wrap bg-[#F4F0EA] border-2 border-black rounded-xl p-1.5 px-3 shadow-[2px_2px_0px_0px_#000]">
+              <span className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1 mr-1">
+                <Columns className="h-3.5 w-3.5 text-black" />
+                Kolom:
+              </span>
+              <button
+                type="button"
+                aria-pressed={showWil}
+                onClick={() => setShowWil((prev) => !prev)}
+                className={`px-2.5 py-1 rounded-lg border-2 text-[11px] font-black uppercase transition flex items-center gap-1 ${
+                  showWil
+                    ? "bg-[#00E599] text-black border-black shadow-[1.5px_1.5px_0px_0px_#000]"
+                    : "bg-slate-100 text-slate-700 border-black/60 line-through shadow-none"
+                }`}
+                title={showWil ? "Klik untuk sembunyikan kolom WIL" : "Klik untuk tampilkan kolom WIL"}
+              >
+                {showWil ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3 text-slate-700" />}
+                WIL
+              </button>
 
-              {/* Level 2 Header: Weeks & Subheaders */}
-              <tr className="border-b-2 border-black">
-                {weeks.map((w) => (
-                  <React.Fragment key={w.id}>
-                    <th className="py-1.5 px-2 text-center border-r border-black/30 font-mono text-[10px] w-12 bg-[#8B0000]">
-                      W{w.week} <br />
-                      <span className="text-[9px] font-normal text-amber-200">CH</span>
-                    </th>
-                    <th className="py-1.5 px-2 text-center border-r border-black/40 font-mono text-[10px] w-14 bg-[#7A0000]">
-                      W{w.week} <br />
-                      <span className="text-[9px] font-normal text-sky-200">TMAT</span>
-                    </th>
-                  </React.Fragment>
-                ))}
+              <button
+                type="button"
+                aria-pressed={showStatusTanam}
+                onClick={() => setShowStatusTanam((prev) => !prev)}
+                className={`px-2.5 py-1 rounded-lg border-2 text-[11px] font-black uppercase transition flex items-center gap-1 ${
+                  showStatusTanam
+                    ? "bg-[#00E599] text-black border-black shadow-[1.5px_1.5px_0px_0px_#000]"
+                    : "bg-slate-100 text-slate-700 border-black/60 line-through shadow-none"
+                }`}
+                title={showStatusTanam ? "Klik untuk sembunyikan kolom STATUS TANAM" : "Klik untuk tampilkan kolom STATUS TANAM"}
+              >
+                {showStatusTanam ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3 text-slate-700" />}
+                STATUS TANAM
+              </button>
 
-                <th className="py-1.5 px-2 text-center border-r border-black/30 text-[10px] w-16 bg-[#8B0000]">
-                  Last Week
-                </th>
-                <th className="py-1.5 px-2 text-center border-r border-black/40 text-[10px] w-16 bg-[#7A0000]">
-                  This Week
-                </th>
-              </tr>
-            </thead>
+              <button
+                type="button"
+                aria-pressed={showIdl}
+                onClick={() => setShowIdl((prev) => !prev)}
+                className={`px-2.5 py-1 rounded-lg border-2 text-[11px] font-black uppercase transition flex items-center gap-1 ${
+                  showIdl
+                    ? "bg-[#00E599] text-black border-black shadow-[1.5px_1.5px_0px_0px_#000]"
+                    : "bg-slate-100 text-slate-700 border-black/60 line-through shadow-none"
+                }`}
+                title={showIdl ? "Klik untuk sembunyikan kolom IDL" : "Klik untuk tampilkan kolom IDL"}
+              >
+                {showIdl ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3 text-slate-700" />}
+                IDL
+              </button>
+            </div>
 
-            {/* Table Body */}
-            <tbody className="divide-y divide-black/20 font-bold text-slate-900">
-              {isLoading ? (
-                <tr>
-                  <td
-                    colSpan={12 + (showWil ? 1 : 0) + (showStatusTanam ? 1 : 0) + (showIdl ? 1 : 0) + weeks.length * 2}
-                    className="py-16 text-center text-slate-500"
-                  >
-                    <RefreshCw className="h-7 w-7 animate-spin mx-auto mb-2 text-black" />
-                    <span className="text-xs font-black">Menghitung dan memuat data telemetri laporan...</span>
-                  </td>
-                </tr>
-              ) : blocks.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={12 + (showWil ? 1 : 0) + (showStatusTanam ? 1 : 0) + (showIdl ? 1 : 0) + weeks.length * 2}
-                    className="py-16 text-center text-slate-400"
-                  >
-                    Belum ada blok pantauan untuk {companyCode}. Klik tombol <strong>"Tambah Blok Pantauan"</strong> di atas.
-                  </td>
-                </tr>
+            {/* Unsaved status badge */}
+            <div>
+              {hasUnsavedChanges ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded border border-black bg-[#FFF385] text-black text-[11px] font-black animate-pulse">
+                  <AlertCircle className="h-3.5 w-3.5" />
+                  Ada perubahan belum disimpan
+                </span>
               ) : (
-                blocks.map((b) => {
-                  const selColor = getDiffColor(b.selisihMingguan.category);
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded border border-black bg-[#86EFAC] text-black text-[11px] font-bold">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Data tersimpan
+                </span>
+              )}
+            </div>
+          </div>
+        </PanelCard>
 
-                  return (
-                    <tr key={b.id} className="hover:bg-amber-50/30 transition">
-                      {/* No */}
-                      <td className="py-2.5 px-2 text-center border-r border-slate-200 text-slate-500 text-[11px]">
-                        {b.no}
-                      </td>
+        {/* Legends Cards (Gambar 2 & Gambar 3) */}
+        <div className="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Legend 1: Range Warna TMAT (Gambar 3) */}
+          <PanelCard noPadding>
+            <div className="p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black uppercase tracking-tight text-black flex items-center gap-1.5">
+                  <Layers className="h-3.5 w-3.5 text-black" />
+                  Klasifikasi Warna TMAT (Kedalaman Air Tanah):
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                <span className="px-2 py-0.5 rounded border border-black bg-[#000000] text-white font-mono">
+                  Banjir (&lt;0)
+                </span>
+                <span className="px-2 py-0.5 rounded border border-black bg-[#2563EB] text-white font-mono">
+                  Tergenang (0-40)
+                </span>
+                <span className="px-2 py-0.5 rounded border border-black bg-[#06B6D4] text-black font-mono">
+                  A Tergenang (41-45)
+                </span>
+                <span className="px-2 py-0.5 rounded border border-black bg-[#4D7C0F] text-white font-mono">
+                  Normal (46-60)
+                </span>
+                <span className="px-2 py-0.5 rounded border border-black bg-[#FFE600] text-black font-mono">
+                  A Kering (61-65)
+                </span>
+                <span className="px-2 py-0.5 rounded border border-black bg-[#DC2626] text-white font-mono">
+                  Kering (&gt;65)
+                </span>
+                <span className="px-2 py-0.5 rounded border border-black bg-[#94A3B8] text-black font-mono">
+                  no data
+                </span>
+              </div>
+            </div>
+          </PanelCard>
 
-                      {/* Wilayah */}
-                      {showWil && (
-                        <td className="py-2.5 px-2 text-center border-r border-slate-200">
-                          <input
-                            type="number"
-                            value={b.wilayah}
-                            onChange={(e) => handleBlockFieldChange(b.id, "wilayah", Number(e.target.value))}
-                            className="w-8 text-center bg-transparent border-b border-transparent hover:border-black focus:border-black focus:outline-none"
-                          />
+          {/* Legend 2: Kriteria Penurunan / Selisih Mingguan (Gambar 2) */}
+          <PanelCard noPadding>
+            <div className="p-4 space-y-2">
+              <span className="text-xs font-black uppercase tracking-tight text-black flex items-center gap-1.5">
+                <Info className="h-3.5 w-3.5 text-black" />
+                Kriteria Dinamika Selisih Mingguan (Minggu Ini vs Lalu):
+              </span>
+              <div className="grid grid-cols-3 gap-2 text-[10px] font-bold">
+                <div className="p-1.5 rounded border border-black bg-[#DC2626] text-white text-center">
+                  <span className="block font-black">Terlalu Cepat (Merah)</span>
+                  <span>TMAT &gt; 45 &amp; Turun &gt; 7cm</span>
+                </div>
+                <div className="p-1.5 rounded border border-black bg-[#FFE600] text-black text-center">
+                  <span className="block font-black">Terlalu Lambat (Kuning)</span>
+                  <span>TMAT &le; 45 &amp; Turun lambat (1 s.d 7 cm)</span>
+                </div>
+                <div className="p-1.5 rounded border border-black bg-[#22C55E] text-black text-center">
+                  <span className="block font-black">Normal (Hijau)</span>
+                  <span>Dinamika seimbang</span>
+                </div>
+              </div>
+            </div>
+          </PanelCard>
+        </div>
+
+        {/* Main Report Table (Gambar 1 style) */}
+        <PanelCard noPadding className="w-full">
+          <div className="overflow-x-auto max-h-[750px]">
+            <table className="w-full text-left text-xs border-collapse border-spacing-0">
+              {/* Table Header with 2 Levels (Merah Marun #990000 / Red header) */}
+              <thead className="sticky top-0 z-20 bg-[#990000] text-white font-black text-[11px] uppercase tracking-tight select-none">
+                {/* Level 1 Header */}
+                <tr className="border-b border-black/40">
+                  <th rowSpan={2} className="py-2.5 px-2 text-center border-r border-black/40 w-10">
+                    No
+                  </th>
+                  {showWil && (
+                    <th rowSpan={2} className="py-2.5 px-2 text-center border-r border-black/40 w-12">
+                      Wil
+                    </th>
+                  )}
+                  <th rowSpan={2} className="py-2.5 px-3 text-center border-r border-black/40 w-16">
+                    Estate
+                  </th>
+                  <th rowSpan={2} className="py-2.5 px-3 text-center border-r border-black/40 w-16">
+                    Block
+                  </th>
+                  {showStatusTanam && (
+                    <th rowSpan={2} className="py-2.5 px-2.5 text-center border-r border-black/40 w-20">
+                      Status Tanam
+                    </th>
+                  )}
+                  {showIdl && (
+                    <th rowSpan={2} className="py-2.5 px-2 text-center border-r border-black/40 w-14">
+                      IDL
+                    </th>
+                  )}
+                  <th rowSpan={2} className="py-2.5 px-3 text-center border-r border-black w-24">
+                    Tgl survey
+                  </th>
+
+                  {/* Grouped Month Headers */}
+                  {groupedMonths.map((gm, i) => (
+                    <th
+                      key={i}
+                      colSpan={gm.weeks.length * 2}
+                      className="py-1.5 px-2 text-center border-r border-black bg-[#800000]"
+                    >
+                      {gm.monthName} {gm.year}
+                    </th>
+                  ))}
+
+                  <th rowSpan={2} className="py-2.5 px-3 text-center border-r border-black w-24 bg-[#800000]">
+                    Selisih Mingguan (cm)
+                  </th>
+
+                  <th rowSpan={2} className="py-2.5 px-3 text-center border-r border-black/40 w-28">
+                    PIC
+                  </th>
+                  <th rowSpan={2} className="py-2.5 px-4 text-center border-r border-black/40 min-w-[200px]">
+                    Rekomendasi
+                  </th>
+                  <th rowSpan={2} className="py-2.5 px-4 text-center border-r border-black/40 min-w-[200px]">
+                    Target Plan
+                  </th>
+                  <th colSpan={2} className="py-1.5 px-3 text-center border-r border-black/40 bg-[#800000]">
+                    Progress Perbaikan
+                  </th>
+                  <th rowSpan={2} className="py-2.5 px-2 text-center w-16">
+                    Aksi
+                  </th>
+                </tr>
+
+                {/* Level 2 Header: Weeks & Subheaders */}
+                <tr className="border-b border-black">
+                  {weeks.map((w) => (
+                    <React.Fragment key={w.id}>
+                      <th className="py-1.5 px-2 text-center border-r border-black/30 font-mono text-[10px] w-12 bg-[#8B0000]">
+                        W{w.week} <br />
+                        <span className="text-[9px] font-normal text-amber-200">CH</span>
+                      </th>
+                      <th className="py-1.5 px-2 text-center border-r border-black/40 font-mono text-[10px] w-14 bg-[#7A0000]">
+                        W{w.week} <br />
+                        <span className="text-[9px] font-normal text-sky-200">TMAT</span>
+                      </th>
+                    </React.Fragment>
+                  ))}
+
+                  <th className="py-1.5 px-2 text-center border-r border-black/30 text-[10px] w-16 bg-[#8B0000]">
+                    Last Week
+                  </th>
+                  <th className="py-1.5 px-2 text-center border-r border-black/40 text-[10px] w-16 bg-[#7A0000]">
+                    This Week
+                  </th>
+                </tr>
+              </thead>
+
+              {/* Table Body */}
+              <tbody className="divide-y divide-black/20 font-bold text-slate-900">
+                {isLoading ? (
+                  <tr>
+                    <td
+                      colSpan={12 + (showWil ? 1 : 0) + (showStatusTanam ? 1 : 0) + (showIdl ? 1 : 0) + weeks.length * 2}
+                      className="py-16 text-center text-slate-700"
+                    >
+                      <RefreshCw className="h-7 w-7 animate-spin mx-auto mb-2 text-black" />
+                      <span className="text-xs font-black">Menghitung dan memuat data telemetri laporan...</span>
+                    </td>
+                  </tr>
+                ) : blocks.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={12 + (showWil ? 1 : 0) + (showStatusTanam ? 1 : 0) + (showIdl ? 1 : 0) + weeks.length * 2}
+                      className="py-16 text-center text-slate-700"
+                    >
+                      Belum ada blok pantauan untuk {companyCode}. Klik tombol <strong>&quot;Tambah Blok Pantauan&quot;</strong> di atas.
+                    </td>
+                  </tr>
+                ) : (
+                  blocks.map((b) => {
+                    const selColor = getDiffColor(b.selisihMingguan.category);
+
+                    return (
+                      <tr key={b.id} className="hover:bg-amber-50/30 transition">
+                        {/* No */}
+                        <td className="py-2.5 px-2 text-center border-r border-slate-200 text-slate-700 text-[11px]">
+                          {b.no}
                         </td>
-                      )}
 
-                      {/* Estate */}
-                      <td className="py-2.5 px-3 text-center border-r border-slate-200 font-mono font-black text-blue-900">
-                        {b.estate}
-                      </td>
+                        {/* Wilayah */}
+                        {showWil && (
+                          <td className="py-2.5 px-2 text-center border-r border-slate-200">
+                            <input
+                              type="number"
+                              value={b.wilayah}
+                              onChange={(e) => handleBlockFieldChange(b.id, "wilayah", Number(e.target.value))}
+                              className="w-8 text-center bg-transparent rounded px-1 border-b border-transparent hover:border-black focus:border-black focus:bg-[#FFF385]"
+                            />
+                          </td>
+                        )}
 
-                      {/* Block */}
-                      <td className="py-2.5 px-3 text-center border-r border-slate-200 font-mono font-black text-black">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditModal(b)}
-                          className="group mx-auto flex flex-col items-center hover:opacity-80 transition cursor-pointer"
-                          title="Klik untuk ubah Stasiun CH & Sensor TMAT"
-                        >
-                          <span className="font-mono font-black group-hover:underline">{b.block}</span>
-                          <span className="text-[9px] font-sans font-medium text-slate-400 group-hover:text-blue-600 transition flex items-center gap-1 mt-0.5">
-                            <span title={b.rainStationId ? "Stasiun Curah Hujan terhubung" : "Belum ada stasiun CH"}>
-                              {b.rainStationId ? "🌧️" : "⚪"}
-                            </span>
-                            <span title={b.tmatDeviceId ? "Sensor TMAT terhubung" : "Belum ada sensor TMAT"}>
-                              {b.tmatDeviceId ? "💧" : "⚪"}
-                            </span>
-                          </span>
-                        </button>
-                      </td>
-
-                      {/* Status Tanam */}
-                      {showStatusTanam && (
-                        <td className="py-2.5 px-2 border-r border-slate-200 text-center">
-                          <select
-                            value={b.statusTanam}
-                            onChange={(e) => handleBlockFieldChange(b.id, "statusTanam", e.target.value)}
-                            className="bg-transparent text-[11px] font-bold text-center border-b border-transparent hover:border-black focus:outline-none cursor-pointer"
-                          >
-                            <option value="Muda">Muda</option>
-                            <option value="Rehab">Rehab</option>
-                            <option value="TM">TM</option>
-                            <option value="TBM">TBM</option>
-                            <option value="Tua">Tua</option>
-                          </select>
+                        {/* Estate */}
+                        <td className="py-2.5 px-3 text-center border-r border-slate-200 font-mono font-black text-blue-900">
+                          {b.estate}
                         </td>
-                      )}
 
-                      {/* IDL */}
-                      {showIdl && (
-                        <td className="py-2.5 px-2 border-r border-slate-200 text-center">
-                          <select
-                            value={b.idl}
-                            onChange={(e) => handleBlockFieldChange(b.id, "idl", e.target.value)}
-                            className={`text-[11px] font-black text-center border-b border-transparent hover:border-black focus:outline-none cursor-pointer ${
-                              b.idl === "Sudah" ? "text-emerald-700" : "text-amber-700"
-                            }`}
-                          >
-                            <option value="Sudah">Sudah</option>
-                            <option value="Belum">Belum</option>
-                          </select>
-                        </td>
-                      )}
-
-                      {/* Tgl Survey */}
-                      <td className="py-2.5 px-2 border-r-2 border-black text-center font-mono text-[11px] text-slate-700">
-                        <input
-                          type="date"
-                          value={b.tglSurvey ? b.tglSurvey.split("T")[0] : ""}
-                          onChange={(e) => handleBlockFieldChange(b.id, "tglSurvey", e.target.value)}
-                          className="w-24 text-[10px] font-mono text-center bg-transparent border-b border-transparent hover:border-black focus:outline-none"
-                        />
-                      </td>
-
-                      {/* Dynamic Weekly CH and TMAT columns */}
-                      {b.weeklyData.map((w, wIdx) => {
-                        const tColor = getTmatColor(w.tmat);
-                        return (
-                          <React.Fragment key={wIdx}>
-                            {/* CH (Rainfall) */}
-                            <td className="py-2.5 px-2 text-center border-r border-slate-200 font-mono text-[11px] bg-slate-50/50">
-                              {w.ch !== null ? w.ch : "-"}
-                            </td>
-
-                            {/* TMAT (Colored according to Gambar 3) */}
-                            <td
-                              className="py-2.5 px-2 text-center border-r border-slate-300 font-mono text-[11px] font-black transition-colors"
-                              style={{
-                                backgroundColor: tColor.bg,
-                                color: tColor.text,
-                              }}
-                              title={`TMAT: ${w.tmat !== null ? `${w.tmat} cm` : "no data"} (${tColor.label})`}
-                            >
-                              {w.tmat !== null ? w.tmat : "no data"}
-                            </td>
-                          </React.Fragment>
-                        );
-                      })}
-
-                      {/* Selisih Mingguan (Gambar 2 color & arrow) */}
-                      <td
-                        className="py-2.5 px-3 text-center border-r-2 border-black font-black font-mono text-[11px]"
-                        style={{
-                          backgroundColor: selColor.bg,
-                          color: selColor.text,
-                        }}
-                        title={`Selisih: ${b.selisihMingguan.diffLabel} (${b.selisihMingguan.category})`}
-                      >
-                        {b.selisihMingguan.diffLabel}
-                      </td>
-
-                      {/* PIC (Inline Edit) */}
-                      <td className="py-2.5 px-3 border-r border-slate-200">
-                        <input
-                          type="text"
-                          value={b.pic}
-                          onChange={(e) => handleBlockFieldChange(b.id, "pic", e.target.value)}
-                          placeholder="Nama PIC..."
-                          className="w-full text-xs font-bold bg-transparent border-b border-transparent hover:border-black focus:border-black focus:outline-none"
-                        />
-                      </td>
-
-                      {/* Rekomendasi (Inline Edit Multi-line) */}
-                      <td className="py-2 px-3 border-r border-slate-200 align-top">
-                        <textarea
-                          rows={2}
-                          value={b.rekomendasi}
-                          onChange={(e) => handleBlockFieldChange(b.id, "rekomendasi", e.target.value)}
-                          placeholder="1. Tindakan..."
-                          className="w-full text-[11px] font-bold bg-transparent border border-transparent hover:border-slate-300 focus:border-black rounded p-1 focus:outline-none resize-y"
-                        />
-                      </td>
-
-                      {/* Target Plan (Inline Edit Multi-line) */}
-                      <td className="py-2 px-3 border-r border-slate-200 align-top">
-                        <textarea
-                          rows={2}
-                          value={b.targetPlan}
-                          onChange={(e) => handleBlockFieldChange(b.id, "targetPlan", e.target.value)}
-                          placeholder="1. Target..."
-                          className="w-full text-[11px] font-bold bg-transparent border border-transparent hover:border-slate-300 focus:border-black rounded p-1 focus:outline-none resize-y"
-                        />
-                      </td>
-
-                      {/* Progress Last Week */}
-                      <td className="py-2.5 px-2 border-r border-slate-200 text-center">
-                        <input
-                          type="text"
-                          value={b.progressLastWeek}
-                          onChange={(e) => handleBlockFieldChange(b.id, "progressLastWeek", e.target.value)}
-                          className="w-12 text-center text-xs font-black bg-transparent border-b border-transparent hover:border-black focus:outline-none"
-                        />
-                      </td>
-
-                      {/* Progress This Week */}
-                      <td className="py-2.5 px-2 border-r border-slate-200 text-center">
-                        <input
-                          type="text"
-                          value={b.progressThisWeek}
-                          onChange={(e) => handleBlockFieldChange(b.id, "progressThisWeek", e.target.value)}
-                          className="w-12 text-center text-xs font-black bg-transparent border-b border-transparent hover:border-black focus:outline-none"
-                        />
-                      </td>
-
-                      {/* Actions: Edit & Delete */}
-                      <td className="py-2.5 px-2 text-center">
-                        <div className="flex items-center justify-center gap-1">
+                        {/* Block */}
+                        <td className="py-2.5 px-3 text-center border-r border-slate-200 font-mono font-black text-black">
                           <button
                             type="button"
                             onClick={() => handleOpenEditModal(b)}
-                            className="p-1 rounded hover:bg-amber-100 text-slate-600 hover:text-amber-900 transition"
-                            title="Edit Blok, Stasiun CH & Sensor TMAT"
+                            className="group mx-auto flex flex-col items-center hover:opacity-80 transition cursor-pointer"
+                            title="Klik untuk ubah Stasiun CH & Sensor TMAT"
                           >
-                            <SlidersHorizontal className="h-3.5 w-3.5" />
+                            <span className="font-mono font-black group-hover:underline">{b.block}</span>
+                            <span className="text-[9px] font-sans font-medium text-slate-600 group-hover:text-blue-700 transition flex items-center gap-1 mt-0.5">
+                              <span title={b.rainStationId ? "Stasiun Curah Hujan terhubung" : "Belum ada stasiun CH"}>
+                                {b.rainStationId ? "🌧️" : "⚪"}
+                              </span>
+                              <span title={b.tmatDeviceId ? "Sensor TMAT terhubung" : "Belum ada sensor TMAT"}>
+                                {b.tmatDeviceId ? "💧" : "⚪"}
+                              </span>
+                            </span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteBlock(b.id, `${b.estate} - ${b.block}`)}
-                            className="p-1 rounded hover:bg-red-100 text-slate-400 hover:text-red-700 transition"
-                            title="Hapus baris blok ini"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                        </td>
 
-        {/* Footer info */}
-        <div className="p-3 bg-slate-50 border-t-2 border-black flex flex-wrap items-center justify-between text-xs font-bold text-slate-600">
-          <span>Menampilkan {blocks.length} blok pantauan ({companyCode})</span>
-          <span className="text-[11px] text-slate-500">
-            * Nilai TMAT dibaca setiap hari Selasa jam 07:00 WIB (atau terdekat). Nilai CH adalah total mm mingguan.
-          </span>
-        </div>
+                        {/* Status Tanam */}
+                        {showStatusTanam && (
+                          <td className="py-2.5 px-2 border-r border-slate-200 text-center">
+                            <select
+                              value={b.statusTanam}
+                              onChange={(e) => handleBlockFieldChange(b.id, "statusTanam", e.target.value)}
+                              className="bg-transparent rounded text-[11px] font-bold text-center border-b border-transparent hover:border-black focus:bg-[#FFF385] cursor-pointer"
+                            >
+                              <option value="Muda">Muda</option>
+                              <option value="Rehab">Rehab</option>
+                              <option value="TM">TM</option>
+                              <option value="TBM">TBM</option>
+                              <option value="Tua">Tua</option>
+                            </select>
+                          </td>
+                        )}
+
+                        {/* IDL */}
+                        {showIdl && (
+                          <td className="py-2.5 px-2 border-r border-slate-200 text-center">
+                            <select
+                              value={b.idl}
+                              onChange={(e) => handleBlockFieldChange(b.id, "idl", e.target.value)}
+                              className={`bg-transparent rounded text-[11px] font-black text-center border-b border-transparent hover:border-black focus:bg-[#FFF385] cursor-pointer ${
+                                b.idl === "Sudah" ? "text-emerald-800" : "text-amber-800"
+                              }`}
+                            >
+                              <option value="Sudah">Sudah</option>
+                              <option value="Belum">Belum</option>
+                            </select>
+                          </td>
+                        )}
+
+                        {/* Tgl Survey */}
+                        <td className="py-2.5 px-2 border-r border-black text-center font-mono text-[11px] text-slate-700">
+                          <input
+                            type="date"
+                            value={b.tglSurvey ? b.tglSurvey.split("T")[0] : ""}
+                            onChange={(e) => handleBlockFieldChange(b.id, "tglSurvey", e.target.value)}
+                            className="w-24 text-[10px] font-mono text-center bg-transparent rounded border-b border-transparent hover:border-black focus:bg-[#FFF385]"
+                          />
+                        </td>
+
+                        {/* Dynamic Weekly CH and TMAT columns */}
+                        {b.weeklyData.map((w, wIdx) => {
+                          const tColor = getTmatColor(w.tmat);
+                          return (
+                            <React.Fragment key={wIdx}>
+                              {/* CH (Rainfall) */}
+                              <td className="py-2.5 px-2 text-center border-r border-slate-200 font-mono text-[11px] bg-slate-50/50">
+                                {w.ch !== null ? w.ch : "-"}
+                              </td>
+
+                              {/* TMAT (Colored according to Gambar 3) */}
+                              <td
+                                className="py-2.5 px-2 text-center border-r border-slate-300 font-mono text-[11px] font-black transition-colors"
+                                style={{
+                                  backgroundColor: tColor.bg,
+                                  color: tColor.text,
+                                }}
+                                title={`TMAT: ${w.tmat !== null ? `${w.tmat} cm` : "no data"} (${tColor.label})`}
+                              >
+                                {w.tmat !== null ? w.tmat : "no data"}
+                              </td>
+                            </React.Fragment>
+                          );
+                        })}
+
+                        {/* Selisih Mingguan (Gambar 2 color & arrow) */}
+                        <td
+                          className="py-2.5 px-3 text-center border-r border-black font-black font-mono text-[11px]"
+                          style={{
+                            backgroundColor: selColor.bg,
+                            color: selColor.text,
+                          }}
+                          title={`Selisih: ${b.selisihMingguan.diffLabel} (${b.selisihMingguan.category})`}
+                        >
+                          {b.selisihMingguan.diffLabel}
+                        </td>
+
+                        {/* PIC (Inline Edit) */}
+                        <td className="py-2.5 px-3 border-r border-slate-200">
+                          <input
+                            type="text"
+                            value={b.pic}
+                            onChange={(e) => handleBlockFieldChange(b.id, "pic", e.target.value)}
+                            placeholder="Nama PIC..."
+                            className="w-full text-xs font-bold bg-transparent rounded px-1 border-b border-transparent hover:border-black focus:border-black focus:bg-[#FFF385]"
+                          />
+                        </td>
+
+                        {/* Rekomendasi (Inline Edit Multi-line) */}
+                        <td className="py-2 px-3 border-r border-slate-200 align-top">
+                          <textarea
+                            rows={2}
+                            value={b.rekomendasi}
+                            onChange={(e) => handleBlockFieldChange(b.id, "rekomendasi", e.target.value)}
+                            placeholder="1. Tindakan..."
+                            className="w-full text-[11px] font-bold bg-transparent border border-transparent hover:border-slate-300 focus:border-black focus:bg-[#FFF385] rounded p-1 resize-y"
+                          />
+                        </td>
+
+                        {/* Target Plan (Inline Edit Multi-line) */}
+                        <td className="py-2 px-3 border-r border-slate-200 align-top">
+                          <textarea
+                            rows={2}
+                            value={b.targetPlan}
+                            onChange={(e) => handleBlockFieldChange(b.id, "targetPlan", e.target.value)}
+                            placeholder="1. Target..."
+                            className="w-full text-[11px] font-bold bg-transparent border border-transparent hover:border-slate-300 focus:border-black focus:bg-[#FFF385] rounded p-1 resize-y"
+                          />
+                        </td>
+
+                        {/* Progress Last Week */}
+                        <td className="py-2.5 px-2 border-r border-slate-200 text-center">
+                          <input
+                            type="text"
+                            value={b.progressLastWeek}
+                            onChange={(e) => handleBlockFieldChange(b.id, "progressLastWeek", e.target.value)}
+                            className="w-12 text-center text-xs font-black bg-transparent rounded border-b border-transparent hover:border-black focus:bg-[#FFF385]"
+                          />
+                        </td>
+
+                        {/* Progress This Week */}
+                        <td className="py-2.5 px-2 border-r border-slate-200 text-center">
+                          <input
+                            type="text"
+                            value={b.progressThisWeek}
+                            onChange={(e) => handleBlockFieldChange(b.id, "progressThisWeek", e.target.value)}
+                            className="w-12 text-center text-xs font-black bg-transparent rounded border-b border-transparent hover:border-black focus:bg-[#FFF385]"
+                          />
+                        </td>
+
+                        {/* Actions: Edit & Delete */}
+                        <td className="py-2.5 px-2 text-center">
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditModal(b)}
+                              className="p-1 rounded hover:bg-amber-100 text-slate-700 hover:text-amber-900 transition"
+                              title="Edit Blok, Stasiun CH & Sensor TMAT"
+                            >
+                              <SlidersHorizontal className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteBlock(b.id, `${b.estate} - ${b.block}`)}
+                              className="p-1 rounded hover:bg-red-100 text-slate-700 hover:text-red-700 transition"
+                              title="Hapus baris blok ini"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Footer info */}
+          <div className="p-3 bg-[#F4F0EA] border-t border-black flex flex-wrap items-center justify-between text-xs font-bold text-slate-700">
+            <span>Menampilkan {blocks.length} blok pantauan ({companyCode})</span>
+            <span className="text-[11px] text-slate-600">
+              * Nilai TMAT dibaca setiap hari Selasa jam 07:00 WIB (atau terdekat). Nilai CH adalah total mm mingguan.
+            </span>
+          </div>
+        </PanelCard>
       </div>
 
       {/* Modal Add Block */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-white border-3 border-black rounded-2xl w-full max-w-xl shadow-[8px_8px_0px_0px_#000] overflow-hidden max-h-[90vh] flex flex-col">
-            {/* Header */}
-            <div className="bg-[#86EFAC] border-b-2 border-black p-4 flex items-center justify-between">
-              <h3 className="font-black text-base uppercase tracking-tight flex items-center gap-2">
-                <Plus className="h-5 w-5" />
-                Tambah Blok Pantauan Baru ({companyCode})
-              </h3>
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="p-1 border-2 border-black rounded-lg bg-white hover:bg-red-200"
-              >
-                <X className="h-4 w-4" />
-              </button>
+      <NeoModal
+        isOpen={isAddModalOpen}
+        onClose={() => {
+          if (!isSaving) setIsAddModalOpen(false);
+        }}
+        title={`Tambah Blok Pantauan Baru (${companyCode})`}
+        icon={<Plus className="h-5 w-5" />}
+        headerBg="#86EFAC"
+        maxWidth="xl"
+        disableClose={isSaving}
+      >
+        <form onSubmit={handleAddBlockSubmit} className="space-y-4">
+          {actionError && (
+            <InlineAlert
+              variant="error"
+              message={actionError}
+              onDismiss={() => setActionError(null)}
+            />
+          )}
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                Wilayah *
+              </label>
+              <input
+                type="number"
+                required
+                value={newWilayah}
+                onChange={(e) => setNewWilayah(Number(e.target.value))}
+                className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold focus:bg-[#FFF385]"
+              />
             </div>
-
-            {/* Form */}
-            <form onSubmit={handleAddBlockSubmit} className="p-5 space-y-4 overflow-y-auto">
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-black uppercase text-slate-700 mb-1">
-                    Wilayah *
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    value={newWilayah}
-                    onChange={(e) => setNewWilayah(Number(e.target.value))}
-                    className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-black uppercase text-slate-700 mb-1">
-                    Estate *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="MER / KEP"
-                    value={newEstate}
-                    onChange={(e) => setNewEstate(e.target.value.toUpperCase())}
-                    className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold uppercase"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-black uppercase text-slate-700 mb-1">
-                    Blok *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="7103"
-                    value={newBlock}
-                    onChange={(e) => setNewBlock(e.target.value.toUpperCase())}
-                    className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold uppercase"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-black uppercase text-slate-700 mb-1">
-                    Status Tanam
-                  </label>
-                  <select
-                    value={newStatusTanam}
-                    onChange={(e) => setNewStatusTanam(e.target.value)}
-                    className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold"
-                  >
-                    <option value="Muda">Muda</option>
-                    <option value="Rehab">Rehab</option>
-                    <option value="TM">TM</option>
-                    <option value="TBM">TBM</option>
-                    <option value="Tua">Tua</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-black uppercase text-slate-700 mb-1">
-                    IDL
-                  </label>
-                  <select
-                    value={newIdl}
-                    onChange={(e) => setNewIdl(e.target.value)}
-                    className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold"
-                  >
-                    <option value="Sudah">Sudah</option>
-                    <option value="Belum">Belum</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-black uppercase text-slate-700 mb-1">
-                    Tgl Survey
-                  </label>
-                  <input
-                    type="date"
-                    value={newTglSurvey}
-                    onChange={(e) => setNewTglSurvey(e.target.value)}
-                    className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold"
-                  />
-                </div>
-              </div>
-
-              {/* Station & Device Selection */}
-              <div className="p-3 bg-slate-50 border-2 border-black rounded-xl space-y-3">
-                <span className="text-[11px] font-black uppercase text-slate-700 block">
-                  Penghubung Sensor IoT (Curah Hujan & TMAT)
-                </span>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                      Stasiun Ombrometer (CH)
-                    </label>
-                    <select
-                      value={newRainStationId}
-                      onChange={(e) => setNewRainStationId(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border-2 border-black rounded-lg text-xs font-bold bg-white"
-                    >
-                      <option value="">-- Tanpa Stasiun Curah Hujan --</option>
-                      {Object.entries(groupedStations).map(([estateName, sList]) => (
-                        <optgroup key={estateName} label={`ESTATE / WILAYAH: ${estateName}`}>
-                          {sList.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.stationId} {s.location ? `(${s.location})` : ""}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                      Sensor Piezometer (TMAT)
-                    </label>
-                    <select
-                      value={newTmatDeviceId}
-                      onChange={(e) => setNewTmatDeviceId(e.target.value)}
-                      className="w-full px-2.5 py-1.5 border-2 border-black rounded-lg text-xs font-bold bg-white"
-                    >
-                      <option value="">-- Tanpa Sensor TMAT --</option>
-                      {Object.entries(groupedDevices).map(([estateName, dList]) => (
-                        <optgroup key={estateName} label={`ESTATE: ${estateName}`}>
-                          {dList.map((d) => (
-                            <option key={d.id} value={d.id}>
-                              ID: {d.deviceId} | {d.estate}-{d.block} ({d.deviceName.slice(0, 18)}...)
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-black uppercase text-slate-700 mb-1">
-                    PIC *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newPic}
-                    onChange={(e) => setNewPic(e.target.value)}
-                    placeholder="Nama PIC"
-                    className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-xs font-black uppercase text-slate-700 mb-1">
-                      Last Week
-                    </label>
-                    <input
-                      type="text"
-                      value={newProgressLast}
-                      onChange={(e) => setNewProgressLast(e.target.value)}
-                      placeholder="0 / Done"
-                      className="w-full px-2 py-1.5 border-2 border-black rounded-xl text-xs font-bold text-center"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-black uppercase text-slate-700 mb-1">
-                      This Week
-                    </label>
-                    <input
-                      type="text"
-                      value={newProgressThis}
-                      onChange={(e) => setNewProgressThis(e.target.value)}
-                      placeholder="0 / Done"
-                      className="w-full px-2 py-1.5 border-2 border-black rounded-xl text-xs font-bold text-center"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-black uppercase text-slate-700 mb-1">
-                  Rekomendasi
-                </label>
-                <textarea
-                  rows={2}
-                  value={newRekomendasi}
-                  onChange={(e) => setNewRekomendasi(e.target.value)}
-                  placeholder="1. Tundung Weir&#10;2. Reverse pumping"
-                  className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-black uppercase text-slate-700 mb-1">
-                  Target Plan
-                </label>
-                <textarea
-                  rows={2}
-                  value={newTargetPlan}
-                  onChange={(e) => setNewTargetPlan(e.target.value)}
-                  placeholder="1. [Done] W1 Feb 26&#10;2. WIP"
-                  className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold"
-                />
-              </div>
-
-              {/* Actions */}
-              <div className="flex items-center justify-end gap-2 pt-2 border-t-2 border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 border-2 border-black rounded-xl font-bold text-xs hover:bg-slate-100"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="px-5 py-2 border-2 border-black rounded-xl bg-[#86EFAC] font-black text-xs uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-emerald-300 disabled:opacity-50"
-                >
-                  {isSaving ? "Menyimpan..." : "Tambahkan Blok"}
-                </button>
-              </div>
-            </form>
+            <div>
+              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                Estate *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="MER / KEP"
+                value={newEstate}
+                onChange={(e) => setNewEstate(e.target.value.toUpperCase())}
+                className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold uppercase focus:bg-[#FFF385]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                Blok *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="7103"
+                value={newBlock}
+                onChange={(e) => setNewBlock(e.target.value.toUpperCase())}
+                className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold uppercase focus:bg-[#FFF385]"
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                Status Tanam
+              </label>
+              <select
+                value={newStatusTanam}
+                onChange={(e) => setNewStatusTanam(e.target.value)}
+                className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold focus:bg-[#FFF385]"
+              >
+                <option value="Muda">Muda</option>
+                <option value="Rehab">Rehab</option>
+                <option value="TM">TM</option>
+                <option value="TBM">TBM</option>
+                <option value="Tua">Tua</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                IDL
+              </label>
+              <select
+                value={newIdl}
+                onChange={(e) => setNewIdl(e.target.value)}
+                className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold focus:bg-[#FFF385]"
+              >
+                <option value="Sudah">Sudah</option>
+                <option value="Belum">Belum</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                Tgl Survey
+              </label>
+              <input
+                type="date"
+                value={newTglSurvey}
+                onChange={(e) => setNewTglSurvey(e.target.value)}
+                className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold focus:bg-[#FFF385]"
+              />
+            </div>
+          </div>
+
+          {/* Station & Device Selection */}
+          <div className="p-3 bg-[#F4F0EA] border-2 border-black rounded-xl space-y-3">
+            <span className="text-[11px] font-black uppercase text-slate-800 block">
+              Penghubung Sensor IoT (Curah Hujan &amp; TMAT)
+            </span>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                  Stasiun Ombrometer (CH)
+                </label>
+                <select
+                  value={newRainStationId}
+                  onChange={(e) => setNewRainStationId(e.target.value)}
+                  className="w-full px-2.5 py-1.5 border-2 border-black rounded-lg text-xs font-bold bg-white focus:bg-[#FFF385]"
+                >
+                  <option value="">-- Tanpa Stasiun Curah Hujan --</option>
+                  {Object.entries(groupedStations).map(([estateName, sList]) => (
+                    <optgroup key={estateName} label={`ESTATE / WILAYAH: ${estateName}`}>
+                      {sList.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.stationId} {s.location ? `(${s.location})` : ""}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                  Sensor Piezometer (TMAT)
+                </label>
+                <select
+                  value={newTmatDeviceId}
+                  onChange={(e) => setNewTmatDeviceId(e.target.value)}
+                  className="w-full px-2.5 py-1.5 border-2 border-black rounded-lg text-xs font-bold bg-white focus:bg-[#FFF385]"
+                >
+                  <option value="">-- Tanpa Sensor TMAT --</option>
+                  {Object.entries(groupedDevices).map(([estateName, dList]) => (
+                    <optgroup key={estateName} label={`ESTATE: ${estateName}`}>
+                      {dList.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          ID: {d.deviceId} | {d.estate}-{d.block} ({d.deviceName.slice(0, 18)}...)
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                PIC *
+              </label>
+              <input
+                type="text"
+                required
+                value={newPic}
+                onChange={(e) => setNewPic(e.target.value)}
+                placeholder="Nama PIC"
+                className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold focus:bg-[#FFF385]"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                  Last Week
+                </label>
+                <input
+                  type="text"
+                  value={newProgressLast}
+                  onChange={(e) => setNewProgressLast(e.target.value)}
+                  placeholder="0 / Done"
+                  className="w-full px-2 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold text-center focus:bg-[#FFF385]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                  This Week
+                </label>
+                <input
+                  type="text"
+                  value={newProgressThis}
+                  onChange={(e) => setNewProgressThis(e.target.value)}
+                  placeholder="0 / Done"
+                  className="w-full px-2 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold text-center focus:bg-[#FFF385]"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+              Rekomendasi
+            </label>
+            <textarea
+              rows={2}
+              value={newRekomendasi}
+              onChange={(e) => setNewRekomendasi(e.target.value)}
+              placeholder="1. Tundung Weir&#10;2. Reverse pumping"
+              className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold focus:bg-[#FFF385]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+              Target Plan
+            </label>
+            <textarea
+              rows={2}
+              value={newTargetPlan}
+              onChange={(e) => setNewTargetPlan(e.target.value)}
+              placeholder="1. [Done] W1 Feb 26&#10;2. WIP"
+              className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold focus:bg-[#FFF385]"
+            />
+          </div>
+
+          {/* Actions */}
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-black/20">
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={() => setIsAddModalOpen(false)}
+              className="px-4 py-2 border-2 border-black rounded-xl bg-white hover:bg-[#FFE600] font-bold text-xs text-black disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="px-5 py-2 border-2 border-black rounded-xl bg-[#00E599] text-black font-black text-xs uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-emerald-300 disabled:opacity-50"
+            >
+              {isSaving ? "Menyimpan..." : "Tambahkan Blok"}
+            </button>
+          </div>
+        </form>
+      </NeoModal>
 
       {/* Modal Edit Block & Sensors */}
-      {editingBlock && (
-        <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white border-[3px] border-black rounded-2xl max-w-2xl w-full shadow-[8px_8px_0px_0px_#000] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            {/* Modal Header */}
-            <div className="px-5 py-4 border-b-2 border-black bg-[#990000] text-white flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <SlidersHorizontal className="h-5 w-5 text-amber-300" />
-                <div>
-                  <h3 className="font-black text-sm uppercase tracking-wider text-white">
-                    Edit Pengaturan Blok &amp; Sensor IoT
-                  </h3>
-                  <p className="text-[11px] text-amber-200 font-medium">
-                    Blok: {editingBlock.estate} {editingBlock.block} (Wilayah {editingBlock.wilayah})
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditingBlock(null)}
-                className="p-1.5 text-white/80 hover:text-white hover:bg-white/10 rounded-lg transition"
-              >
-                <X className="h-5 w-5" />
-              </button>
+      <NeoModal
+        isOpen={Boolean(editingBlock)}
+        onClose={() => {
+          if (!isUpdatingBlock) setEditingBlock(null);
+        }}
+        title={
+          editingBlock
+            ? `Edit Pengaturan Blok & Sensor IoT (${editingBlock.estate} ${editingBlock.block} | Wilayah ${editingBlock.wilayah})`
+            : "Edit Pengaturan Blok & Sensor IoT"
+        }
+        icon={<SlidersHorizontal className="h-5 w-5" />}
+        headerBg="#FFE600"
+        maxWidth="2xl"
+        disableClose={isUpdatingBlock}
+      >
+        {editingBlock && (
+          <form onSubmit={handleSaveEditBlock} className="space-y-4">
+            {actionError && (
+              <InlineAlert
+                variant="error"
+                message={actionError}
+                onDismiss={() => setActionError(null)}
+              />
+            )}
+            {/* Recalculation notice */}
+            <div className="p-3 bg-[#FFF385]/70 border-2 border-black rounded-xl text-xs font-bold text-black flex items-start gap-2.5">
+              <Info className="h-4 w-4 text-black shrink-0 mt-0.5" />
+              <span>
+                Mengubah stasiun curah hujan atau sensor TMAT akan langsung menghitung ulang seluruh nilai telemetri mingguan (W1 s.d {weeks.length > 0 ? `W${weeks[weeks.length - 1].week}` : "akhir"}) di baris ini.
+              </span>
             </div>
 
-            {/* Modal Form */}
-            <form onSubmit={handleSaveEditBlock} className="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
-              {/* Recalculation notice */}
-              <div className="p-3 bg-amber-50 border-2 border-amber-300 rounded-xl text-xs font-bold text-amber-900 flex items-start gap-2.5">
-                <Info className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
-                <span>
-                  Mengubah stasiun curah hujan atau sensor TMAT akan langsung menghitung ulang seluruh nilai telemetri mingguan (W1 s.d {weeks.length > 0 ? `W${weeks[weeks.length - 1].week}` : "akhir"}) di baris ini.
-                </span>
-              </div>
-
-              {/* Basic Block Info */}
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-black uppercase text-slate-700 mb-1">
-                    Wilayah *
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    max={9}
-                    value={editWilayah}
-                    onChange={(e) => setEditWilayah(Number(e.target.value))}
-                    className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-black uppercase text-slate-700 mb-1">
-                    Estate *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={editEstate}
-                    onChange={(e) => setEditEstate(e.target.value)}
-                    placeholder="Contoh: MERANTI"
-                    className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold uppercase"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-black uppercase text-slate-700 mb-1">
-                    Blok *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={editBlock}
-                    onChange={(e) => setEditBlock(e.target.value)}
-                    placeholder="Contoh: 7103"
-                    className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold uppercase"
-                  />
-                </div>
-              </div>
-
-              {/* Status Tanam, IDL, Survey */}
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-black uppercase text-slate-700 mb-1">
-                    Status Tanam
-                  </label>
-                  <select
-                    value={editStatusTanam}
-                    onChange={(e) => setEditStatusTanam(e.target.value)}
-                    className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold bg-white"
-                  >
-                    <option value="Muda">Muda</option>
-                    <option value="Rehab">Rehab</option>
-                    <option value="TM">TM</option>
-                    <option value="TBM">TBM</option>
-                    <option value="Tua">Tua</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-black uppercase text-slate-700 mb-1">
-                    IDL
-                  </label>
-                  <select
-                    value={editIdl}
-                    onChange={(e) => setEditIdl(e.target.value)}
-                    className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold bg-white"
-                  >
-                    <option value="Sudah">Sudah</option>
-                    <option value="Belum">Belum</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-black uppercase text-slate-700 mb-1">
-                    Tgl Survey
-                  </label>
-                  <input
-                    type="date"
-                    value={editTglSurvey}
-                    onChange={(e) => setEditTglSurvey(e.target.value)}
-                    className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold"
-                  />
-                </div>
-              </div>
-
-              {/* Station & Device Selection (Grouped by Estate) */}
-              <div className="p-3.5 bg-slate-50 border-2 border-black rounded-xl space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-black uppercase text-slate-800 flex items-center gap-1.5">
-                    <Radio className="h-4 w-4 text-blue-600" />
-                    Penghubung Stasiun &amp; Sensor IoT
-                  </span>
-                  <span className="text-[10px] font-bold text-slate-500">
-                    Dikelompokkan per Estate
-                  </span>
-                </div>
-
-                <div className="space-y-3">
-                  {/* Curah Hujan Station */}
-                  <div>
-                    <label className="block text-[11px] font-black uppercase text-slate-700 mb-1 flex items-center gap-1.5">
-                      <CloudRain className="h-3.5 w-3.5 text-sky-600" />
-                      Stasiun Ombrometer (Curah Hujan Mingguan):
-                    </label>
-                    <select
-                      value={editRainStationId}
-                      onChange={(e) => setEditRainStationId(e.target.value)}
-                      className="w-full px-3 py-2 border-2 border-black rounded-xl text-xs font-bold bg-white focus:ring-2 focus:ring-black"
-                    >
-                      <option value="">-- Tanpa Stasiun Curah Hujan --</option>
-                      {Object.entries(groupedStations).map(([estateName, sList]) => (
-                        <optgroup key={estateName} label={`ESTATE / WILAYAH: ${estateName}`}>
-                          {sList.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.stationId} {s.location ? `(${s.location})` : ""}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
-                    <p className="text-[10px] font-semibold text-slate-500 mt-1">
-                      Data CH mingguan akan otomatis dijumlahkan (sum mm) dari stasiun ini.
-                    </p>
-                  </div>
-
-                  {/* TMAT Sensor Device */}
-                  <div>
-                    <label className="block text-[11px] font-black uppercase text-slate-700 mb-1 flex items-center gap-1.5">
-                      <Radio className="h-3.5 w-3.5 text-emerald-600" />
-                      Sensor Piezometer (TMAT Tiap Selasa 07:00):
-                    </label>
-                    <select
-                      value={editTmatDeviceId}
-                      onChange={(e) => setEditTmatDeviceId(e.target.value)}
-                      className="w-full px-3 py-2 border-2 border-black rounded-xl text-xs font-bold bg-white focus:ring-2 focus:ring-black"
-                    >
-                      <option value="">-- Tanpa Sensor TMAT --</option>
-                      {Object.entries(groupedDevices).map(([estateName, dList]) => (
-                        <optgroup key={estateName} label={`ESTATE: ${estateName}`}>
-                          {dList.map((d) => (
-                            <option key={d.id} value={d.id}>
-                              ID: {d.deviceId} | {d.estate}-{d.block} ({d.deviceName})
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
-                    <p className="text-[10px] font-semibold text-slate-500 mt-1">
-                      Data TMAT akan ditarik dari sensor ini tiap hari Selasa jam 07:00 (atau jam terdekat) dan laju selisih mingguan dihitung otomatis.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* PIC */}
+            {/* Basic Block Info */}
+            <div className="grid grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-black uppercase text-slate-700 mb-1">
-                  PIC *
+                  Wilayah *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  max={9}
+                  value={editWilayah}
+                  onChange={(e) => setEditWilayah(Number(e.target.value))}
+                  className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold focus:bg-[#FFF385]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                  Estate *
                 </label>
                 <input
                   type="text"
                   required
-                  value={editPic}
-                  onChange={(e) => setEditPic(e.target.value)}
-                  placeholder="Nama PIC"
-                  className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold"
+                  value={editEstate}
+                  onChange={(e) => setEditEstate(e.target.value)}
+                  placeholder="Contoh: MERANTI"
+                  className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold uppercase focus:bg-[#FFF385]"
                 />
               </div>
-
-              {/* Modal Footer Actions */}
-              <div className="flex items-center justify-end gap-2 pt-3 border-t-2 border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setEditingBlock(null)}
-                  className="px-4 py-2 border-2 border-black rounded-xl font-bold text-xs hover:bg-slate-100"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={isUpdatingBlock}
-                  className="px-5 py-2 border-2 border-black rounded-xl bg-[#FFE600] text-black font-black text-xs uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-yellow-300 disabled:opacity-50 flex items-center gap-1.5"
-                >
-                  {isUpdatingBlock ? (
-                    <>
-                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                      Menghitung Ulang...
-                    </>
-                  ) : (
-                    <>
-                      <Save className="h-3.5 w-3.5" />
-                      Simpan &amp; Hitung Ulang
-                    </>
-                  )}
-                </button>
+              <div>
+                <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                  Blok *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editBlock}
+                  onChange={(e) => setEditBlock(e.target.value)}
+                  placeholder="Contoh: 7103"
+                  className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold uppercase focus:bg-[#FFF385]"
+                />
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+            </div>
+
+            {/* Status Tanam, IDL, Survey */}
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                  Status Tanam
+                </label>
+                <select
+                  value={editStatusTanam}
+                  onChange={(e) => setEditStatusTanam(e.target.value)}
+                  className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold bg-white focus:bg-[#FFF385]"
+                >
+                  <option value="Muda">Muda</option>
+                  <option value="Rehab">Rehab</option>
+                  <option value="TM">TM</option>
+                  <option value="TBM">TBM</option>
+                  <option value="Tua">Tua</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                  IDL
+                </label>
+                <select
+                  value={editIdl}
+                  onChange={(e) => setEditIdl(e.target.value)}
+                  className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold bg-white focus:bg-[#FFF385]"
+                >
+                  <option value="Sudah">Sudah</option>
+                  <option value="Belum">Belum</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                  Tgl Survey
+                </label>
+                <input
+                  type="date"
+                  value={editTglSurvey}
+                  onChange={(e) => setEditTglSurvey(e.target.value)}
+                  className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold focus:bg-[#FFF385]"
+                />
+              </div>
+            </div>
+
+            {/* Station & Device Selection (Grouped by Estate) */}
+            <div className="p-3.5 bg-[#F4F0EA] border-2 border-black rounded-xl space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-black uppercase text-slate-800 flex items-center gap-1.5">
+                  <Radio className="h-4 w-4 text-blue-700" />
+                  Penghubung Stasiun &amp; Sensor IoT
+                </span>
+                <span className="text-[10px] font-bold text-slate-700">
+                  Dikelompokkan per Estate
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                {/* Curah Hujan Station */}
+                <div>
+                  <label className="block text-[11px] font-black uppercase text-slate-700 mb-1 flex items-center gap-1.5">
+                    <CloudRain className="h-3.5 w-3.5 text-sky-700" />
+                    Stasiun Ombrometer (Curah Hujan Mingguan):
+                  </label>
+                  <select
+                    value={editRainStationId}
+                    onChange={(e) => setEditRainStationId(e.target.value)}
+                    className="w-full px-3 py-2 border-2 border-black rounded-xl text-xs font-bold bg-white focus:bg-[#FFF385]"
+                  >
+                    <option value="">-- Tanpa Stasiun Curah Hujan --</option>
+                    {Object.entries(groupedStations).map(([estateName, sList]) => (
+                      <optgroup key={estateName} label={`ESTATE / WILAYAH: ${estateName}`}>
+                        {sList.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.stationId} {s.location ? `(${s.location})` : ""}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                  <p className="text-[10px] font-semibold text-slate-600 mt-1">
+                    Data CH mingguan akan otomatis dijumlahkan (sum mm) dari stasiun ini.
+                  </p>
+                </div>
+
+                {/* TMAT Sensor Device */}
+                <div>
+                  <label className="block text-[11px] font-black uppercase text-slate-700 mb-1 flex items-center gap-1.5">
+                    <Radio className="h-3.5 w-3.5 text-emerald-700" />
+                    Sensor Piezometer (TMAT Tiap Selasa 07:00):
+                  </label>
+                  <select
+                    value={editTmatDeviceId}
+                    onChange={(e) => setEditTmatDeviceId(e.target.value)}
+                    className="w-full px-3 py-2 border-2 border-black rounded-xl text-xs font-bold bg-white focus:bg-[#FFF385]"
+                  >
+                    <option value="">-- Tanpa Sensor TMAT --</option>
+                    {Object.entries(groupedDevices).map(([estateName, dList]) => (
+                      <optgroup key={estateName} label={`ESTATE: ${estateName}`}>
+                        {dList.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            ID: {d.deviceId} | {d.estate}-{d.block} ({d.deviceName})
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                  <p className="text-[10px] font-semibold text-slate-600 mt-1">
+                    Data TMAT akan ditarik dari sensor ini tiap hari Selasa jam 07:00 (atau jam terdekat) dan laju selisih mingguan dihitung otomatis.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* PIC */}
+            <div>
+              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                PIC *
+              </label>
+              <input
+                type="text"
+                required
+                value={editPic}
+                onChange={(e) => setEditPic(e.target.value)}
+                placeholder="Nama PIC"
+                className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold focus:bg-[#FFF385]"
+              />
+            </div>
+
+            {/* Modal Footer Actions */}
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-black/20">
+              <button
+                type="button"
+                disabled={isUpdatingBlock}
+                onClick={() => setEditingBlock(null)}
+                className="px-4 py-2 border-2 border-black rounded-xl bg-white hover:bg-[#FFE600] font-bold text-xs text-black disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={isUpdatingBlock}
+                className="px-5 py-2 border-2 border-black rounded-xl bg-[#00E599] text-black font-black text-xs uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-emerald-300 disabled:opacity-50 flex items-center gap-1.5"
+              >
+                {isUpdatingBlock ? (
+                  <>
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                    Menghitung Ulang...
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-3.5 w-3.5" />
+                    Simpan &amp; Hitung Ulang
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        )}
+      </NeoModal>
+
+      {/* Modal Unsaved Changes Confirmation */}
+      <ConfirmDialog
+        isOpen={Boolean(pendingAction)}
+        onClose={() => setPendingAction(null)}
+        title="Perubahan Belum Disimpan"
+        message="Ada perubahan inline pada tabel yang belum disimpan. Simpan perubahan terlebih dahulu atau buang perubahan sebelum melanjutkan?"
+        cancelLabel="Batal"
+        secondaryAction={{
+          label: "Buang Perubahan",
+          variant: "danger",
+          onClick: () => {
+            if (!pendingAction) return;
+            const action = pendingAction;
+            setHasUnsavedChanges(false);
+            setPendingAction(null);
+            executePendingAction(action);
+          },
+        }}
+        confirmLabel={isSaving ? "Menyimpan..." : "Simpan Dulu"}
+        confirmVariant="primary"
+        isLoading={isSaving}
+        onConfirm={async () => {
+          if (!pendingAction) return;
+          const action = pendingAction;
+          const saved = await handleSaveChanges();
+          setPendingAction(null);
+          if (saved) {
+            executePendingAction(action);
+          }
+        }}
+      />
+
+      {/* Modal Delete Block Confirmation */}
+      <ConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Konfirmasi Hapus Blok"
+        message={
+          deleteTarget ? (
+            <>
+              Hapus blok <span className="font-black">{deleteTarget.blockName}</span> dari laporan pemantauan{" "}
+              <span className="font-black">{companyCode}</span>?
+            </>
+          ) : (
+            ""
+          )
+        }
+        cancelLabel="Batal"
+        confirmLabel={isDeletingBlock ? "Menghapus..." : "Hapus Blok"}
+        confirmVariant="danger"
+        isLoading={isDeletingBlock}
+        onConfirm={confirmDeleteBlock}
+      />
     </div>
   );
 }

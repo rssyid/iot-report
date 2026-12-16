@@ -7,16 +7,17 @@ import {
   Radio,
   Building2,
   Clock,
-  Sparkles,
   CheckCircle2,
   AlertCircle,
   XCircle,
   Timer,
-  ChevronRight,
 } from "lucide-react";
 import SyncModal from "@/components/SyncModal";
 import TmatSyncModal from "@/components/TmatSyncModal";
 import SettingNavTabs from "@/components/SettingNavTabs";
+import PageHeader from "@/components/ui/PageHeader";
+import PanelCard from "@/components/ui/PanelCard";
+import InlineAlert from "@/components/ui/InlineAlert";
 
 type CompanyOption = {
   company_code: string;
@@ -82,9 +83,12 @@ export default function SettingSyncPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLocalSyncingRain, setIsLocalSyncingRain] = useState(false);
   const [isLocalSyncingTmat, setIsLocalSyncingTmat] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   const loadInfo = async () => {
     setIsRefreshing(true);
+    setFetchError(null);
     try {
       const now = Date.now();
       const [cRes, sRes, tRes, bRes, rRes] = await Promise.all([
@@ -94,6 +98,19 @@ export default function SettingSyncPage() {
         fetch(`/api/tmat/sync?_t=${now}`),
         fetch(`/api/sync?_t=${now}`),
       ]);
+      const responses = [
+        { name: "perusahaan", res: cRes },
+        { name: "ringkasan curah hujan", res: sRes },
+        { name: "perangkat TMAT", res: tRes },
+        { name: "riwayat TMAT", res: bRes },
+        { name: "riwayat sinkronisasi", res: rRes },
+      ];
+      const failed = responses.filter((item) => !item.res.ok);
+      if (failed.length > 0) {
+        throw new Error(
+          `Gagal memuat data ${failed.map((f) => f.name).join(", ")} (HTTP ${failed[0].res.status}).`
+        );
+      }
       const cJson = await cRes.json();
       const sJson = await sRes.json();
       const tJson = await tRes.json();
@@ -138,6 +155,9 @@ export default function SettingSyncPage() {
       }
     } catch (err) {
       console.error("Error loading sync info:", err);
+      setFetchError(
+        err instanceof Error ? err.message : "Gagal memuat data status sinkronisasi."
+      );
     } finally {
       setIsRefreshing(false);
     }
@@ -146,19 +166,28 @@ export default function SettingSyncPage() {
   useEffect(() => {
     loadInfo();
 
-    const handleSyncStarted = (e: any) => {
-      const type = e.detail?.type;
+    const handleSyncStarted = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      const type = detail?.type;
+      setSyncError(null);
       if (type === "rainfall") setIsLocalSyncingRain(true);
       if (type === "tmat") setIsLocalSyncingTmat(true);
     };
 
     const handleSyncComplete = () => {
+      setSyncError(null);
       setIsLocalSyncingRain(false);
       setIsLocalSyncingTmat(false);
       loadInfo();
     };
 
-    const handleSyncError = (e: any) => {
+    const handleSyncError = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      const errMsg =
+        typeof detail?.error === "string" && detail.error.trim().length > 0
+          ? detail.error.trim()
+          : "Terjadi kesalahan saat sinkronisasi.";
+      setSyncError(errMsg);
       setIsLocalSyncingRain(false);
       setIsLocalSyncingTmat(false);
       loadInfo();
@@ -241,31 +270,40 @@ export default function SettingSyncPage() {
   return (
     <div className="min-h-screen pb-16 text-black">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-40 bg-[#FFFDF5] border-b-[3px] border-black shadow-[0px_4px_0px_0px_#000]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#00E599] text-black border-2 border-black shadow-[3px_3px_0px_0px_#000]">
-              <RefreshCw className="h-6 w-6 stroke-[2.5]" />
-            </div>
-            <div>
-              <h1 className="text-xl font-black text-black tracking-tight uppercase">
-                Sinkronisasi Data IoT
-              </h1>
-              <p className="text-[11px] font-bold text-slate-700">
-                Integrasi Telemetri Curah Hujan & Piezometer Muka Air Tanah (TMAT)
-              </p>
-            </div>
-          </div>
-        </div>
-      </header>
+      <PageHeader
+        title="Sinkronisasi Data IoT"
+        subtitle="Integrasi Telemetri Curah Hujan & Piezometer Muka Air Tanah (TMAT)"
+        icon={<RefreshCw className="h-5 w-5 stroke-[2.5]" />}
+        iconBg="#00E599"
+      />
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
         {/* Navigation Tabs */}
         <SettingNavTabs />
 
+        {fetchError && (
+          <InlineAlert
+            variant="error"
+            title="Gagal Memuat Data"
+            message={fetchError}
+            action={{ label: "Coba Lagi", onClick: loadInfo }}
+            onDismiss={() => setFetchError(null)}
+          />
+        )}
+
+        {syncError && (
+          <InlineAlert
+            variant="error"
+            title="Sinkronisasi Gagal"
+            message={syncError}
+            onDismiss={() => setSyncError(null)}
+          />
+        )}
+
         {/* 1. Rainfall Sync Card */}
-        <div className="rounded-xl bg-[#FFFDF5] p-6 sm:p-8 border-[3px] border-black shadow-[6px_6px_0px_0px_#000] space-y-6">
+        <PanelCard noPadding>
+          <div className="p-6 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b-2 border-black pb-5">
             <div>
               <span className="inline-block bg-[#FFE600] border-2 border-black text-black text-[11px] font-black uppercase px-2.5 py-1 rounded shadow-[2px_2px_0px_0px_#000] mb-2">
@@ -326,47 +364,47 @@ export default function SettingSyncPage() {
           {/* Quick Metrics Rainfall */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="rounded-xl border-2 border-black bg-white p-3.5 shadow-[3px_3px_0px_0px_#000]">
-              <div className="text-[10px] font-black uppercase text-slate-500 flex items-center gap-1.5">
+              <div className="text-[10px] font-black uppercase text-slate-600 flex items-center gap-1.5">
                 <Database className="h-3 w-3 text-black" />
                 Data Tersimpan
               </div>
               <div className="text-xl font-black text-black mt-1">
                 {stats.records.toLocaleString("id-ID")}
               </div>
-              <div className="text-[10px] font-bold text-slate-500">Baris harian terverifikasi</div>
+              <div className="text-[10px] font-bold text-slate-600">Baris harian terverifikasi</div>
             </div>
 
             <div className="rounded-xl border-2 border-black bg-white p-3.5 shadow-[3px_3px_0px_0px_#000]">
-              <div className="text-[10px] font-black uppercase text-slate-500 flex items-center gap-1.5">
+              <div className="text-[10px] font-black uppercase text-slate-600 flex items-center gap-1.5">
                 <Radio className="h-3 w-3 text-black" />
                 Ombrometer Terhubung
               </div>
               <div className="text-xl font-black text-black mt-1">
                 {stats.stations}
               </div>
-              <div className="text-[10px] font-bold text-slate-500">Sensor aktif di master</div>
+              <div className="text-[10px] font-bold text-slate-600">Sensor aktif di master</div>
             </div>
 
             <div className="rounded-xl border-2 border-black bg-white p-3.5 shadow-[3px_3px_0px_0px_#000]">
-              <div className="text-[10px] font-black uppercase text-slate-500 flex items-center gap-1.5">
+              <div className="text-[10px] font-black uppercase text-slate-600 flex items-center gap-1.5">
                 <Building2 className="h-3 w-3 text-black" />
                 Perusahaan
               </div>
               <div className="text-xl font-black text-black mt-1">
                 {stats.companiesCount}
               </div>
-              <div className="text-[10px] font-bold text-slate-500">34 Estate terdaftar</div>
+              <div className="text-[10px] font-bold text-slate-600">34 Estate terdaftar</div>
             </div>
 
             <div className="rounded-xl border-2 border-black bg-white p-3.5 shadow-[3px_3px_0px_0px_#000]">
-              <div className="text-[10px] font-black uppercase text-slate-500 flex items-center gap-1.5">
+              <div className="text-[10px] font-black uppercase text-slate-600 flex items-center gap-1.5">
                 <Clock className="h-3 w-3 text-black" />
                 Data Terbaru
               </div>
               <div className="text-base font-black text-black mt-1.5 truncate">
                 {stats.latestDate || "-"}
               </div>
-              <div className="text-[10px] font-bold text-slate-500">Sinkronisasi mutakhir</div>
+              <div className="text-[10px] font-bold text-slate-600">Sinkronisasi mutakhir</div>
             </div>
           </div>
 
@@ -404,7 +442,7 @@ export default function SettingSyncPage() {
                   <tbody className="divide-y divide-slate-200 font-bold">
                     {rainBatches.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-slate-400">
+                        <td colSpan={6} className="py-8 text-center text-slate-600">
                           Belum ada riwayat sinkronisasi Curah Hujan.
                         </td>
                       </tr>
@@ -428,26 +466,26 @@ export default function SettingSyncPage() {
                             </td>
                             <td className="py-2.5 px-3">
                               {isRunning && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-black bg-[#FFE600] text-black font-black text-[10px]">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#FFE600] text-black font-black text-[10px]">
                                   <RefreshCw className="h-3 w-3 animate-spin" />
                                   Running
                                 </span>
                               )}
                               {isDone && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-black bg-[#86EFAC] text-emerald-950 font-black text-[10px]">
-                                  <CheckCircle2 className="h-3 w-3 text-emerald-700" />
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#86EFAC] text-emerald-950 font-black text-[10px]">
+                                  <CheckCircle2 className="h-3 w-3 text-emerald-800" />
                                   Completed
                                 </span>
                               )}
                               {isPartial && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-black bg-amber-200 text-amber-950 font-black text-[10px]">
-                                  <AlertCircle className="h-3 w-3 text-amber-700" />
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-amber-200 text-amber-950 font-black text-[10px]">
+                                  <AlertCircle className="h-3 w-3 text-amber-800" />
                                   Partial
                                 </span>
                               )}
                               {isErr && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-black bg-rose-200 text-rose-950 font-black text-[10px]">
-                                  <XCircle className="h-3 w-3 text-rose-700" />
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-rose-200 text-rose-950 font-black text-[10px]">
+                                  <XCircle className="h-3 w-3 text-rose-800" />
                                   Failed
                                 </span>
                               )}
@@ -458,7 +496,7 @@ export default function SettingSyncPage() {
                               </span>{" "}
                               / {batch.companyCount} Paket
                               {batch.failedCount > 0 && (
-                                <span className="text-rose-600 font-bold ml-1.5">
+                                <span className="text-rose-700 font-bold ml-1.5">
                                   ({batch.failedCount} gagal)
                                 </span>
                               )}
@@ -466,7 +504,7 @@ export default function SettingSyncPage() {
                             <td className="py-2.5 px-3 font-mono font-black">
                               {batch.totalRows.toLocaleString("id-ID")}
                             </td>
-                            <td className="py-2.5 px-3 font-mono text-slate-500 text-[11px]">
+                            <td className="py-2.5 px-3 font-mono text-slate-600 text-[11px]">
                               {calculateDuration(batch.startedAt, batch.finishedAt)}
                             </td>
                           </tr>
@@ -478,10 +516,12 @@ export default function SettingSyncPage() {
               </div>
             </div>
           </div>
-        </div>
+          </div>
+        </PanelCard>
 
         {/* 2. TMAT Synchronization Card */}
-        <div className="rounded-xl bg-[#FFFDF5] p-6 sm:p-8 border-[3px] border-black shadow-[6px_6px_0px_0px_#000] space-y-6">
+        <PanelCard noPadding>
+          <div className="p-6 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b-2 border-black pb-5">
             <div>
               <span className="inline-block bg-[#86EFAC] border-2 border-black text-black text-[11px] font-black uppercase px-2.5 py-1 rounded shadow-[2px_2px_0px_0px_#000] mb-2">
@@ -498,7 +538,7 @@ export default function SettingSyncPage() {
             <div>
               <button
                 onClick={() => setIsTmatModalOpen(true)}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#86EFAC] border-2 border-black px-6 py-3.5 text-xs font-black uppercase text-black shadow-[4px_4px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#00E599] border-2 border-black px-6 py-3.5 text-xs font-black uppercase text-black shadow-[4px_4px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition"
               >
                 <RefreshCw className="h-4 w-4 stroke-[2.5]" />
                 Sinkronisasi TMAT
@@ -542,47 +582,47 @@ export default function SettingSyncPage() {
           {/* Quick Metrics TMAT */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="rounded-xl border-2 border-black bg-white p-3.5 shadow-[3px_3px_0px_0px_#000]">
-              <div className="text-[10px] font-black uppercase text-slate-500 flex items-center gap-1.5">
+              <div className="text-[10px] font-black uppercase text-slate-600 flex items-center gap-1.5">
                 <Database className="h-3 w-3 text-black" />
                 Data Per Jam
               </div>
               <div className="text-xl font-black text-black mt-1">
                 {tmatStats.totalHourly.toLocaleString("id-ID")}
               </div>
-              <div className="text-[10px] font-bold text-slate-500">Titik jam tersimpan</div>
+              <div className="text-[10px] font-bold text-slate-600">Titik jam tersimpan</div>
             </div>
 
             <div className="rounded-xl border-2 border-black bg-white p-3.5 shadow-[3px_3px_0px_0px_#000]">
-              <div className="text-[10px] font-black uppercase text-slate-500 flex items-center gap-1.5">
+              <div className="text-[10px] font-black uppercase text-slate-600 flex items-center gap-1.5">
                 <Radio className="h-3 w-3 text-black" />
                 Sensor Terhubung
               </div>
               <div className="text-xl font-black text-black mt-1">
                 {tmatStats.devicesCount}
               </div>
-              <div className="text-[10px] font-bold text-slate-500">Unit piezometer Holykell</div>
+              <div className="text-[10px] font-bold text-slate-600">Unit piezometer Holykell</div>
             </div>
 
             <div className="rounded-xl border-2 border-black bg-white p-3.5 shadow-[3px_3px_0px_0px_#000]">
-              <div className="text-[10px] font-black uppercase text-slate-500 flex items-center gap-1.5">
+              <div className="text-[10px] font-black uppercase text-slate-600 flex items-center gap-1.5">
                 <Building2 className="h-3 w-3 text-black" />
                 Cakupan PT
               </div>
               <div className="text-xl font-black text-black mt-1">
                 10 PT
               </div>
-              <div className="text-[10px] font-bold text-slate-500">BAS, GAN, JJP, THIP, dll</div>
+              <div className="text-[10px] font-bold text-slate-600">BAS, GAN, JJP, THIP, dll</div>
             </div>
 
             <div className="rounded-xl border-2 border-black bg-white p-3.5 shadow-[3px_3px_0px_0px_#000]">
-              <div className="text-[10px] font-black uppercase text-slate-500 flex items-center gap-1.5">
+              <div className="text-[10px] font-black uppercase text-slate-600 flex items-center gap-1.5">
                 <Clock className="h-3 w-3 text-black" />
                 Status Penarikan
               </div>
               <div className="text-base font-black text-black mt-1.5 truncate">
                 {tmatStats.latestDate}
               </div>
-              <div className="text-[10px] font-bold text-slate-500">Terupdate ke hari ini</div>
+              <div className="text-[10px] font-bold text-slate-600">Terupdate ke hari ini</div>
             </div>
           </div>
 
@@ -619,7 +659,7 @@ export default function SettingSyncPage() {
                   <tbody className="divide-y divide-slate-200 font-bold">
                     {tmatBatches.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-slate-400">
+                        <td colSpan={6} className="py-8 text-center text-slate-600">
                           Belum ada riwayat sinkronisasi TMAT.
                         </td>
                       </tr>
@@ -627,6 +667,7 @@ export default function SettingSyncPage() {
                       tmatBatches.map((batch) => {
                         const isDone = batch.status === "completed";
                         const isRunning = batch.status === "running";
+                        const isPartial = batch.status === "partial";
                         const isErr = batch.status === "failed";
 
                         return (
@@ -642,20 +683,26 @@ export default function SettingSyncPage() {
                             </td>
                             <td className="py-2.5 px-3">
                               {isRunning && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-black bg-[#FFE600] text-black font-black text-[10px]">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#FFE600] text-black font-black text-[10px]">
                                   <RefreshCw className="h-3 w-3 animate-spin" />
                                   Running
                                 </span>
                               )}
                               {isDone && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-black bg-[#86EFAC] text-emerald-950 font-black text-[10px]">
-                                  <CheckCircle2 className="h-3 w-3 text-emerald-700" />
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#86EFAC] text-emerald-950 font-black text-[10px]">
+                                  <CheckCircle2 className="h-3 w-3 text-emerald-800" />
                                   Completed
                                 </span>
                               )}
+                              {isPartial && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-amber-200 text-amber-950 font-black text-[10px]">
+                                  <AlertCircle className="h-3 w-3 text-amber-800" />
+                                  Partial
+                                </span>
+                              )}
                               {isErr && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-black bg-rose-200 text-rose-950 font-black text-[10px]">
-                                  <XCircle className="h-3 w-3 text-rose-700" />
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-rose-200 text-rose-950 font-black text-[10px]">
+                                  <XCircle className="h-3 w-3 text-rose-800" />
                                   Failed
                                 </span>
                               )}
@@ -666,7 +713,7 @@ export default function SettingSyncPage() {
                               </span>{" "}
                               / {batch.deviceCount}
                               {batch.failedCount > 0 && (
-                                <span className="text-rose-600 font-bold ml-1.5">
+                                <span className="text-rose-700 font-bold ml-1.5">
                                   ({batch.failedCount} gagal)
                                 </span>
                               )}
@@ -674,7 +721,7 @@ export default function SettingSyncPage() {
                             <td className="py-2.5 px-3 font-mono font-black">
                               {batch.totalRows.toLocaleString("id-ID")}
                             </td>
-                            <td className="py-2.5 px-3 font-mono text-slate-500 text-[11px]">
+                            <td className="py-2.5 px-3 font-mono text-slate-600 text-[11px]">
                               {calculateDuration(batch.startedAt, batch.finishedAt)}
                             </td>
                           </tr>
@@ -686,7 +733,8 @@ export default function SettingSyncPage() {
               </div>
             </div>
           </div>
-        </div>
+          </div>
+        </PanelCard>
       </main>
 
       {/* Rainfall Sync Modal */}

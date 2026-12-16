@@ -1,18 +1,16 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useId } from "react";
 import {
   MapPin,
-  X,
-  AlertTriangle,
-  CheckCircle2,
   Navigation,
   ExternalLink,
   Trash2,
   Save,
-  Building2,
   Compass,
 } from "lucide-react";
+import NeoModal from "@/components/ui/NeoModal";
+import InlineAlert from "@/components/ui/InlineAlert";
 
 export type StationItem = {
   id: string;
@@ -52,6 +50,10 @@ export default function EditStationModal({
   const [isDetectingGps, setIsDetectingGps] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const formId = useId();
+  const latId = useId();
+  const lngId = useId();
+  const locationId = useId();
 
   useEffect(() => {
     if (station) {
@@ -70,8 +72,6 @@ export default function EditStationModal({
       setSuccessMsg(null);
     }
   }, [station, isOpen]);
-
-  if (!isOpen || !station) return null;
 
   const handleGetCurrentLocation = () => {
     if (!navigator.geolocation) {
@@ -103,6 +103,7 @@ export default function EditStationModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!station) return;
     setIsLoading(true);
     setError(null);
     setSuccessMsg(null);
@@ -180,58 +181,68 @@ export default function EditStationModal({
     !isNaN(Number(longitude));
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="w-full max-w-lg rounded-xl bg-[#FFFDF5] border-[3px] border-black shadow-[10px_10px_0px_0px_#000] overflow-hidden">
-        {/* Header Bar */}
-        <div className="flex items-center justify-between border-b-[3px] border-black px-6 py-3.5 bg-[#FFE600]">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#FFE600] font-black border-2 border-black shadow-[2px_2px_0px_0px_#000]">
-              <MapPin className="h-4 w-4" />
-            </div>
-            <div>
-              <h3 className="text-base font-black text-black tracking-tight uppercase">
-                Edit Koordinat GPS Stasiun
-              </h3>
-            </div>
-          </div>
+    <NeoModal
+      isOpen={isOpen && Boolean(station)}
+      onClose={onClose}
+      title="Edit Koordinat GPS Stasiun"
+      icon={
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#FFE600] font-black border-2 border-black shadow-[2px_2px_0px_0px_#000]">
+          <MapPin className="h-4 w-4" />
+        </div>
+      }
+      headerBg="#FFE600"
+      maxWidth="xl"
+      disableClose={isLoading}
+      footer={
+        <div className="flex items-center justify-end gap-3">
           <button
             type="button"
             onClick={onClose}
             disabled={isLoading}
-            className="flex h-8 w-8 items-center justify-center rounded-lg border-2 border-black bg-white text-black font-black hover:bg-[#FF6BB5] transition shadow-[2px_2px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50"
+            className="rounded-lg border-2 border-black bg-white px-4 py-2 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[1px_1px_0px_0px_#000] transition active:shadow-none disabled:opacity-50"
           >
-            <X className="h-4 w-4" />
+            Batal
+          </button>
+          <button
+            type="submit"
+            form={formId}
+            disabled={isLoading}
+            className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#00E599] px-5 py-2 text-xs font-black uppercase text-black shadow-[4px_4px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition disabled:opacity-50"
+          >
+            <Save className="h-4 w-4" />
+            {isLoading ? "Menyimpan..." : "Simpan Koordinat"}
           </button>
         </div>
-
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+      }
+    >
+      {station ? (
+        <form id={formId} onSubmit={handleSubmit} className="space-y-4">
           {error && (
-            <div className="flex items-start gap-3 rounded-lg bg-[#FFD1D1] border-2 border-black p-3.5 text-black font-bold text-xs shadow-[3px_3px_0px_0px_#000]">
-              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-black" />
-              <div>
-                <span className="uppercase tracking-wide font-black">Error:</span> {error}
-              </div>
-            </div>
+            <InlineAlert
+              variant="error"
+              title="Error"
+              message={error}
+              onDismiss={() => setError(null)}
+            />
           )}
 
           {successMsg && (
-            <div className="flex items-start gap-3 rounded-lg bg-[#99F6D5] border-2 border-black p-3.5 text-black font-bold text-xs shadow-[3px_3px_0px_0px_#000]">
-              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-black" />
-              <span className="uppercase tracking-wide font-black">{successMsg}</span>
-            </div>
+            <InlineAlert
+              variant="success"
+              message={successMsg}
+            />
           )}
 
           {/* Station Metadata Card */}
           <div className="rounded-lg bg-white border-2 border-black p-3.5 shadow-[3px_3px_0px_0px_#000] space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-[10px] font-black uppercase text-slate-500">ID Stasiun:</span>
+              <span className="text-[10px] font-black uppercase text-slate-700">ID Stasiun:</span>
               <span className="font-mono font-black text-black bg-[#FFE600] border border-black px-2 py-0.5 rounded shadow-[1.5px_1.5px_0px_0px_#000]">
                 {station.stationId}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs font-bold text-slate-800">
-              <span className="text-[10px] font-black uppercase text-slate-500">Perusahaan / Estate:</span>
+              <span className="text-[10px] font-black uppercase text-slate-700">Perusahaan / Estate:</span>
               <span className="font-black text-black">
                 {station.companyCode} &bull; #{station.displayOrder} {station.estComplete} ({station.estAlias || station.estCode})
               </span>
@@ -241,54 +252,66 @@ export default function EditStationModal({
           {/* Latitude & Longitude Inputs */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-xs font-black uppercase text-black mb-1.5 flex items-center justify-between">
+              <label
+                htmlFor={latId}
+                className="text-xs font-black uppercase text-black mb-1.5 flex items-center justify-between"
+              >
                 <span className="flex items-center gap-1.5">
                   <Compass className="h-3.5 w-3.5" />
                   Latitude (Lintang)
                 </span>
-                <span className="text-[10px] font-normal text-slate-600">-90 s/d 90</span>
+                <span className="text-[10px] font-semibold text-slate-700">-90 s/d 90</span>
               </label>
               <input
+                id={latId}
                 type="text"
                 value={latitude}
                 placeholder="cth: -0.3128456"
                 disabled={isLoading}
                 onChange={(e) => setLatitude(e.target.value)}
-                className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold font-mono text-black shadow-[3px_3px_0px_0px_#000] focus:outline-none focus:bg-[#FFF385] transition disabled:opacity-50"
+                className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold font-mono text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385] transition disabled:opacity-50"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-black uppercase text-black mb-1.5 flex items-center justify-between">
+              <label
+                htmlFor={lngId}
+                className="text-xs font-black uppercase text-black mb-1.5 flex items-center justify-between"
+              >
                 <span className="flex items-center gap-1.5">
                   <Compass className="h-3.5 w-3.5" />
                   Longitude (Bujur)
                 </span>
-                <span className="text-[10px] font-normal text-slate-600">-180 s/d 180</span>
+                <span className="text-[10px] font-semibold text-slate-700">-180 s/d 180</span>
               </label>
               <input
+                id={lngId}
                 type="text"
                 value={longitude}
                 placeholder="cth: 103.1458921"
                 disabled={isLoading}
                 onChange={(e) => setLongitude(e.target.value)}
-                className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold font-mono text-black shadow-[3px_3px_0px_0px_#000] focus:outline-none focus:bg-[#FFF385] transition disabled:opacity-50"
+                className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold font-mono text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385] transition disabled:opacity-50"
               />
             </div>
           </div>
 
           {/* Location Description Input */}
           <div>
-            <label className="block text-xs font-black uppercase text-black mb-1.5">
+            <label
+              htmlFor={locationId}
+              className="block text-xs font-black uppercase text-black mb-1.5"
+            >
               Lokasi / Deskripsi Sensor (Opsional)
             </label>
             <input
+              id={locationId}
               type="text"
               value={location}
               placeholder="cth: Afdeling 02 / Lapangan Kantor Estate"
               disabled={isLoading}
               onChange={(e) => setLocation(e.target.value)}
-              className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:outline-none focus:bg-[#FFF385] transition disabled:opacity-50"
+              className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385] transition disabled:opacity-50"
             />
           </div>
 
@@ -298,7 +321,7 @@ export default function EditStationModal({
               type="button"
               disabled={isLoading || isDetectingGps}
               onClick={handleGetCurrentLocation}
-              className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-[#93C5FD] px-3 py-1.5 text-[11px] font-black uppercase shadow-[2px_2px_0px_0px_#000] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] transition active:shadow-none disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-[#93C5FD] px-3 py-1.5 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] transition active:shadow-none disabled:opacity-50"
             >
               <Navigation className={`h-3.5 w-3.5 ${isDetectingGps ? "animate-spin" : ""}`} />
               {isDetectingGps ? "Mencari GPS..." : "Deteksi Lokasi GPS"}
@@ -309,7 +332,7 @@ export default function EditStationModal({
                 href={`https://www.google.com/maps?q=${latitude},${longitude}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-[#FED7AA] px-3 py-1.5 text-[11px] font-black uppercase shadow-[2px_2px_0px_0px_#000] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] transition active:shadow-none"
+                className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-[#FED7AA] px-3 py-1.5 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] transition active:shadow-none"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 Cek di Google Maps
@@ -321,35 +344,15 @@ export default function EditStationModal({
                 type="button"
                 disabled={isLoading}
                 onClick={handleClearCoordinates}
-                className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-white text-red-600 px-3 py-1.5 text-[11px] font-black uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFD1D1] transition active:shadow-none disabled:opacity-50 ml-auto"
+                className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-white text-red-700 hover:text-black px-3 py-1.5 text-[11px] font-black uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFD1D1] transition active:shadow-none disabled:opacity-50 ml-auto"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Kosongkan
               </button>
             )}
           </div>
-
-          {/* Modal Footer Action Buttons */}
-          <div className="flex items-center justify-end gap-3 border-t-2 border-black pt-4 mt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isLoading}
-              className="rounded-lg border-2 border-black bg-white px-4 py-2 text-xs font-black uppercase shadow-[3px_3px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[1px_1px_0px_0px_#000] transition active:shadow-none disabled:opacity-50"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#00E599] px-5 py-2 text-xs font-black uppercase text-black shadow-[4px_4px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition disabled:opacity-50"
-            >
-              <Save className="h-4 w-4" />
-              {isLoading ? "Menyimpan..." : "Simpan Koordinat"}
-            </button>
-          </div>
         </form>
-      </div>
-    </div>
+      ) : null}
+    </NeoModal>
   );
 }

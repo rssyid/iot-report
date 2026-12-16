@@ -1,17 +1,16 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useId } from "react";
 import { format, differenceInDays, parseISO } from "date-fns";
 import {
   RefreshCw,
-  X,
-  AlertTriangle,
-  CheckCircle2,
   Calendar,
   Building2,
   Sliders,
   Sparkles,
 } from "lucide-react";
+import NeoModal from "@/components/ui/NeoModal";
+import InlineAlert from "@/components/ui/InlineAlert";
 
 type CompanyOption = {
   company_code: string;
@@ -44,18 +43,17 @@ export default function SyncModal({
     companies.length > 0 ? [companies[0].company_code] : ["PT.JJP"]
   );
   const [arsiran, setArsiran] = useState(7);
-  const [isLoading, setIsLoading] = useState(false);
-  const [progressMsg, setProgressMsg] = useState("");
-  const [result, setResult] = useState<{
-    batchId?: string;
-    status?: string;
-    message?: string;
-    rowsUpserted?: number;
-    successfulRequests?: number;
-    failedRequests?: number;
-    warnings?: string[];
-  } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const startId = useId();
+  const endId = useId();
+  const arsiranId = useId();
+
+  // Reset inline error whenever modal opens
+  React.useEffect(() => {
+    if (isOpen) {
+      setError(null);
+    }
+  }, [isOpen]);
 
   // Auto-select first company if none selected
   React.useEffect(() => {
@@ -78,9 +76,8 @@ export default function SyncModal({
     }
   }, [startDate, endDate, selectedCompanies.length]);
 
-  if (!isOpen) return null;
-
   const handleToggleCompany = (code: string) => {
+    setError(null);
     if (selectedCompanies.includes(code)) {
       setSelectedCompanies(selectedCompanies.filter((c) => c !== code));
     } else {
@@ -89,10 +86,12 @@ export default function SyncModal({
   };
 
   const handleSelectAll = () => {
+    setError(null);
     setSelectedCompanies(companies.map((c) => c.company_code));
   };
 
   const handleDeselectAll = () => {
+    setError(null);
     setSelectedCompanies([]);
   };
 
@@ -113,6 +112,7 @@ export default function SyncModal({
       arsiran,
     };
 
+    setError(null);
     // Close modal immediately so user is not blocked
     onClose();
 
@@ -129,13 +129,35 @@ export default function SyncModal({
         body: JSON.stringify(payload),
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: Record<string, unknown> = {};
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          if (!res.ok) {
+            throw new Error(
+              `Gagal melakukan sinkronisasi (HTTP ${res.status}): ${rawText.slice(0, 160)}`
+            );
+          }
+          throw new Error("Respons server tidak valid (bukan JSON).");
+        }
+      }
+
       if (!res.ok) {
-        throw new Error(data.error || "Gagal melakukan sinkronisasi");
+        const errMsg =
+          typeof data.error === "string" && data.error
+            ? data.error
+            : `Gagal melakukan sinkronisasi (HTTP ${res.status})`;
+        throw new Error(errMsg);
       }
 
       if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("iot:sync-complete", { detail: data }));
+        window.dispatchEvent(
+          new CustomEvent("iot:sync-complete", {
+            detail: { type: "rainfall", ...data },
+          })
+        );
       }
       onSuccess();
     } catch (err: unknown) {
@@ -150,239 +172,181 @@ export default function SyncModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="w-full max-w-xl rounded-xl bg-[#FFFDF5] border-[3px] border-black shadow-[10px_10px_0px_0px_#000] overflow-hidden">
-        {/* Neobrutalism Header Window Bar */}
-        <div className="flex items-center justify-between border-b-[3px] border-black px-6 py-3.5 bg-[#FFE600]">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#FFE600] font-black border-2 border-black shadow-[2px_2px_0px_0px_#000]">
-              <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
-            </div>
-            <div>
-              <h3 className="text-base font-black text-black tracking-tight uppercase">
-                Sinkronisasi Curah Hujan
-              </h3>
-            </div>
-          </div>
-          {!isLoading && (
-            <button
-              onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border-2 border-black bg-white text-black font-black hover:bg-[#FF6BB5] transition shadow-[2px_2px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
+    <NeoModal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Sinkronisasi Curah Hujan"
+      icon={
+        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#FFE600] font-black border-2 border-black shadow-[2px_2px_0px_0px_#000]">
+          <RefreshCw className="h-4 w-4" />
         </div>
-
-        {/* Modal Body */}
-        <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
-          {error && (
-            <div className="flex items-start gap-3 rounded-lg bg-[#FFD1D1] border-2 border-black p-4 text-black font-bold text-xs shadow-[3px_3px_0px_0px_#000]">
-              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-black" />
-              <div>
-                <span className="uppercase tracking-wide font-black">Error:</span> {error}
-              </div>
-            </div>
-          )}
-
-          {result && (
-            <div className="rounded-xl bg-[#99F6D5] border-[3px] border-black p-4 space-y-3 shadow-[4px_4px_0px_0px_#000]">
-              <div className="flex items-center gap-2 text-black font-black text-sm uppercase tracking-wide">
-                <CheckCircle2 className="h-5 w-5 text-black" />
-                {result.status === "running"
-                  ? "Sinkronisasi Berjalan di Background!"
-                  : `Sinkronisasi Selesai! (${result.status || "OK"})`}
-              </div>
-              {result.rowsUpserted !== undefined ? (
-                <div className="grid grid-cols-3 gap-2 text-xs">
-                  <div className="bg-white p-2.5 rounded-lg border-2 border-black shadow-[2px_2px_0px_0px_#000]">
-                    <div className="text-black font-bold text-[10px] uppercase">Baris Disimpan</div>
-                    <div className="text-base font-black text-black">
-                      {(result.rowsUpserted ?? 0).toLocaleString("id-ID")}
-                    </div>
-                  </div>
-                  <div className="bg-white p-2.5 rounded-lg border-2 border-black shadow-[2px_2px_0px_0px_#000]">
-                    <div className="text-black font-bold text-[10px] uppercase">Req Berhasil</div>
-                    <div className="text-base font-black text-black">
-                      {result.successfulRequests ?? 0}
-                    </div>
-                  </div>
-                  <div className="bg-white p-2.5 rounded-lg border-2 border-black shadow-[2px_2px_0px_0px_#000]">
-                    <div className="text-black font-bold text-[10px] uppercase">Req Gagal</div>
-                    <div className="text-base font-black text-black">
-                      {result.failedRequests ?? 0}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-xs font-bold text-slate-800">
-                  {result.message || "Proses sinkronisasi sedang berjalan di server. Anda dapat memantau pergerakan progres di halaman ini."}
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* Date Range Inputs */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5">
-                <Calendar className="h-3.5 w-3.5" />
-                Tanggal Mulai
-              </label>
-              <input
-                type="date"
-                value={startDate}
-                min="2025-01-01"
-                max={endDate}
-                disabled={isLoading}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:outline-none focus:bg-[#FFF385] transition disabled:opacity-50"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5">
-                <Calendar className="h-3.5 w-3.5" />
-                Tanggal Akhir
-              </label>
-              <input
-                type="date"
-                value={endDate}
-                min={startDate}
-                max={todayStr}
-                disabled={isLoading}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:outline-none focus:bg-[#FFF385] transition disabled:opacity-50"
-              />
-            </div>
-          </div>
-
-          {/* Arsiran */}
-          <div>
-            <label className="block text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5">
-              <Sliders className="h-3.5 w-3.5" />
-              Parameter Arsiran
-            </label>
-            <input
-              type="number"
-              value={arsiran}
-              min={1}
-              max={30}
-              disabled={isLoading}
-              onChange={(e) => setArsiran(Number(e.target.value) || 7)}
-              className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:outline-none focus:bg-[#FFF385] transition disabled:opacity-50"
-            />
-          </div>
-
-          {/* Company Selection */}
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-black uppercase text-black flex items-center gap-1.5">
-                <Building2 className="h-3.5 w-3.5" />
-                Perusahaan ({selectedCompanies.length}/{companies.length})
-              </label>
-              <div className="flex items-center gap-2 text-xs font-bold">
-                <button
-                  type="button"
-                  onClick={handleSelectAll}
-                  disabled={isLoading}
-                  className="px-2 py-0.5 rounded border border-black bg-white hover:bg-[#FFE600] transition shadow-[1px_1px_0px_0px_#000]"
-                >
-                  PILIH SEMUA
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDeselectAll}
-                  disabled={isLoading}
-                  className="px-2 py-0.5 rounded border border-black bg-white hover:bg-slate-100 transition shadow-[1px_1px_0px_0px_#000]"
-                >
-                  RESET
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto p-2.5 rounded-lg border-2 border-black bg-white shadow-[3px_3px_0px_0px_#000]">
-              {companies.map((c) => {
-                const isChecked = selectedCompanies.includes(c.company_code);
-                return (
-                  <button
-                    key={c.company_code}
-                    type="button"
-                    disabled={isLoading}
-                    onClick={() => handleToggleCompany(c.company_code)}
-                    className={`flex items-center gap-2 p-2 rounded-lg text-left text-xs font-bold border-2 border-black transition ${
-                      isChecked
-                        ? "bg-[#FFE600] shadow-[2px_2px_0px_0px_#000] translate-x-[-1px] translate-y-[-1px]"
-                        : "bg-white hover:bg-slate-100 shadow-none"
-                    }`}
-                  >
-                    <div
-                      className={`h-4 w-4 rounded border-2 border-black flex items-center justify-center shrink-0 ${
-                        isChecked ? "bg-black text-white" : "bg-white"
-                      }`}
-                    >
-                      {isChecked && <span className="text-[10px] leading-none">✓</span>}
-                    </div>
-                    <span className="truncate font-black">{c.company_code}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Estimate Card */}
-          <div className="rounded-lg bg-[#E9D5FF] border-2 border-black p-3.5 flex items-center justify-between text-xs font-bold shadow-[3px_3px_0px_0px_#000]">
-            <span className="flex items-center gap-1.5 uppercase font-black">
-              <Sparkles className="h-4 w-4" />
-              Estimasi Request API:
-            </span>
-            <span className="font-black bg-white border border-black px-2.5 py-1 rounded shadow-[2px_2px_0px_0px_#000]">
-              ~{estimatedRequests} requests (Window 28 hari)
-            </span>
-          </div>
-
-          {isLoading && (
-            <div className="space-y-2 pt-1">
-              <div className="flex items-center gap-2 text-xs font-black uppercase text-black">
-                <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                {progressMsg}
-              </div>
-              <div className="h-3 w-full border-2 border-black bg-white rounded-full overflow-hidden shadow-[2px_2px_0px_0px_#000]">
-                <div className="h-full bg-[#00E599] rounded-full animate-pulse w-3/4 border-r-2 border-black"></div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Modal Footer */}
-        <div className="flex items-center justify-end gap-3 border-t-[3px] border-black px-6 py-4 bg-[#F4F0EA]">
+      }
+      headerBg="#FFE600"
+      maxWidth="xl"
+      footer={
+        <div className="flex items-center justify-end gap-3">
           <button
             type="button"
             onClick={onClose}
-            disabled={isLoading}
-            className="rounded-lg border-2 border-black bg-white px-4 py-2 text-xs font-black uppercase shadow-[3px_3px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[1px_1px_0px_0px_#000] transition active:shadow-none disabled:opacity-50"
+            className="rounded-lg border-2 border-black bg-white px-4 py-2 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[1px_1px_0px_0px_#000] transition active:shadow-none"
           >
-            {result ? "Tutup" : "Batal"}
+            Batal
           </button>
           <button
             type="button"
             onClick={handleStartSync}
-            disabled={isLoading || selectedCompanies.length === 0}
+            disabled={selectedCompanies.length === 0}
             className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#00E599] px-5 py-2 text-xs font-black uppercase text-black shadow-[4px_4px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isLoading ? (
-              <>
-                <RefreshCw className="h-4 w-4 animate-spin" />
-                Menyinkronkan...
-              </>
-            ) : (
-              <>
-                <RefreshCw className="h-4 w-4" />
-                Mulai Sinkronisasi
-              </>
-            )}
+            <RefreshCw className="h-4 w-4" />
+            Mulai Sinkronisasi
           </button>
         </div>
+      }
+    >
+      <div className="space-y-5">
+        {error && (
+          <InlineAlert
+            variant="error"
+            title="Error"
+            message={error}
+            onDismiss={() => setError(null)}
+          />
+        )}
+
+        {/* Date Range Inputs */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label
+              htmlFor={startId}
+              className="text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5"
+            >
+              <Calendar className="h-3.5 w-3.5" />
+              Tanggal Mulai
+            </label>
+            <input
+              id={startId}
+              type="date"
+              value={startDate}
+              min="2025-01-01"
+              max={endDate}
+              onChange={(e) => {
+                setStartDate(e.target.value);
+                setError(null);
+              }}
+              className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385] transition"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor={endId}
+              className="text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5"
+            >
+              <Calendar className="h-3.5 w-3.5" />
+              Tanggal Akhir
+            </label>
+            <input
+              id={endId}
+              type="date"
+              value={endDate}
+              min={startDate}
+              max={todayStr}
+              onChange={(e) => {
+                setEndDate(e.target.value);
+                setError(null);
+              }}
+              className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385] transition"
+            />
+          </div>
+        </div>
+
+        {/* Arsiran */}
+        <div>
+          <label
+            htmlFor={arsiranId}
+            className="text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5"
+          >
+            <Sliders className="h-3.5 w-3.5" />
+            Parameter Arsiran
+          </label>
+          <input
+            id={arsiranId}
+            type="number"
+            value={arsiran}
+            min={1}
+            max={30}
+            onChange={(e) => {
+              setArsiran(Number(e.target.value) || 7);
+              setError(null);
+            }}
+            className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385] transition"
+          />
+        </div>
+
+        {/* Company Selection */}
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-black uppercase text-black flex items-center gap-1.5">
+              <Building2 className="h-3.5 w-3.5" />
+              Perusahaan ({selectedCompanies.length}/{companies.length})
+            </span>
+            <div className="flex items-center gap-2 text-xs font-bold">
+              <button
+                type="button"
+                onClick={handleSelectAll}
+                className="px-2 py-0.5 rounded border border-black bg-white hover:bg-[#FFE600] transition shadow-[1px_1px_0px_0px_#000]"
+              >
+                PILIH SEMUA
+              </button>
+              <button
+                type="button"
+                onClick={handleDeselectAll}
+                className="px-2 py-0.5 rounded border border-black bg-white hover:bg-slate-100 transition shadow-[1px_1px_0px_0px_#000]"
+              >
+                RESET
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto p-2.5 rounded-lg border-2 border-black bg-white shadow-[3px_3px_0px_0px_#000]">
+            {companies.map((c) => {
+              const isChecked = selectedCompanies.includes(c.company_code);
+              return (
+                <button
+                  key={c.company_code}
+                  type="button"
+                  onClick={() => handleToggleCompany(c.company_code)}
+                  className={`flex items-center gap-2 p-2 rounded-lg text-left text-xs font-bold border-2 border-black transition ${
+                    isChecked
+                      ? "bg-[#FFE600] shadow-[2px_2px_0px_0px_#000] translate-x-[-1px] translate-y-[-1px]"
+                      : "bg-white hover:bg-slate-100 shadow-none"
+                  }`}
+                >
+                  <div
+                    className={`h-4 w-4 rounded border-2 border-black flex items-center justify-center shrink-0 ${
+                      isChecked ? "bg-black text-white" : "bg-white"
+                    }`}
+                  >
+                    {isChecked && <span className="text-[10px] leading-none">✓</span>}
+                  </div>
+                  <span className="truncate font-black">{c.company_code}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Estimate Card */}
+        <div className="rounded-lg bg-[#E9D5FF] border-2 border-black p-3.5 flex items-center justify-between text-xs font-bold shadow-[3px_3px_0px_0px_#000]">
+          <span className="flex items-center gap-1.5 uppercase font-black text-black">
+            <Sparkles className="h-4 w-4" />
+            Estimasi Request API:
+          </span>
+          <span className="font-black text-black bg-white border border-black px-2.5 py-1 rounded shadow-[2px_2px_0px_0px_#000]">
+            ~{estimatedRequests} requests (Window 28 hari)
+          </span>
+        </div>
       </div>
-    </div>
+    </NeoModal>
   );
 }

@@ -36,6 +36,9 @@ import {
 } from "recharts";
 import ExcelJS from "exceljs";
 import { format, subDays, subHours, parseISO } from "date-fns";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { PanelCard } from "@/components/ui/PanelCard";
+import { InlineAlert } from "@/components/ui/InlineAlert";
 
 interface TmatDevice {
   id: string;
@@ -98,13 +101,21 @@ export default function TmatDataPage() {
   const [deviceStats, setDeviceStats] = useState<DeviceStats | null>(null);
   const [isChartLoading, setIsChartLoading] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [chartError, setChartError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [chartRetryTick, setChartRetryTick] = useState(0);
 
   // 1. Fetch devices list on load
   const loadDevices = async () => {
     setIsDevicesLoading(true);
+    setFetchError(null);
     try {
       const res = await fetch(`/api/tmat/devices?_t=${Date.now()}`);
       const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json?.error || "Gagal memuat daftar sensor TMAT");
+      }
       if (json.data && Array.isArray(json.data)) {
         setDevices(json.data);
         // Default select first active device if none selected
@@ -113,8 +124,8 @@ export default function TmatDataPage() {
           setSelectedDevice(first);
         }
       }
-    } catch (err) {
-      console.error("Failed to load TMAT devices:", err);
+    } catch (err: any) {
+      setFetchError(err?.message || "Gagal memuat daftar sensor TMAT");
     } finally {
       setIsDevicesLoading(false);
     }
@@ -131,6 +142,7 @@ export default function TmatDataPage() {
     let isMounted = true;
     const fetchChartData = async () => {
       setIsChartLoading(true);
+      setChartError(null);
       try {
         const queryParams = new URLSearchParams({
           deviceId: selectedDevice.id,
@@ -140,12 +152,17 @@ export default function TmatDataPage() {
         });
         const res = await fetch(`/api/tmat/data?${queryParams.toString()}`);
         const json = await res.json();
+        if (!res.ok) {
+          throw new Error(json?.error || "Gagal memuat data grafik TMAT");
+        }
         if (isMounted && json.records) {
           setHourlyData(json.records);
           setDeviceStats(json.stats || null);
         }
-      } catch (err) {
-        console.error("Failed to load TMAT chart data:", err);
+      } catch (err: any) {
+        if (isMounted) {
+          setChartError(err?.message || "Gagal memuat data grafik TMAT");
+        }
       } finally {
         if (isMounted) setIsChartLoading(false);
       }
@@ -156,7 +173,7 @@ export default function TmatDataPage() {
     return () => {
       isMounted = false;
     };
-  }, [selectedDevice, startDate, endDate]);
+  }, [selectedDevice, startDate, endDate, chartRetryTick]);
 
   // Handle Preset changes
   const applyPreset = (newPreset: RangePreset) => {
@@ -235,6 +252,7 @@ export default function TmatDataPage() {
   const handleExportExcel = async () => {
     if (!selectedDevice || hourlyData.length === 0) return;
     setIsExporting(true);
+    setActionError(null);
 
     try {
       const workbook = new ExcelJS.Workbook();
@@ -328,513 +346,546 @@ export default function TmatDataPage() {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-    } catch (err) {
-      console.error("Export Excel error:", err);
-      alert("Gagal mengekspor data ke Excel");
+    } catch (err: any) {
+      setActionError(err?.message || "Gagal mengekspor data ke Excel");
     } finally {
       setIsExporting(false);
     }
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
-      {/* Top Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black uppercase tracking-tight flex items-center gap-2.5">
-            <div className="p-2 bg-[#86EFAC] rounded-xl border-2 border-black shadow-[2px_2px_0px_0px_#000]">
-              <Radio className="h-6 w-6 text-black" />
+    <div className="min-h-screen">
+      <PageHeader
+        title="TMAT DATA"
+        subtitle="Monitoring Tinggi Muka Air Tanah (Holykell)"
+        icon={<Radio className="h-5 w-5" />}
+        iconBg="#86EFAC"
+        actions={
+          <button
+            type="button"
+            onClick={loadDevices}
+            disabled={isDevicesLoading}
+            className="px-3.5 py-2 border-2 border-black rounded-xl bg-white hover:bg-[#FFE600] font-black text-xs uppercase text-black shadow-[2.5px_2.5px_0px_0px_#000] active:enabled:translate-x-[1px] active:enabled:translate-y-[1px] active:enabled:shadow-none flex items-center gap-2 disabled:opacity-50 transition"
+          >
+            <RefreshCw className={`h-4 w-4 ${isDevicesLoading ? "animate-spin" : ""}`} />
+            <span>Refresh Data</span>
+          </button>
+        }
+      />
+
+      <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
+        {fetchError && (
+          <InlineAlert
+            variant="error"
+            title="Gagal Memuat Daftar Sensor"
+            message={fetchError}
+            action={{ label: "Coba Lagi", onClick: loadDevices }}
+            onDismiss={() => setFetchError(null)}
+          />
+        )}
+
+        {actionError && (
+          <InlineAlert
+            variant="error"
+            title="Gagal Ekspor Data"
+            message={actionError}
+            onDismiss={() => setActionError(null)}
+          />
+        )}
+
+        {/* Filter Bar */}
+        <PanelCard noPadding>
+          <div className="p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[280px]">
+              {/* Search Device */}
+              <div className="relative flex-1 min-w-[200px]">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-600" />
+                <input
+                  type="text"
+                  placeholder="Cari nama sensor, device ID, estate, blok..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-4 py-2 bg-white border border-black rounded-lg text-xs font-bold text-black placeholder:text-slate-600 focus:bg-[#FFF385]"
+                />
+              </div>
+
+              {/* Company Filter */}
+              <select
+                value={companyFilter}
+                onChange={(e) => {
+                  setCompanyFilter(e.target.value);
+                  setEstateFilter("ALL");
+                }}
+                className="bg-white border border-black rounded-lg px-3 py-2 text-xs font-black uppercase text-black focus:bg-[#FFF385]"
+              >
+                <option value="ALL">Semua Company</option>
+                {companiesList.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+
+              {/* Estate Filter */}
+              <select
+                value={estateFilter}
+                onChange={(e) => setEstateFilter(e.target.value)}
+                className="bg-white border border-black rounded-lg px-3 py-2 text-xs font-black uppercase text-black focus:bg-[#FFF385]"
+              >
+                <option value="ALL">Semua Estate</option>
+                {estatesList.map((e) => (
+                  <option key={e} value={e}>
+                    {e}
+                  </option>
+                ))}
+              </select>
+
+              {/* Status Filter */}
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as any)}
+                className="bg-white border border-black rounded-lg px-3 py-2 text-xs font-black uppercase text-black focus:bg-[#FFF385]"
+              >
+                <option value="ACTIVE">Sensor Aktif Saja</option>
+                <option value="ALL">Semua Sensor</option>
+              </select>
             </div>
-            Data Telemetri TMAT (Tinggi Muka Air Tanah)
-          </h1>
-          <p className="text-sm font-bold text-slate-600 mt-1">
-            Monitoring fluktuasi kedalaman air tanah sensor piezometer IoT secara berkala dan interaktif.
-          </p>
-        </div>
 
-        {/* Global Refresh */}
-        <button
-          onClick={loadDevices}
-          disabled={isDevicesLoading}
-          className="px-3.5 py-2 border-2 border-black rounded-xl bg-white hover:bg-slate-100 font-black text-xs uppercase shadow-[2.5px_2.5px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] flex items-center gap-2"
-        >
-          <RefreshCw className={`h-4 w-4 ${isDevicesLoading ? "animate-spin" : ""}`} />
-          Refresh Data
-        </button>
-      </div>
-
-      {/* Filter Bar */}
-      <div className="bg-white border-2 border-black rounded-xl p-4 shadow-[3px_3px_0px_0px_#000] flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[280px]">
-          {/* Search Device */}
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Cari nama sensor, device ID, estate, blok..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 border-2 border-black rounded-xl text-xs font-bold focus:outline-none focus:ring-2 focus:ring-black shadow-[1.5px_1.5px_0px_0px_#000]"
-            />
+            <div className="text-xs font-black text-slate-700 uppercase tracking-wider">
+              {filteredDevices.length} dari {devices.length} Sensor
+            </div>
           </div>
+        </PanelCard>
 
-          {/* Company Filter */}
-          <select
-            value={companyFilter}
-            onChange={(e) => {
-              setCompanyFilter(e.target.value);
-              setEstateFilter("ALL");
-            }}
-            className="border-2 border-black rounded-xl px-3 py-2 text-xs font-black uppercase focus:outline-none shadow-[1.5px_1.5px_0px_0px_#000]"
+        {/* Master-Detail Layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* LEFT: Devices List Panel (4 Columns) */}
+          <PanelCard
+            title="Daftar Sensor TMAT"
+            subtitle="Pilih untuk melihat grafik"
+            icon={<Radio className="h-4 w-4" />}
+            headerBg="#F4F0EA"
+            noPadding
+            className="lg:col-span-4"
           >
-            <option value="ALL">Semua Company</option>
-            {companiesList.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+            {/* Scrollable list items */}
+            <div className="overflow-y-auto max-h-[720px] divide-y divide-black/15 p-2 space-y-1">
+              {isDevicesLoading ? (
+                <div className="py-12 text-center text-slate-700">
+                  <RefreshCw className="h-5 w-5 animate-spin mx-auto mb-2 text-black" />
+                  <span className="text-xs font-bold">Memuat perangkat...</span>
+                </div>
+              ) : filteredDevices.length === 0 ? (
+                <div className="py-12 text-center text-slate-600 text-xs font-bold">
+                  Tidak ada device ditemukan.
+                </div>
+              ) : (
+                filteredDevices.map((dev) => {
+                  const isSelected = selectedDevice?.id === dev.id;
+                  return (
+                    <button
+                      type="button"
+                      key={dev.id}
+                      onClick={() => setSelectedDevice(dev)}
+                      className={`w-full text-left p-3 rounded-lg border transition-colors flex flex-col gap-1.5 ${
+                        isSelected
+                          ? "bg-[#FFE600] border-black"
+                          : "bg-white border-transparent hover:border-black/40 hover:bg-[#F4F0EA]"
+                      }`}
+                    >
+                      {/* Top Row: Company & Estate Badges */}
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`px-1.5 py-0.5 rounded font-black text-[10px] border ${
+                              isSelected
+                                ? "bg-black text-white border-black"
+                                : "bg-[#F4F0EA] text-black border-black/30"
+                            }`}
+                          >
+                            {dev.companyCode}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded font-bold text-[10px] bg-blue-100 text-blue-900 border border-black/25">
+                            Est: {dev.estate}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded font-bold text-[10px] bg-amber-100 text-amber-900 border border-black/25">
+                            Blok: {dev.block}
+                          </span>
+                        </div>
 
-          {/* Estate Filter */}
-          <select
-            value={estateFilter}
-            onChange={(e) => setEstateFilter(e.target.value)}
-            className="border-2 border-black rounded-xl px-3 py-2 text-xs font-black uppercase focus:outline-none shadow-[1.5px_1.5px_0px_0px_#000]"
-          >
-            <option value="ALL">Semua Estate</option>
-            {estatesList.map((e) => (
-              <option key={e} value={e}>
-                {e}
-              </option>
-            ))}
-          </select>
-
-          {/* Status Filter */}
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as any)}
-            className="border-2 border-black rounded-xl px-3 py-2 text-xs font-black uppercase focus:outline-none shadow-[1.5px_1.5px_0px_0px_#000]"
-          >
-            <option value="ACTIVE">Sensor Aktif Saja</option>
-            <option value="ALL">Semua Sensor</option>
-          </select>
-        </div>
-
-        <div className="text-xs font-black text-slate-500 uppercase tracking-wider">
-          {filteredDevices.length} dari {devices.length} Sensor
-        </div>
-      </div>
-
-      {/* Master-Detail Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* LEFT: Devices List Panel (4 Columns) */}
-        <div className="lg:col-span-4 bg-white border-2 border-black rounded-2xl shadow-[4px_4px_0px_0px_#000] overflow-hidden flex flex-col max-h-[820px]">
-          {/* List Header */}
-          <div className="p-3.5 bg-slate-100 border-b-2 border-black flex items-center justify-between">
-            <span className="font-black text-xs uppercase tracking-tight flex items-center gap-1.5">
-              <Radio className="h-4 w-4" />
-              Daftar Sensor TMAT
-            </span>
-            <span className="text-[11px] font-bold text-slate-500">
-              Pilih untuk melihat grafik
-            </span>
-          </div>
-
-          {/* Scrollable list items */}
-          <div className="overflow-y-auto divide-y-2 divide-slate-100 p-2 space-y-1">
-            {isDevicesLoading ? (
-              <div className="py-12 text-center text-slate-500">
-                <RefreshCw className="h-5 w-5 animate-spin mx-auto mb-2 text-black" />
-                <span className="text-xs font-bold">Memuat perangkat...</span>
-              </div>
-            ) : filteredDevices.length === 0 ? (
-              <div className="py-12 text-center text-slate-400 text-xs font-bold">
-                Tidak ada device ditemukan.
-              </div>
-            ) : (
-              filteredDevices.map((dev) => {
-                const isSelected = selectedDevice?.id === dev.id;
-                return (
-                  <button
-                    key={dev.id}
-                    onClick={() => setSelectedDevice(dev)}
-                    className={`w-full text-left p-3 rounded-xl border-2 transition-all flex flex-col gap-1.5 ${
-                      isSelected
-                        ? "bg-[#FFE600] border-black shadow-[3px_3px_0px_0px_#000] translate-x-[-1px] translate-y-[-1px]"
-                        : "bg-white border-transparent hover:border-black/30 hover:bg-slate-50"
-                    }`}
-                  >
-                    {/* Top Row: Company & Estate Badges */}
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-1.5">
+                        {/* Status indicator */}
                         <span
-                          className={`px-1.5 py-0.5 rounded font-black text-[10px] border ${
-                            isSelected
-                              ? "bg-black text-white border-black"
-                              : "bg-slate-100 text-slate-800 border-slate-300"
+                          className={`inline-block w-2.5 h-2.5 rounded-full border border-black ${
+                            dev.active ? "bg-emerald-500" : "bg-slate-300"
                           }`}
-                        >
-                          {dev.companyCode}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded font-bold text-[10px] bg-blue-100 text-blue-900 border border-blue-200">
-                          Est: {dev.estate}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded font-bold text-[10px] bg-amber-100 text-amber-900 border border-amber-200">
-                          Blok: {dev.block}
-                        </span>
+                          title={dev.active ? "Aktif" : "Nonaktif"}
+                        />
                       </div>
 
-                      {/* Status indicator */}
-                      <span
-                        className={`inline-block w-2.5 h-2.5 rounded-full border border-black ${
-                          dev.active ? "bg-emerald-500" : "bg-slate-300"
-                        }`}
-                        title={dev.active ? "Aktif" : "Nonaktif"}
-                      />
-                    </div>
+                      {/* Middle: Device Name */}
+                      <div className="font-mono text-xs font-black truncate text-black">
+                        {dev.deviceName}
+                      </div>
 
-                    {/* Middle: Device Name */}
-                    <div className="font-mono text-xs font-black truncate text-black">
-                      {dev.deviceName}
-                    </div>
-
-                    {/* Bottom: ID & Latest Value */}
-                    <div className="flex items-center justify-between text-[11px] pt-0.5">
-                      <span className="font-mono font-bold text-slate-500">
-                        ID: {dev.deviceId}
-                      </span>
-
-                      {dev.latestTmat !== null ? (
-                        <span className="font-black text-black">
-                          {Number(dev.latestTmat).toFixed(1)} cm
+                      {/* Bottom: ID & Latest Value */}
+                      <div className="flex items-center justify-between text-[11px] pt-0.5">
+                        <span className="font-mono font-bold text-slate-600">
+                          ID: {dev.deviceId}
                         </span>
-                      ) : (
-                        <span className="text-[10px] text-slate-400 italic">No Data</span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
 
-        {/* RIGHT: Detail View & Interactive Line Chart (8 Columns) */}
-        <div className="lg:col-span-8 space-y-5">
-          {selectedDevice ? (
-            <>
-              {/* Device Info Card */}
-              <div className="bg-white border-2 border-black rounded-2xl p-5 shadow-[4px_4px_0px_0px_#000] space-y-4">
-                {/* Header row */}
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-slate-100 pb-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded-lg border-2 border-black bg-[#FFE600] font-black text-xs uppercase shadow-[1.5px_1.5px_0px_0px_#000]">
-                        {selectedDevice.companyCode}
-                      </span>
-                      <span className="px-2.5 py-0.5 rounded-lg border border-black bg-blue-50 font-bold text-xs text-blue-900">
-                        Estate: {selectedDevice.estate}
-                      </span>
-                      <span className="px-2.5 py-0.5 rounded-lg border border-black bg-amber-50 font-bold text-xs text-amber-900">
-                        Blok: {selectedDevice.block}
-                      </span>
-                    </div>
+                        {dev.latestTmat !== null ? (
+                          <span className="font-black text-black">
+                            {Number(dev.latestTmat).toFixed(1)} cm
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-slate-600 italic">No Data</span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </PanelCard>
 
-                    <h2 className="text-lg font-black font-mono mt-1.5 text-black">
-                      {selectedDevice.deviceName}
-                    </h2>
-                    <p className="text-xs font-mono text-slate-500">
-                      Holykell ID: <span className="font-bold text-black">{selectedDevice.deviceId}</span>
-                    </p>
-                  </div>
+          {/* RIGHT: Detail View & Interactive Line Chart (8 Columns) */}
+          <div className="lg:col-span-8 space-y-5">
+            {selectedDevice ? (
+              <>
+                {/* Device Info Card */}
+                <PanelCard>
+                  <div className="space-y-4">
+                    {/* Header row */}
+                    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-black/20 pb-3">
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="px-2.5 py-0.5 rounded-md border border-black bg-[#FFE600] font-black text-xs uppercase text-black">
+                            {selectedDevice.companyCode}
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-md border border-black bg-blue-50 font-bold text-xs text-blue-900">
+                            Estate: {selectedDevice.estate}
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-md border border-black bg-amber-50 font-bold text-xs text-amber-900">
+                            Blok: {selectedDevice.block}
+                          </span>
+                        </div>
 
-                  {/* Telemetri Snapshot Header */}
-                  <div className="flex items-center gap-3">
-                    {selectedDevice.latitude && selectedDevice.longitude && (
-                      <div className="text-right text-[11px] font-mono text-slate-600 hidden sm:block">
-                        <div className="flex items-center gap-1 justify-end font-bold text-emerald-800">
-                          <MapPin className="h-3.5 w-3.5 text-emerald-600" />
-                          {Number(selectedDevice.latitude).toFixed(4)}, {Number(selectedDevice.longitude).toFixed(4)}
+                        <h2 className="text-lg font-black font-mono mt-1.5 text-black">
+                          {selectedDevice.deviceName}
+                        </h2>
+                        <p className="text-xs font-mono text-slate-600">
+                          Holykell ID: <span className="font-bold text-black">{selectedDevice.deviceId}</span>
+                        </p>
+                      </div>
+
+                      {/* Telemetri Snapshot Header */}
+                      <div className="flex items-center gap-3">
+                        {selectedDevice.latitude && selectedDevice.longitude && (
+                          <div className="text-right text-[11px] font-mono text-slate-700 hidden sm:block">
+                            <div className="flex items-center gap-1 justify-end font-bold text-emerald-900">
+                              <MapPin className="h-3.5 w-3.5 text-emerald-700" />
+                              {Number(selectedDevice.latitude).toFixed(4)}, {Number(selectedDevice.longitude).toFixed(4)}
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="p-2.5 rounded-lg border border-black bg-[#86EFAC] text-right">
+                          <span className="block text-[10px] font-black uppercase text-black">
+                            TMAT Terkini
+                          </span>
+                          <span className="text-xl font-black text-black">
+                            {selectedDevice.latestTmat !== null
+                              ? `${Number(selectedDevice.latestTmat).toFixed(1)} cm`
+                              : "-"}
+                          </span>
                         </div>
                       </div>
+                    </div>
+
+                    {/* 4 Summary Stats Cards */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="p-3 bg-[#F4F0EA] border border-black rounded-lg">
+                        <span className="text-[10px] font-black uppercase text-slate-700 block">
+                          Rata-Rata Periode
+                        </span>
+                        <span className="text-base font-black text-black mt-0.5 block">
+                          {deviceStats?.avgTmat !== null && deviceStats?.avgTmat !== undefined
+                            ? `${deviceStats.avgTmat} cm`
+                            : "-"}
+                        </span>
+                      </div>
+
+                      <div className="p-3 bg-[#F4F0EA] border border-black rounded-lg">
+                        <span className="text-[10px] font-black uppercase text-slate-700 block">
+                          TMAT Maksimum
+                        </span>
+                        <span className="text-base font-black text-blue-800 mt-0.5 block">
+                          {deviceStats?.maxTmat !== null && deviceStats?.maxTmat !== undefined
+                            ? `${deviceStats.maxTmat} cm`
+                            : "-"}
+                        </span>
+                        <span className="text-[10px] font-bold text-slate-600 block mt-0.5">
+                          Air Tertinggi (Dekat Permukaan)
+                        </span>
+                      </div>
+
+                      <div className="p-3 bg-[#F4F0EA] border border-black rounded-lg">
+                        <span className="text-[10px] font-black uppercase text-slate-700 block">
+                          TMAT Minimum
+                        </span>
+                        <span className="text-base font-black text-rose-800 mt-0.5 block">
+                          {deviceStats?.minTmat !== null && deviceStats?.minTmat !== undefined
+                            ? `${deviceStats.minTmat} cm`
+                            : "-"}
+                        </span>
+                        <span className="text-[10px] font-bold text-slate-600 block mt-0.5">
+                          Air Terendah (Paling Dalam)
+                        </span>
+                      </div>
+
+                      <div className="p-3 bg-[#F4F0EA] border border-black rounded-lg">
+                        <span className="text-[10px] font-black uppercase text-slate-700 block">
+                          Total Titik Jam
+                        </span>
+                        <span className="text-base font-black text-black mt-0.5 block">
+                          {deviceStats?.totalRecords ?? 0} Jam
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </PanelCard>
+
+                {/* Chart & Timeline Controls Card */}
+                <PanelCard>
+                  <div className="space-y-4">
+                    {/* Control bar: Presets & Date Range */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/20 pb-3">
+                      {/* Presets */}
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-black uppercase text-slate-700 mr-1 flex items-center gap-1">
+                          <Sliders className="h-3.5 w-3.5" />
+                          Rentang:
+                        </span>
+                        {(["24H", "7D", "30D", "YTD"] as RangePreset[]).map((p) => {
+                          const labels: Record<RangePreset, string> = {
+                            "24H": "24 Jam",
+                            "7D": "7 Hari",
+                            "30D": "30 Hari",
+                            YTD: "Tahun 2026",
+                            CUSTOM: "Custom",
+                          };
+                          const isActive = preset === p;
+                          return (
+                            <button
+                              type="button"
+                              key={p}
+                              onClick={() => applyPreset(p)}
+                              className={`px-3 py-1.5 rounded-lg border border-black text-xs font-black uppercase transition ${
+                                isActive
+                                  ? "bg-[#FFE600] text-black shadow-[2px_2px_0px_0px_#000]"
+                                  : "bg-white text-black hover:bg-[#F4F0EA]"
+                              }`}
+                            >
+                              {labels[p]}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Custom Date Pickers & Export */}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5 bg-white border border-black rounded-lg px-2.5 py-1">
+                          <Calendar className="h-3.5 w-3.5 text-slate-700" />
+                          <input
+                            type="date"
+                            value={startDate}
+                            onChange={(e) => {
+                              setStartDate(e.target.value);
+                              setPreset("CUSTOM");
+                            }}
+                            className="bg-transparent rounded px-1 text-xs font-bold text-black focus:bg-[#FFF385]"
+                          />
+                          <span className="text-slate-600 font-bold text-xs">s/d</span>
+                          <input
+                            type="date"
+                            value={endDate}
+                            onChange={(e) => {
+                              setEndDate(e.target.value);
+                              setPreset("CUSTOM");
+                            }}
+                            className="bg-transparent rounded px-1 text-xs font-bold text-black focus:bg-[#FFF385]"
+                          />
+                        </div>
+
+                        {/* Export Excel Button */}
+                        <button
+                          type="button"
+                          onClick={handleExportExcel}
+                          disabled={isExporting || hourlyData.length === 0}
+                          className="px-3.5 py-1.5 border-2 border-black rounded-lg bg-[#00E599] hover:bg-emerald-300 text-black font-black text-xs uppercase shadow-[2px_2px_0px_0px_#000] active:enabled:translate-x-[1px] active:enabled:translate-y-[1px] active:enabled:shadow-none flex items-center gap-1.5 disabled:opacity-50 transition"
+                          title="Download rekaman per jam ke file Excel"
+                        >
+                          <Download className="h-3.5 w-3.5 text-black" />
+                          <span className="hidden sm:inline">
+                            {isExporting ? "Exporting..." : "Export Excel"}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {chartError && (
+                      <InlineAlert
+                        variant="error"
+                        title="Gagal Memuat Grafik"
+                        message={chartError}
+                        action={{
+                          label: "Coba Lagi",
+                          onClick: () => setChartRetryTick((t) => t + 1),
+                        }}
+                        onDismiss={() => setChartError(null)}
+                      />
                     )}
 
-                    <div className="p-2.5 rounded-xl border-2 border-black bg-[#86EFAC] text-right shadow-[2px_2px_0px_0px_#000]">
-                      <span className="block text-[10px] font-black uppercase text-emerald-900">
-                        TMAT Terkini
+                    {/* Instruction banner for Zoom & Pan */}
+                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 bg-[#FFF385]/60 border border-black rounded-lg px-3 py-1.5">
+                      <span className="flex items-center gap-1.5 text-black">
+                        <Maximize2 className="h-3.5 w-3.5 text-black" />
+                        <strong>Navigasi Zoom &amp; Pan:</strong> Geser handle slider di bawah grafik untuk memperbesar (zoom-in) rentang jam tertentu.
                       </span>
-                      <span className="text-xl font-black text-black">
-                        {selectedDevice.latestTmat !== null
-                          ? `${Number(selectedDevice.latestTmat).toFixed(1)} cm`
-                          : "-"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 4 Summary Stats Cards */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="p-3 bg-slate-50 border-2 border-black rounded-xl">
-                    <span className="text-[10px] font-black uppercase text-slate-500 block">
-                      Rata-Rata Periode
-                    </span>
-                    <span className="text-base font-black text-black mt-0.5 block">
-                      {deviceStats?.avgTmat !== null && deviceStats?.avgTmat !== undefined
-                        ? `${deviceStats.avgTmat} cm`
-                        : "-"}
-                    </span>
-                  </div>
-
-                  <div className="p-3 bg-slate-50 border-2 border-black rounded-xl">
-                    <span className="text-[10px] font-black uppercase text-slate-500 block">
-                      TMAT Maksimum
-                    </span>
-                    <span className="text-base font-black text-blue-700 mt-0.5 block">
-                      {deviceStats?.maxTmat !== null && deviceStats?.maxTmat !== undefined
-                        ? `${deviceStats.maxTmat} cm`
-                        : "-"}
-                    </span>
-                    <span className="text-[9px] font-bold text-slate-400 block mt-0.5">
-                      Air Tertinggi (Dekat Permukaan)
-                    </span>
-                  </div>
-
-                  <div className="p-3 bg-slate-50 border-2 border-black rounded-xl">
-                    <span className="text-[10px] font-black uppercase text-slate-500 block">
-                      TMAT Minimum
-                    </span>
-                    <span className="text-base font-black text-rose-700 mt-0.5 block">
-                      {deviceStats?.minTmat !== null && deviceStats?.minTmat !== undefined
-                        ? `${deviceStats.minTmat} cm`
-                        : "-"}
-                    </span>
-                    <span className="text-[9px] font-bold text-slate-400 block mt-0.5">
-                      Air Terendah (Paling Dalam)
-                    </span>
-                  </div>
-
-                  <div className="p-3 bg-slate-50 border-2 border-black rounded-xl">
-                    <span className="text-[10px] font-black uppercase text-slate-500 block">
-                      Total Titik Jam
-                    </span>
-                    <span className="text-base font-black text-slate-900 mt-0.5 block">
-                      {deviceStats?.totalRecords ?? 0} Jam
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Chart & Timeline Controls Card */}
-              <div className="bg-white border-2 border-black rounded-2xl p-5 shadow-[4px_4px_0px_0px_#000] space-y-4">
-                {/* Control bar: Presets & Date Range */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-slate-100 pb-3">
-                  {/* Presets */}
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-xs font-black uppercase text-slate-600 mr-1 flex items-center gap-1">
-                      <Sliders className="h-3.5 w-3.5" />
-                      Rentang:
-                    </span>
-                    {(["24H", "7D", "30D", "YTD"] as RangePreset[]).map((p) => {
-                      const labels: Record<RangePreset, string> = {
-                        "24H": "24 Jam",
-                        "7D": "7 Hari",
-                        "30D": "30 Hari",
-                        YTD: "Tahun 2026",
-                        CUSTOM: "Custom",
-                      };
-                      const isActive = preset === p;
-                      return (
-                        <button
-                          key={p}
-                          onClick={() => applyPreset(p)}
-                          className={`px-3 py-1.5 rounded-lg border-2 border-black text-xs font-black uppercase transition ${
-                            isActive
-                              ? "bg-[#FFE600] text-black shadow-[2px_2px_0px_0px_#000]"
-                              : "bg-white text-slate-700 hover:bg-slate-100 shadow-[1px_1px_0px_0px_#000]"
-                          }`}
-                        >
-                          {labels[p]}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Custom Date Pickers & Export */}
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <div className="flex items-center gap-1.5 bg-slate-50 border-2 border-black rounded-xl px-2.5 py-1 shadow-[1.5px_1.5px_0px_0px_#000]">
-                      <Calendar className="h-3.5 w-3.5 text-slate-500" />
-                      <input
-                        type="date"
-                        value={startDate}
-                        onChange={(e) => {
-                          setStartDate(e.target.value);
-                          setPreset("CUSTOM");
-                        }}
-                        className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none"
-                      />
-                      <span className="text-slate-400 font-bold">s/d</span>
-                      <input
-                        type="date"
-                        value={endDate}
-                        onChange={(e) => {
-                          setEndDate(e.target.value);
-                          setPreset("CUSTOM");
-                        }}
-                        className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none"
-                      />
-                    </div>
-
-                    {/* Export Excel Button */}
-                    <button
-                      onClick={handleExportExcel}
-                      disabled={isExporting || hourlyData.length === 0}
-                      className="px-3 py-1.5 border-2 border-black rounded-xl bg-white hover:bg-slate-100 font-black text-xs uppercase shadow-[2px_2px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] flex items-center gap-1.5 disabled:opacity-50"
-                      title="Download rekaman per jam ke file Excel"
-                    >
-                      <Download className="h-3.5 w-3.5 text-black" />
-                      <span className="hidden sm:inline">
-                        {isExporting ? "Exporting..." : "Export Excel"}
-                      </span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Instruction banner for Zoom & Pan */}
-                <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 bg-amber-50/70 border border-amber-200 rounded-lg px-3 py-1.5">
-                  <span className="flex items-center gap-1.5 text-amber-900">
-                    <Maximize2 className="h-3.5 w-3.5 text-amber-700" />
-                    <strong>Navigasi Zoom & Pan:</strong> Geser handle slider di bawah grafik untuk memperbesar (zoom-in) rentang jam tertentu.
-                  </span>
-                  <span className="text-[10px] text-amber-800 hidden md:inline">
-                    {hourlyData.length} Titik Data Terbaca
-                  </span>
-                </div>
-
-                {/* Main Interactive Recharts Line Chart */}
-                <div className="w-full h-[420px] pt-2">
-                  {isChartLoading ? (
-                    <div className="h-full flex flex-col items-center justify-center text-slate-500">
-                      <RefreshCw className="h-7 w-7 animate-spin mb-2 text-black" />
-                      <span className="text-xs font-bold">Memuat data time-series...</span>
-                    </div>
-                  ) : hourlyData.length === 0 ? (
-                    <div className="h-full flex flex-col items-center justify-center text-slate-400">
-                      <AlertCircle className="h-8 w-8 mb-2 stroke-[1.5]" />
-                      <span className="text-xs font-bold">
-                        Tidak ada rekaman telemetri pada rentang tanggal ini.
+                      <span className="text-[10px] text-slate-700 hidden md:inline">
+                        {hourlyData.length} Titik Data Terbaca
                       </span>
                     </div>
-                  ) : (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart
-                        data={chartPoints}
-                        margin={{ top: 10, right: 15, left: -10, bottom: 25 }}
-                      >
-                        <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                        <XAxis
-                          dataKey="label"
-                          tick={{ fontSize: 10, fill: "#475569", fontWeight: 700 }}
-                          interval="preserveStartEnd"
-                          minTickGap={40}
-                        />
-                        <YAxis
-                          reversed={true}
-                          domain={[(dataMin: number) => Math.min(0, Math.floor(dataMin || 0)), "auto"]}
-                          tick={{ fontSize: 10, fill: "#475569", fontWeight: 700 }}
-                          unit=" cm"
-                        />
-                        <ReferenceLine
-                          y={0}
-                          stroke="#0F172A"
-                          strokeWidth={2}
-                          strokeDasharray="4 4"
-                          label={{
-                            value: "Permukaan Tanah (0 cm)",
-                            position: "insideTopLeft",
-                            fill: "#334155",
-                            fontSize: 10,
-                            fontWeight: 800,
-                          }}
-                        />
-                        <Tooltip
-                          content={({ active, payload }) => {
-                            if (active && payload && payload.length) {
-                              const p = payload[0].payload as any;
-                              return (
-                                <div className="bg-white border-2 border-black rounded-xl p-3 shadow-[4px_4px_0px_0px_#000] text-xs space-y-1.5 min-w-[200px]">
-                                  <div className="font-mono font-black text-black border-b border-slate-200 pb-1 flex items-center justify-between">
-                                    <span>{p.fullTimestamp} WIB</span>
-                                  </div>
-                                  <div className="flex items-center justify-between text-blue-900 font-bold">
-                                    <span>TMAT Air:</span>
-                                    <span className="font-black text-sm">
-                                      {p.displayTmat !== null ? `${p.displayTmat} cm` : "-"}
-                                    </span>
-                                  </div>
-                                  {p.battery !== null && (
-                                    <div className="flex items-center justify-between text-slate-600 text-[11px]">
-                                      <span className="flex items-center gap-1">
-                                        <Battery className="h-3 w-3" /> Baterai:
-                                      </span>
-                                      <span className="font-bold">{p.battery} V</span>
+
+                    {/* Main Interactive Recharts Line Chart */}
+                    <div className="w-full h-[420px] pt-2">
+                      {isChartLoading ? (
+                        <div className="h-full flex flex-col items-center justify-center text-slate-700">
+                          <RefreshCw className="h-7 w-7 animate-spin mb-2 text-black" />
+                          <span className="text-xs font-bold">Memuat data time-series...</span>
+                        </div>
+                      ) : hourlyData.length === 0 ? (
+                        <div className="h-full flex flex-col items-center justify-center text-slate-600">
+                          <AlertCircle className="h-8 w-8 mb-2 stroke-[1.5]" />
+                          <span className="text-xs font-bold">
+                            Tidak ada rekaman telemetri pada rentang tanggal ini.
+                          </span>
+                        </div>
+                      ) : (
+                        <ResponsiveContainer width="100%" height="100%">
+                          <LineChart
+                            data={chartPoints}
+                            margin={{ top: 10, right: 15, left: -10, bottom: 25 }}
+                          >
+                            <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                            <XAxis
+                              dataKey="label"
+                              tick={{ fontSize: 10, fill: "#334155", fontWeight: 700 }}
+                              interval="preserveStartEnd"
+                              minTickGap={40}
+                            />
+                            <YAxis
+                              reversed={true}
+                              domain={[(dataMin: number) => Math.min(0, Math.floor(dataMin || 0)), "auto"]}
+                              tick={{ fontSize: 10, fill: "#334155", fontWeight: 700 }}
+                              unit=" cm"
+                            />
+                            <ReferenceLine
+                              y={0}
+                              stroke="#0F172A"
+                              strokeWidth={2}
+                              strokeDasharray="4 4"
+                              label={{
+                                value: "Permukaan Tanah (0 cm)",
+                                position: "insideTopLeft",
+                                fill: "#0F172A",
+                                fontSize: 10,
+                                fontWeight: 800,
+                              }}
+                            />
+                            <Tooltip
+                              content={({ active, payload }) => {
+                                if (active && payload && payload.length) {
+                                  const p = payload[0].payload as any;
+                                  return (
+                                    <div className="bg-[#FFFDF5] border-2 border-black rounded-xl p-3 shadow-[4px_4px_0px_0px_#000] text-xs space-y-1.5 min-w-[200px]">
+                                      <div className="font-mono font-black text-black border-b border-black/20 pb-1 flex items-center justify-between">
+                                        <span>{p.fullTimestamp} WIB</span>
+                                      </div>
+                                      <div className="flex items-center justify-between text-blue-900 font-bold">
+                                        <span>TMAT Air:</span>
+                                        <span className="font-black text-sm">
+                                          {p.displayTmat !== null ? `${p.displayTmat} cm` : "-"}
+                                        </span>
+                                      </div>
+                                      {p.battery !== null && (
+                                        <div className="flex items-center justify-between text-slate-700 text-[11px]">
+                                          <span className="flex items-center gap-1">
+                                            <Battery className="h-3 w-3" /> Baterai:
+                                          </span>
+                                          <span className="font-bold">{p.battery} V</span>
+                                        </div>
+                                      )}
+                                      {p.signal !== null && (
+                                        <div className="flex items-center justify-between text-slate-700 text-[11px]">
+                                          <span className="flex items-center gap-1">
+                                            <Wifi className="h-3 w-3" /> Sinyal:
+                                          </span>
+                                          <span className="font-bold">{p.signal}</span>
+                                        </div>
+                                      )}
+                                      {p.chRainfall !== null && (
+                                        <div className="flex items-center justify-between text-slate-700 text-[11px]">
+                                          <span>Curah Hujan (CH):</span>
+                                          <span className="font-bold">{p.chRainfall} mm</span>
+                                        </div>
+                                      )}
                                     </div>
-                                  )}
-                                  {p.signal !== null && (
-                                    <div className="flex items-center justify-between text-slate-600 text-[11px]">
-                                      <span className="flex items-center gap-1">
-                                        <Wifi className="h-3 w-3" /> Sinyal:
-                                      </span>
-                                      <span className="font-bold">{p.signal}</span>
-                                    </div>
-                                  )}
-                                  {p.chRainfall !== null && (
-                                    <div className="flex items-center justify-between text-slate-600 text-[11px]">
-                                      <span>Curah Hujan (CH):</span>
-                                      <span className="font-bold">{p.chRainfall} mm</span>
-                                    </div>
-                                  )}
-                                </div>
-                              );
-                            }
-                            return null;
-                          }}
-                        />
-                        <Legend
-                          verticalAlign="top"
-                          align="right"
-                          wrapperStyle={{ paddingBottom: 8, fontSize: 11, fontWeight: 700 }}
-                        />
-                        <Line
-                          type="monotone"
-                          name="Kedalaman TMAT (cm)"
-                          dataKey="displayTmat"
-                          stroke="#0284C7"
-                          strokeWidth={2.5}
-                          dot={false}
-                          activeDot={{ r: 5, stroke: "#000", strokeWidth: 2, fill: "#FFE600" }}
-                        />
-                        {/* Interactive Zoom Brush (Mini-map timeline) */}
-                        <Brush
-                          dataKey="label"
-                          height={28}
-                          stroke="#000000"
-                          fill="#F1F5F9"
-                          travellerWidth={10}
-                        />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  )}
+                                  );
+                                }
+                                return null;
+                              }}
+                            />
+                            <Legend
+                              verticalAlign="top"
+                              align="right"
+                              wrapperStyle={{ paddingBottom: 8, fontSize: 11, fontWeight: 700 }}
+                            />
+                            <Line
+                              type="monotone"
+                              name="Kedalaman TMAT (cm)"
+                              dataKey="displayTmat"
+                              stroke="#0284C7"
+                              strokeWidth={2.5}
+                              dot={false}
+                              activeDot={{ r: 5, stroke: "#000", strokeWidth: 2, fill: "#FFE600" }}
+                            />
+                            {/* Interactive Zoom Brush (Mini-map timeline) */}
+                            <Brush
+                              dataKey="label"
+                              height={28}
+                              stroke="#000000"
+                              fill="#F1F5F9"
+                              travellerWidth={10}
+                            />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      )}
+                    </div>
+                  </div>
+                </PanelCard>
+              </>
+            ) : (
+              <PanelCard className="text-center">
+                <div className="py-8">
+                  <Radio className="h-10 w-10 mx-auto text-slate-600 mb-3" />
+                  <p className="font-black text-sm text-slate-700">
+                    Pilih sensor dari daftar di sebelah kiri untuk melihat informasi lengkap dan grafik fluktuasi TMAT.
+                  </p>
                 </div>
-              </div>
-            </>
-          ) : (
-            <div className="bg-white border-2 border-black rounded-2xl p-12 text-center shadow-[4px_4px_0px_0px_#000]">
-              <Radio className="h-10 w-10 mx-auto text-slate-400 mb-3" />
-              <p className="font-black text-sm text-slate-600">
-                Pilih sensor dari daftar di sebelah kiri untuk melihat informasi lengkap dan grafik fluktuasi TMAT.
-              </p>
-            </div>
-          )}
+              </PanelCard>
+            )}
+          </div>
         </div>
       </div>
     </div>

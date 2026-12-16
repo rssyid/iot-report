@@ -27,6 +27,7 @@ export async function GET(request: NextRequest) {
     const endDateParam = searchParams.get("endDate");
     const companyCodeParam = searchParams.get("companyCode");
     const estCodeParam = searchParams.get("estCode");
+    const stationIdParam = searchParams.get("stationId");
 
     if (!startDateParam || !endDateParam) {
       return NextResponse.json(
@@ -154,6 +155,10 @@ export async function GET(request: NextRequest) {
     if (estCodeParam && estCodeParam !== "ALL") {
       const sanitizedEst = estCodeParam.replace(/['"\\]/g, "");
       filterClause += ` AND (e.est_code = '${sanitizedEst}' OR e.est_alias = '${sanitizedEst}')`;
+    }
+    if (stationIdParam && stationIdParam !== "ALL") {
+      const sanitizedStation = stationIdParam.replace(/['"\\]/g, "");
+      filterClause += ` AND rs.station_id = '${sanitizedStation}'`;
     }
 
     // 6. Query estate daily averages

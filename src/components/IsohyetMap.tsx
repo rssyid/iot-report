@@ -36,6 +36,19 @@ type IsohyetMapProps = {
   showBoundary: boolean;
 };
 
+function isValidCoordinate(lat: unknown, lng: unknown): boolean {
+  return (
+    lat !== null &&
+    lat !== undefined &&
+    lat !== "" &&
+    lng !== null &&
+    lng !== undefined &&
+    lng !== "" &&
+    Number.isFinite(Number(lat)) &&
+    Number.isFinite(Number(lng))
+  );
+}
+
 export default function IsohyetMap({
   stations,
   boundaryGeojson,
@@ -53,6 +66,8 @@ export default function IsohyetMap({
   const boundaryLayerRef = useRef<L.GeoJSON | null>(null);
   const isohyetLayerRef = useRef<L.GeoJSON | null>(null);
   const stationsLayerRef = useRef<L.LayerGroup | null>(null);
+  const stationsRef = useRef<MapStation[]>(stations);
+  stationsRef.current = stations;
 
   const [isComputingIsohyet, setIsComputingIsohyet] = useState(false);
   const [isohyetStats, setIsohyetStats] = useState<{
@@ -132,7 +147,6 @@ export default function IsohyetMap({
     }
 
     let boundaryPoly: any = null;
-    let boundsToFit: L.LatLngBounds | null = null;
 
     // 1. Process Boundary GeoJSON
     if (boundaryGeojson) {
@@ -170,7 +184,6 @@ export default function IsohyetMap({
           });
 
           boundaryLayerRef.current = boundaryLayer;
-          boundsToFit = boundaryLayer.getBounds();
         }
       } catch (err) {
         console.error("Error rendering boundary geojson:", err);
@@ -178,8 +191,8 @@ export default function IsohyetMap({
     }
 
     // 2. Compute Isohyet Contours (Turf.js IDW & Isobands)
-    const validStations = stations.filter(
-      (s) => s.latitude && s.longitude && !isNaN(s.latitude) && !isNaN(s.longitude)
+    const validStations = stations.filter((s) =>
+      isValidCoordinate(s.latitude, s.longitude)
     );
 
     if (showIsohyet && validStations.length > 0) {
@@ -191,7 +204,9 @@ export default function IsohyetMap({
           bbox = turf.bbox(boundaryPoly);
         } else {
           const pointsFC = turf.featureCollection(
-            validStations.map((s) => turf.point([s.longitude, s.latitude]))
+            validStations.map((s) =>
+              turf.point([Number(s.longitude), Number(s.latitude)])
+            )
           );
           bbox = turf.bbox(pointsFC);
           // Expand bbox slightly if single or close points
@@ -215,9 +230,13 @@ export default function IsohyetMap({
           let den = 0;
 
           for (const st of validStations) {
-            const distKm = turf.distance([lng, lat], [st.longitude, st.latitude], {
-              units: "kilometers",
-            });
+            const distKm = turf.distance(
+              [lng, lat],
+              [Number(st.longitude), Number(st.latitude)],
+              {
+                units: "kilometers",
+              }
+            );
             if (distKm < 0.05) {
               num = st.rainfallMm;
               den = 1;
@@ -296,28 +315,44 @@ export default function IsohyetMap({
           bandsCount: processedFeatures.length,
           interpolatedPoints: pointGrid.features.length,
         });
-
-        if (!boundsToFit && isohyetLayer.getBounds().isValid()) {
-          boundsToFit = isohyetLayer.getBounds();
-        }
       } catch (err) {
         console.error("Error computing isohyet interpolation:", err);
       } finally {
         setIsComputingIsohyet(false);
       }
     }
+  }, [stations, boundaryGeojson, showIsohyet, showBoundary, companyCode]);
 
-    // Fit Map view to layers
-    if (boundsToFit && boundsToFit.isValid()) {
-      map.fitBounds(boundsToFit, { padding: [35, 35], maxZoom: 14 });
-    } else if (validStations.length > 0) {
-      const latLngs = validStations.map((s) => L.latLng(s.latitude, s.longitude));
+  // Fit Map view strictly on company or boundary change (never on timeline scrub or layer toggle)
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    if (boundaryGeojson) {
+      try {
+        const boundaryBounds = L.geoJSON(boundaryGeojson).getBounds();
+        if (boundaryBounds.isValid()) {
+          map.fitBounds(boundaryBounds, { padding: [35, 35], maxZoom: 14 });
+          return;
+        }
+      } catch (err) {
+        console.error("Error fitting boundary bounds:", err);
+      }
+    }
+
+    const validStations = stationsRef.current.filter((s) =>
+      isValidCoordinate(s.latitude, s.longitude)
+    );
+    if (validStations.length > 0) {
+      const latLngs = validStations.map((s) =>
+        L.latLng(Number(s.latitude), Number(s.longitude))
+      );
       const groupBounds = L.latLngBounds(latLngs);
       if (groupBounds.isValid()) {
         map.fitBounds(groupBounds, { padding: [40, 40], maxZoom: 13 });
       }
     }
-  }, [stations, boundaryGeojson, showIsohyet, showBoundary, companyCode]);
+  }, [companyCode, boundaryGeojson]);
 
   // Update Station Markers Layer
   useEffect(() => {
@@ -332,18 +367,19 @@ export default function IsohyetMap({
     if (!showStations) return;
 
     const markersGroup = L.layerGroup();
-    const validStations = stations.filter(
-      (s) => s.latitude && s.longitude && !isNaN(s.latitude) && !isNaN(s.longitude)
+    const validStations = stations.filter((s) =>
+      isValidCoordinate(s.latitude, s.longitude)
     );
 
     validStations.forEach((st) => {
       const cat = getBmkgCategory(st.rainfallMm);
-      const isDry = st.rainfallMm === 0;
+      const latNum = Number(st.latitude);
+      const lngNum = Number(st.longitude);
 
       // Custom Neobrutalism DivIcon Marker
       const markerHtml = `
         <div class="relative flex flex-col items-center group cursor-pointer">
-          <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full border-2 border-black font-black text-[11px] shadow-[3px_3px_0px_0px_#000] hover:scale-110 transition duration-150"
+          <div class="flex items-center gap-1.5 px-2.5 py-1 rounded border-2 border-black font-black text-[11px] shadow-[3px_3px_0px_0px_#000] hover:scale-110 transition duration-150"
                style="background-color: ${cat.color}; color: ${cat.text};">
             <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
@@ -363,7 +399,7 @@ export default function IsohyetMap({
         popupAnchor: [0, -32],
       });
 
-      const marker = L.marker([st.latitude, st.longitude], { icon: customIcon });
+      const marker = L.marker([latNum, lngNum], { icon: customIcon });
 
       // Popup Neobrutalism
       const popupHtml = `
@@ -375,7 +411,7 @@ export default function IsohyetMap({
           <div style="margin-bottom: 4px;"><strong>Estate:</strong> ${st.estComplete} ${st.estAlias ? `(${st.estAlias})` : ""}</div>
           <div style="margin-bottom: 4px;"><strong>Kategori:</strong> ${cat.desc}</div>
           ${st.location ? `<div style="margin-bottom: 4px;"><strong>Lokasi:</strong> ${st.location}</div>` : ""}
-          <div style="margin-bottom: 4px; font-size: 11px; color: #475569;"><strong>Koordinat:</strong> ${st.latitude.toFixed(6)}, ${st.longitude.toFixed(6)}</div>
+          <div style="margin-bottom: 4px; font-size: 11px; color: #475569;"><strong>Koordinat:</strong> ${latNum.toFixed(6)}, ${lngNum.toFixed(6)}</div>
           <div style="font-size: 10px; color: #64748b; margin-top: 6px; border-top: 1px dashed #cbd5e1; padding-top: 4px;">Tanggal: ${selectedDate}</div>
         </div>
       `;
@@ -392,12 +428,29 @@ export default function IsohyetMap({
     const map = mapInstanceRef.current;
     if (!map) return;
     if (boundaryLayerRef.current && boundaryLayerRef.current.getBounds().isValid()) {
-      map.fitBounds(boundaryLayerRef.current.getBounds(), { padding: [35, 35] });
-    } else if (stationsLayerRef.current) {
-      const validStations = stations.filter((s) => s.latitude && s.longitude);
-      if (validStations.length > 0) {
-        const bounds = L.latLngBounds(validStations.map((s) => L.latLng(s.latitude, s.longitude)));
-        map.fitBounds(bounds, { padding: [40, 40] });
+      map.fitBounds(boundaryLayerRef.current.getBounds(), { padding: [35, 35], maxZoom: 14 });
+      return;
+    }
+    if (boundaryGeojson) {
+      try {
+        const bounds = L.geoJSON(boundaryGeojson).getBounds();
+        if (bounds.isValid()) {
+          map.fitBounds(bounds, { padding: [35, 35], maxZoom: 14 });
+          return;
+        }
+      } catch (err) {
+        console.error("Error fitting boundary bounds:", err);
+      }
+    }
+    const validStations = stations.filter((s) =>
+      isValidCoordinate(s.latitude, s.longitude)
+    );
+    if (validStations.length > 0) {
+      const bounds = L.latLngBounds(
+        validStations.map((s) => L.latLng(Number(s.latitude), Number(s.longitude)))
+      );
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, { padding: [40, 40], maxZoom: 13 });
       }
     }
   };

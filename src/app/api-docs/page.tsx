@@ -21,8 +21,8 @@ export default function ApiDocsPage() {
             <h1 className="font-black text-xl uppercase tracking-tight text-black leading-none">
               API Documentation
             </h1>
-            <p className="text-[11px] font-bold text-black/60 uppercase tracking-widest mt-0.5">
-              IoT Telemetry Portal — REST API Reference
+            <p className="text-[11px] font-bold text-slate-900 uppercase tracking-widest mt-0.5">
+              IoT Telemetry Portal | REST API Reference
             </p>
           </div>
           <div className="ml-auto flex items-center gap-2">
@@ -125,7 +125,7 @@ export default function ApiDocsPage() {
             background: #DCFCE7 !important;
           }
           .swagger-ui .opblock.opblock-post .opblock-summary-method {
-            background: #16A34A !important;
+            background: #15803D !important;
           }
 
           /* PUT */
@@ -137,7 +137,7 @@ export default function ApiDocsPage() {
             background: #FEF3C7 !important;
           }
           .swagger-ui .opblock.opblock-put .opblock-summary-method {
-            background: #D97706 !important;
+            background: #B45309 !important;
           }
 
           /* DELETE */
@@ -175,7 +175,7 @@ export default function ApiDocsPage() {
           /* Summary description */
           .swagger-ui .opblock-summary-description {
             font-size: 12px !important;
-            color: #555 !important;
+            color: #334155 !important;
             font-weight: 500 !important;
           }
 
@@ -281,10 +281,12 @@ export default function ApiDocsPage() {
             box-shadow: 2px 2px 0px 0px #000 !important;
           }
 
-          .swagger-ui input[type="text"]:focus,
-          .swagger-ui select:focus,
-          .swagger-ui textarea:focus {
-            outline: none !important;
+          .swagger-ui input[type="text"]:focus-visible,
+          .swagger-ui input[type="number"]:focus-visible,
+          .swagger-ui select:focus-visible,
+          .swagger-ui textarea:focus-visible {
+            outline: 2px solid #000 !important;
+            outline-offset: 2px !important;
             box-shadow: 3px 3px 0px 0px #000 !important;
           }
 
