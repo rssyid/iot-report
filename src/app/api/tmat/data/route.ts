@@ -38,7 +38,7 @@ export async function GET(req: Request) {
 
     if (!device) {
       return NextResponse.json(
-        { error: "Device tidak ditemukan" },
+        { error: "Perangkat tidak ditemukan." },
         { status: 404 }
       );
     }

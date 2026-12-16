@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
 
     if (!startDateParam || !endDateParam) {
       return NextResponse.json(
-        { error: "startDate and endDate are required" },
+        { error: "Tanggal mulai dan tanggal akhir harus diisi." },
         { status: 400 }
       );
     }
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
 
     if (start > end) {
       return NextResponse.json(
-        { error: "startDate cannot be greater than endDate" },
+        { error: "Tanggal mulai harus sama dengan atau sebelum tanggal akhir." },
         { status: 400 }
       );
     }

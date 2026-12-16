@@ -75,7 +75,7 @@ export default function SettingTmatDevicesPage() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(json.error || `Gagal memuat data device TMAT (HTTP ${res.status}).`);
+        throw new Error(json.error || `Daftar perangkat TMAT belum bisa dimuat (kode ${res.status}).`);
       }
       if (json.data) {
         setDevices(json.data);
@@ -84,7 +84,7 @@ export default function SettingTmatDevicesPage() {
       }
     } catch (err: unknown) {
       setFetchError(
-        err instanceof Error ? err.message : "Gagal memuat daftar device TMAT."
+        err instanceof Error ? err.message : "Daftar perangkat TMAT belum bisa dimuat. Coba lagi sebentar lagi."
       );
     } finally {
       setIsLoading(false);
@@ -150,14 +150,14 @@ export default function SettingTmatDevicesPage() {
           prev.map((d) => (d.id === device.id ? { ...d, active: device.active } : d))
         );
         setActionError(
-          json.error || `Gagal mengubah status aktif device ${device.deviceName}.`
+          json.error || `Status perangkat ${device.deviceName} belum bisa diubah. Coba lagi.`
         );
       }
     } catch {
       setDevices((prev) =>
         prev.map((d) => (d.id === device.id ? { ...d, active: device.active } : d))
       );
-      setActionError("Terjadi kesalahan jaringan saat mengubah status perangkat.");
+      setActionError("Koneksi terputus saat mengubah status perangkat. Periksa jaringan, lalu coba lagi.");
     }
   };
 
@@ -209,7 +209,7 @@ export default function SettingTmatDevicesPage() {
     if ((latTrim !== "" && lngTrim === "") || (latTrim === "" && lngTrim !== "")) {
       return {
         ok: false,
-        error: "Harap isi kedua nilai Latitude dan Longitude secara lengkap, atau kosongkan keduanya.",
+        error: "Isi nilai lintang dan bujur keduanya, atau kosongkan keduanya.",
       };
     }
 
@@ -221,7 +221,7 @@ export default function SettingTmatDevicesPage() {
     if (!Number.isFinite(parsedLat) || parsedLat < -90 || parsedLat > 90) {
       return {
         ok: false,
-        error: "Latitude harus berupa angka antara -90 dan 90.",
+        error: "Lintang harus berupa angka antara -90 hingga 90.",
       };
     }
 
@@ -229,7 +229,7 @@ export default function SettingTmatDevicesPage() {
     if (!Number.isFinite(parsedLng) || parsedLng < -180 || parsedLng > 180) {
       return {
         ok: false,
-        error: "Longitude harus berupa angka antara -180 dan 180.",
+        error: "Bujur harus berupa angka antara -180 hingga 180.",
       };
     }
 
@@ -267,7 +267,7 @@ export default function SettingTmatDevicesPage() {
       });
 
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || "Gagal menyimpan perubahan");
+      if (!res.ok) throw new Error(json.error || "Perubahan perangkat belum bisa disimpan. Coba lagi.");
 
       setDevices((prev) =>
         prev.map((d) => (d.id === editingDevice.id ? { ...d, ...json.data } : d))
@@ -275,7 +275,7 @@ export default function SettingTmatDevicesPage() {
       setIsEditModalOpen(false);
     } catch (err: unknown) {
       setModalError(
-        err instanceof Error ? err.message : "Gagal menyimpan perubahan perangkat."
+        err instanceof Error ? err.message : "Perubahan perangkat belum bisa disimpan. Coba lagi."
       );
     } finally {
       setIsSaving(false);
@@ -312,13 +312,13 @@ export default function SettingTmatDevicesPage() {
       });
 
       const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || "Gagal menambah device");
+      if (!res.ok) throw new Error(json.error || "Perangkat baru belum bisa ditambahkan. Coba lagi.");
 
       setDevices((prev) => [json.data, ...prev]);
       setIsAddModalOpen(false);
     } catch (err: unknown) {
       setModalError(
-        err instanceof Error ? err.message : "Gagal menambahkan perangkat baru."
+        err instanceof Error ? err.message : "Perangkat baru belum bisa ditambahkan. Coba lagi."
       );
     } finally {
       setIsSaving(false);
@@ -337,13 +337,13 @@ export default function SettingTmatDevicesPage() {
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(json.error || `Gagal menghapus device (HTTP ${res.status}).`);
+        throw new Error(json.error || `Perangkat belum bisa dihapus (kode ${res.status}). Coba lagi.`);
       }
       setDevices((prev) => prev.filter((d) => d.id !== deletingDevice.id));
       setDeletingDevice(null);
     } catch (err: unknown) {
       setActionError(
-        err instanceof Error ? err.message : "Gagal menghapus device TMAT."
+        err instanceof Error ? err.message : "Perangkat TMAT belum bisa dihapus. Coba lagi."
       );
       setDeletingDevice(null);
     } finally {
@@ -355,11 +355,11 @@ export default function SettingTmatDevicesPage() {
     <div className="min-h-screen pb-16 text-black">
       {/* Top Navbar */}
       <PageHeader
-        title="Pengaturan Master Device TMAT"
+        title="Pengaturan perangkat TMAT"
         subtitle={
           devices.length > 0
-            ? `Kelola ${devices.length} sensor Tinggi Muka Air Tanah (Holykell), atur status aktif/nonaktif, koordinat, dan metadata kebun.`
-            : "Kelola sensor Tinggi Muka Air Tanah (Holykell), atur status aktif/nonaktif, koordinat, dan metadata kebun."
+            ? `Atur ${devices.length} sensor tinggi muka air tanah (Holykell), status aktif, koordinat, dan lokasi kebun.`
+            : "Atur sensor tinggi muka air tanah (Holykell), status aktif, koordinat, dan lokasi kebun."
         }
         icon={<Radio className="h-5 w-5 stroke-[2.5]" />}
         iconBg="#86EFAC"
@@ -374,9 +374,9 @@ export default function SettingTmatDevicesPage() {
         {fetchError && (
           <InlineAlert
             variant="error"
-            title="Gagal Memuat Data"
+            title="Data belum bisa dimuat"
             message={fetchError}
-            action={{ label: "Coba Lagi", onClick: loadDevices }}
+            action={{ label: "Coba lagi", onClick: loadDevices }}
             onDismiss={() => setFetchError(null)}
           />
         )}
@@ -385,7 +385,7 @@ export default function SettingTmatDevicesPage() {
         {actionError && (
           <InlineAlert
             variant="error"
-            title="Aksi Gagal"
+            title="Tindakan belum berhasil"
             message={actionError}
             onDismiss={() => setActionError(null)}
           />
@@ -394,29 +394,29 @@ export default function SettingTmatDevicesPage() {
         {/* Summary Stats Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-[#FFFDF5] border-[3px] border-black rounded-xl p-4 shadow-[5px_5px_0px_0px_#000]">
-            <p className="text-xs font-black uppercase text-slate-700">Total Sensor Terdaftar</p>
+            <p className="text-xs font-black uppercase text-slate-700">Total sensor terdaftar</p>
             <div className="flex items-baseline justify-between mt-1">
               <span className="text-3xl font-black text-black">{devices.length}</span>
-              <span className="text-xs font-bold text-slate-700">Unit Terpasang</span>
+              <span className="text-xs font-bold text-slate-700">unit terpasang</span>
             </div>
           </div>
 
           <div className="bg-[#86EFAC] border-[3px] border-black rounded-xl p-4 shadow-[5px_5px_0px_0px_#000]">
-            <p className="text-xs font-black uppercase text-black">Sensor Aktif</p>
+            <p className="text-xs font-black uppercase text-black">Sensor aktif</p>
             <div className="flex items-baseline justify-between mt-1">
               <span className="text-3xl font-black text-black">{activeCount}</span>
               <span className="text-xs font-black text-black">
-                {devices.length > 0 ? Math.round((activeCount / devices.length) * 100) : 0}% Aktif
+                {devices.length > 0 ? Math.round((activeCount / devices.length) * 100) : 0}% aktif
               </span>
             </div>
           </div>
 
           <div className="bg-[#FFE600] border-[3px] border-black rounded-xl p-4 shadow-[5px_5px_0px_0px_#000]">
-            <p className="text-xs font-black uppercase text-black">Koordinat Terpetakan</p>
+            <p className="text-xs font-black uppercase text-black">Sudah berkoordinat</p>
             <div className="flex items-baseline justify-between mt-1">
               <span className="text-3xl font-black text-black">{mappedCount}</span>
               <span className="text-xs font-black text-black">
-                {devices.length - mappedCount} Perlu Koordinat
+                {devices.length - mappedCount} perlu koordinat
               </span>
             </div>
           </div>
@@ -432,7 +432,7 @@ export default function SettingTmatDevicesPage() {
                 <input
                   type="text"
                   aria-label="Cari perangkat TMAT"
-                  placeholder="Cari device name, ID, estate, atau blok..."
+                  placeholder="Cari nama perangkat, ID, estate, atau blok..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full pl-9 pr-4 py-2 border-2 border-black rounded-lg bg-white text-xs font-bold text-black focus:bg-[#FFF385] shadow-[2px_2px_0px_0px_#000]"
@@ -448,7 +448,7 @@ export default function SettingTmatDevicesPage() {
                   onChange={(e) => setCompanyFilter(e.target.value)}
                   className="border-2 border-black rounded-lg bg-white px-3 py-2 text-xs font-black uppercase text-black focus:bg-[#FFF385] shadow-[2px_2px_0px_0px_#000]"
                 >
-                  <option value="ALL">Semua Company</option>
+                  <option value="ALL">Semua perusahaan</option>
                   {companiesList.map((c) => (
                     <option key={c} value={c}>
                       {c}
@@ -464,9 +464,9 @@ export default function SettingTmatDevicesPage() {
                 onChange={(e) => setStatusFilter(e.target.value as "ALL" | "ACTIVE" | "INACTIVE")}
                 className="border-2 border-black rounded-lg bg-white px-3 py-2 text-xs font-black uppercase text-black focus:bg-[#FFF385] shadow-[2px_2px_0px_0px_#000]"
               >
-                <option value="ALL">Semua Status</option>
-                <option value="ACTIVE">Aktif Saja</option>
-                <option value="INACTIVE">Nonaktif Saja</option>
+                <option value="ALL">Semua status</option>
+                <option value="ACTIVE">Aktif saja</option>
+                <option value="INACTIVE">Nonaktif saja</option>
               </select>
             </div>
 
@@ -476,9 +476,9 @@ export default function SettingTmatDevicesPage() {
                 type="button"
                 onClick={loadDevices}
                 disabled={isLoading}
-                aria-label="Segarkan daftar device TMAT"
+                aria-label="Segarkan daftar perangkat TMAT"
                 className="px-3 py-2 border-2 border-black rounded-lg bg-white hover:bg-[#FFE600] font-black text-xs uppercase text-black shadow-[2px_2px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] flex items-center gap-1.5 transition disabled:opacity-50"
-                title="Segarkan Data"
+                title="Segarkan data"
               >
                 <RefreshCw
                   className={`h-4 w-4 ${isLoading ? "animate-spin motion-reduce:animate-none" : ""}`}
@@ -492,7 +492,7 @@ export default function SettingTmatDevicesPage() {
                 className="px-3.5 py-2 border-2 border-black rounded-lg bg-[#00E599] text-black font-black text-xs uppercase shadow-[2.5px_2.5px_0px_0px_#000] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none flex items-center gap-1.5 transition-all"
               >
                 <Plus className="h-4 w-4 stroke-[3]" />
-                Tambah Device
+                Tambah perangkat
               </button>
             </div>
           </div>
@@ -506,13 +506,13 @@ export default function SettingTmatDevicesPage() {
                 <thead className="bg-[#86EFAC] border-b-[3px] border-black font-black uppercase tracking-tight text-black">
                   <tr>
                     <th className="py-3 px-3 w-16 text-center">Status</th>
-                    <th className="py-3 px-3">Company</th>
-                    <th className="py-3 px-3">Device ID</th>
-                    <th className="py-3 px-4">Nama Perangkat</th>
+                    <th className="py-3 px-3">Perusahaan</th>
+                    <th className="py-3 px-3">ID perangkat</th>
+                    <th className="py-3 px-4">Nama perangkat</th>
                     <th className="py-3 px-3">Estate</th>
                     <th className="py-3 px-3">Blok</th>
                     <th className="py-3 px-3">Koordinat</th>
-                    <th className="py-3 px-4">Telemetri Terakhir</th>
+                    <th className="py-3 px-4">Telemetri terakhir</th>
                     <th className="py-3 px-3 text-center">Aksi</th>
                   </tr>
                 </thead>
@@ -527,7 +527,7 @@ export default function SettingTmatDevicesPage() {
                   ) : filteredDevices.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="py-12 text-center text-slate-600">
-                        Tidak ada device yang cocok dengan kriteria filter.
+                        Belum ada perangkat yang cocok dengan filter ini. Coba ubah kata pencarian atau filter.
                       </td>
                     </tr>
                   ) : (
@@ -546,7 +546,7 @@ export default function SettingTmatDevicesPage() {
                             aria-checked={dev.active}
                             aria-label={`Status aktif ${dev.deviceName}`}
                             onClick={() => handleToggleActive(dev)}
-                            title={dev.active ? "Klik untuk Nonaktifkan" : "Klik untuk Aktifkan"}
+                            title={dev.active ? "Klik untuk menonaktifkan" : "Klik untuk mengaktifkan"}
                             className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded border-2 border-black transition-colors duration-200 ease-in-out ${
                               dev.active ? "bg-[#00E599]" : "bg-slate-200"
                             }`}
@@ -624,18 +624,18 @@ export default function SettingTmatDevicesPage() {
                             <button
                               type="button"
                               onClick={() => openEditModal(dev)}
-                              aria-label={`Edit device ${dev.deviceName}`}
+                              aria-label={`Ubah perangkat ${dev.deviceName}`}
                               className="p-1.5 border border-black rounded-lg bg-white hover:bg-[#FFE600] shadow-[1.5px_1.5px_0px_0px_#000] active:translate-x-[0.5px] active:translate-y-[0.5px] transition"
-                              title="Edit Metadata Device"
+                              title="Ubah data perangkat"
                             >
                               <Edit3 className="h-3.5 w-3.5 text-black" />
                             </button>
                             <button
                               type="button"
                               onClick={() => setDeletingDevice(dev)}
-                              aria-label={`Hapus device ${dev.deviceName}`}
+                              aria-label={`Hapus perangkat ${dev.deviceName}`}
                               className="p-1.5 border border-black rounded-lg bg-white hover:bg-[#FFD1D1] shadow-[1.5px_1.5px_0px_0px_#000] active:translate-x-[0.5px] active:translate-y-[0.5px] transition"
-                              title="Hapus Device"
+                              title="Hapus perangkat"
                             >
                               <Trash2 className="h-3.5 w-3.5 text-black" />
                             </button>
@@ -660,7 +660,7 @@ export default function SettingTmatDevicesPage() {
       <NeoModal
         isOpen={isEditModalOpen || isAddModalOpen}
         onClose={closeDeviceModal}
-        title={isEditModalOpen ? "Edit Metadata Device TMAT" : "Tambah Sensor TMAT Baru"}
+        title={isEditModalOpen ? "Ubah data perangkat TMAT" : "Tambah sensor TMAT baru"}
         icon={<Radio className="h-5 w-5 stroke-[2.5]" />}
         headerBg="#FFE600"
         maxWidth="lg"
@@ -681,7 +681,7 @@ export default function SettingTmatDevicesPage() {
               disabled={isSaving}
               className="px-5 py-2 border-2 border-black rounded-lg bg-[#00E599] font-black text-xs uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none disabled:pointer-events-none disabled:opacity-50 transition-all"
             >
-              {isSaving ? "Menyimpan..." : "Simpan Perangkat"}
+              {isSaving ? "Menyimpan..." : "Simpan perangkat"}
             </button>
           </div>
         }
@@ -694,7 +694,7 @@ export default function SettingTmatDevicesPage() {
           {modalError && (
             <InlineAlert
               variant="error"
-              title="Gagal Menyimpan"
+              title="Belum bisa disimpan"
               message={modalError}
               onDismiss={() => setModalError(null)}
             />
@@ -706,7 +706,7 @@ export default function SettingTmatDevicesPage() {
                 htmlFor={`${formId}-companyCode`}
                 className="block text-xs font-black uppercase text-slate-700 mb-1"
               >
-                Company Code *
+                Kode perusahaan *
               </label>
               <input
                 id={`${formId}-companyCode`}
@@ -724,7 +724,7 @@ export default function SettingTmatDevicesPage() {
                 htmlFor={`${formId}-deviceId`}
                 className="block text-xs font-black uppercase text-slate-700 mb-1"
               >
-                Device ID (Holykell) *
+                ID perangkat (Holykell) *
               </label>
               <input
                 id={`${formId}-deviceId`}
@@ -743,7 +743,7 @@ export default function SettingTmatDevicesPage() {
               htmlFor={`${formId}-deviceName`}
               className="block text-xs font-black uppercase text-slate-700 mb-1"
             >
-              Nama Perangkat / Label Sensor *
+              Nama perangkat atau label sensor *
             </label>
             <input
               id={`${formId}-deviceName`}
@@ -780,7 +780,7 @@ export default function SettingTmatDevicesPage() {
                 htmlFor={`${formId}-block`}
                 className="block text-xs font-black uppercase text-slate-700 mb-1"
               >
-                Blok Kebun *
+                Blok kebun *
               </label>
               <input
                 id={`${formId}-block`}
@@ -800,7 +800,7 @@ export default function SettingTmatDevicesPage() {
                 htmlFor={`${formId}-latitude`}
                 className="block text-xs font-black uppercase text-slate-700 mb-1"
               >
-                Latitude (Opsional)
+                Lintang (opsional)
               </label>
               <input
                 id={`${formId}-latitude`}
@@ -818,7 +818,7 @@ export default function SettingTmatDevicesPage() {
                 htmlFor={`${formId}-longitude`}
                 className="block text-xs font-black uppercase text-slate-700 mb-1"
               >
-                Longitude (Opsional)
+                Bujur (opsional)
               </label>
               <input
                 id={`${formId}-longitude`}
@@ -842,7 +842,7 @@ export default function SettingTmatDevicesPage() {
               className="h-4 w-4 rounded border-2 border-black text-black cursor-pointer"
             />
             <label htmlFor={`${formId}-active`} className="text-xs font-black uppercase text-black cursor-pointer">
-              Perangkat Aktif (Ikut Sinkronisasi Otomatis)
+              Perangkat aktif (ikut sinkronisasi otomatis)
             </label>
           </div>
         </form>
@@ -854,13 +854,13 @@ export default function SettingTmatDevicesPage() {
         onClose={() => {
           if (!isDeleting) setDeletingDevice(null);
         }}
-        title="Hapus Device TMAT"
+        title="Hapus perangkat TMAT"
         message={
           deletingDevice
-            ? `Apakah Anda yakin ingin menghapus perangkat ${deletingDevice.deviceName} (ID: ${deletingDevice.deviceId}) dari daftar master?`
+            ? `Hapus perangkat ${deletingDevice.deviceName} (ID: ${deletingDevice.deviceId})? Perangkat ini akan hilang dari daftar dan tidak bisa dikembalikan.`
             : ""
         }
-        confirmLabel="Hapus Device"
+        confirmLabel="Hapus perangkat"
         confirmVariant="danger"
         onConfirm={handleConfirmDelete}
         isLoading={isDeleting}

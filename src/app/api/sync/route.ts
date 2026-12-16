@@ -54,9 +54,9 @@ export async function GET() {
 }
 
 const syncSchema = z.object({
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format must be YYYY-MM-DD"),
-  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format must be YYYY-MM-DD"),
-  companyCodes: z.array(z.string()).min(1, "At least one company must be selected"),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal harus YYYY-MM-DD"),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal harus YYYY-MM-DD"),
+  companyCodes: z.array(z.string()).min(1, "Pilih minimal satu perusahaan"),
   arsiran: z.number().int().positive().optional().default(7),
 });
 
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
 
     if (!validated.success) {
       return NextResponse.json(
-        { error: "Validation failed", details: validated.error.format() },
+        { error: "Data yang dikirim belum sesuai format.", details: validated.error.format() },
         { status: 400 }
       );
     }
@@ -76,7 +76,7 @@ export async function POST(request: NextRequest) {
 
     if (startDate > endDate) {
       return NextResponse.json(
-        { error: "startDate cannot be after endDate" },
+        { error: "Tanggal mulai harus sama dengan atau sebelum tanggal akhir." },
         { status: 400 }
       );
     }
@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
     });
 
     return NextResponse.json({
-      message: "Sinkronisasi Curah Hujan selesai",
+      message: "Sinkronisasi curah hujan selesai",
       data: result,
       ...result,
     });

@@ -39,7 +39,7 @@ export default function SettingBoundariesPage() {
         headers: { "Cache-Control": "no-cache" },
       });
       if (!res.ok) {
-        throw new Error(`Gagal memuat data batas perusahaan (HTTP ${res.status}).`);
+        throw new Error(`Data batas perusahaan belum bisa dimuat (kode ${res.status}). Coba lagi sebentar lagi.`);
       }
       const json = await res.json();
       if (json.data) {
@@ -50,7 +50,7 @@ export default function SettingBoundariesPage() {
     } catch (err) {
       console.error("Error loading companies:", err);
       setFetchError(
-        err instanceof Error ? err.message : "Gagal memuat data batas perusahaan."
+        err instanceof Error ? err.message : "Data batas perusahaan belum bisa dimuat. Coba lagi sebentar lagi."
       );
     } finally {
       setIsLoading(false);
@@ -87,8 +87,8 @@ export default function SettingBoundariesPage() {
     <div className="min-h-screen pb-16 text-black">
       {/* Top Navbar */}
       <PageHeader
-        title="Batas Wilayah Perusahaan (GeoJSON)"
-        subtitle="Upload Poligon Batas Kebun Konsesi untuk Masking Peta Isohyet"
+        title="Batas wilayah perusahaan (GeoJSON)"
+        subtitle="Unggah batas kebun untuk memotong kontur pada peta curah hujan"
         icon={<Layers className="h-5 w-5 stroke-[2.5]" />}
         iconBg="#93C5FD"
         actions={
@@ -97,11 +97,11 @@ export default function SettingBoundariesPage() {
               type="button"
               onClick={loadCompanies}
               disabled={isLoading}
-              title="Perbarui data tabel batas"
+              title="Muat ulang daftar batas"
               className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-white px-3 py-1.5 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFE600] hover:translate-x-[1px] hover:translate-y-[1px] active:shadow-none transition disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
-              Refresh
+              Segarkan
             </button>
 
             <Link
@@ -109,7 +109,7 @@ export default function SettingBoundariesPage() {
               className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-white px-3 py-1.5 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFE600] transition active:shadow-none"
             >
               <ExternalLink className="h-3.5 w-3.5" />
-              Buka Peta Isohyet
+              Buka peta curah hujan
             </Link>
           </>
         }
@@ -123,9 +123,9 @@ export default function SettingBoundariesPage() {
         {fetchError && (
           <InlineAlert
             variant="error"
-            title="Gagal Memuat Data"
+            title="Data belum bisa dimuat"
             message={fetchError}
-            action={{ label: "Coba Lagi", onClick: loadCompanies }}
+            action={{ label: "Coba lagi", onClick: loadCompanies }}
             onDismiss={() => setFetchError(null)}
           />
         )}
@@ -135,10 +135,10 @@ export default function SettingBoundariesPage() {
           <Sparkles className="h-5 w-5 shrink-0 text-black mt-0.5" />
           <div className="text-xs font-bold text-slate-800 space-y-1">
             <div className="font-black uppercase text-black">
-              Dukungan Proyeksi Spasial Otomatis (WGS84 & Web Mercator)
+              Konversi proyeksi peta otomatis (WGS84 dan Web Mercator)
             </div>
             <p>
-              Modul ini mendukung file <code>.geojson</code> dan <code>.json</code> (tipe Polygon & MultiPolygon). Jika file GIS Anda diekspor dalam satuan meter (<strong>EPSG:3857 / Web Mercator</strong>), sistem secara otomatis mengonversinya ke derajat lintang & bujur (<strong>WGS84 / EPSG:4326</strong>) agar pas terpetakan pada Leaflet & Turf.js.
+              Kamu bisa mengunggah file <code>.geojson</code> dan <code>.json</code> (Polygon atau MultiPolygon). Jika file GIS memakai satuan meter (<strong>EPSG:3857</strong>), sistem otomatis mengubahnya ke lintang dan bujur (<strong>WGS84 / EPSG:4326</strong>) supaya cocok di peta.
             </p>
           </div>
         </div>
@@ -149,26 +149,26 @@ export default function SettingBoundariesPage() {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b-2 border-black pb-5">
             <div>
               <span className="inline-block bg-[#93C5FD] border-2 border-black text-black text-[11px] font-black uppercase px-2.5 py-1 rounded shadow-[2px_2px_0px_0px_#000] mb-2">
-                Batas Spasial GIS
+                Batas spasial GIS
               </span>
               <h2 className="text-2xl font-black uppercase text-black tracking-tight flex items-center gap-2">
                 <Layers className="h-6 w-6" />
-                Daftar Poligon Perusahaan
+                Daftar batas perusahaan
               </h2>
               <p className="text-xs font-bold text-slate-700 max-w-xl mt-1">
-                Poligon batas kebun digunakan sebagai batas wilayah (<em>boundary mask</em>) pada perhitungan interpolasi peta <strong>Rainfall Isohyet</strong>.
+                Batas kebun dipakai untuk memotong kontur curah hujan pada <strong>Peta curah hujan</strong>.
               </p>
             </div>
 
             <div className="flex items-center gap-2">
               <div className="rounded-xl border-2 border-black bg-[#86EFAC] px-4 py-2 text-center shadow-[3px_3px_0px_0px_#000]">
-                <div className="text-[10px] font-black uppercase">Sudah Ada Batas</div>
+                <div className="text-[10px] font-black uppercase">Sudah ada batas</div>
                 <div className="text-lg font-black text-black">
                   {mappedCount} / {companies.length}
                 </div>
               </div>
               <div className="rounded-xl border-2 border-black bg-[#FED7AA] px-4 py-2 text-center shadow-[3px_3px_0px_0px_#000]">
-                <div className="text-[10px] font-black uppercase">Belum Ada Batas</div>
+                <div className="text-[10px] font-black uppercase">Belum ada batas</div>
                 <div className="text-lg font-black text-black">
                   {companies.length - mappedCount}
                 </div>
@@ -190,7 +190,7 @@ export default function SettingBoundariesPage() {
                 onClick={handleResetCompanyFilter}
                 className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-white px-3 py-1.5 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFD1D1] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
               >
-                Tampilkan Semua
+                Tampilkan semua
               </button>
             </div>
           )}
@@ -202,9 +202,9 @@ export default function SettingBoundariesPage() {
                 <thead>
                   <tr className="border-b-[3px] border-black bg-[#93C5FD] font-black uppercase text-black">
                     <th className="py-3 px-4 w-12 text-center">No</th>
-                    <th className="py-3 px-4">Kode Perusahaan</th>
-                    <th className="py-3 px-4">Nama Perusahaan</th>
-                    <th className="py-3 px-4">Status Batas Spasial</th>
+                    <th className="py-3 px-4">Kode perusahaan</th>
+                    <th className="py-3 px-4">Nama perusahaan</th>
+                    <th className="py-3 px-4">Status batas spasial</th>
                     <th className="py-3 px-4 text-center w-40">Aksi</th>
                   </tr>
                 </thead>
@@ -221,7 +221,7 @@ export default function SettingBoundariesPage() {
                   ) : displayedCompanies.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="py-10 text-center text-slate-700 font-bold">
-                        Perusahaan <span className="font-mono font-black">{companyFilter}</span> tidak ditemukan.
+                        Perusahaan <span className="font-mono font-black">{companyFilter}</span> belum ada di daftar. Coba tampilkan semua perusahaan.
                       </td>
                     </tr>
                   ) : (
@@ -249,12 +249,12 @@ export default function SettingBoundariesPage() {
                           {c.hasBoundary ? (
                             <span className="inline-flex items-center gap-1.5 rounded-md bg-[#86EFAC] border-2 border-black px-2.5 py-0.5 text-[11px] font-black text-black uppercase shadow-[1.5px_1.5px_0px_0px_#000]">
                               <CheckCircle2 className="h-3.5 w-3.5 text-black" />
-                              GeoJSON Aktif
+                              GeoJSON aktif
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1.5 rounded-md bg-[#FED7AA] border-2 border-black px-2.5 py-0.5 text-[11px] font-black text-black uppercase shadow-[1.5px_1.5px_0px_0px_#000]">
                               <AlertCircle className="h-3.5 w-3.5 text-black" />
-                              Belum Ada Batas
+                              Belum ada batas
                             </span>
                           )}
                         </td>
@@ -267,7 +267,7 @@ export default function SettingBoundariesPage() {
                             className="inline-flex items-center gap-1 rounded-lg border-2 border-black bg-white px-3 py-1 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#93C5FD] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition"
                           >
                             <Layers className="h-3 w-3" />
-                            {c.hasBoundary ? "Kelola Batas" : "Upload Batas"}
+                            {c.hasBoundary ? "Atur batas" : "Unggah batas"}
                           </button>
                         </td>
                       </tr>
@@ -280,11 +280,11 @@ export default function SettingBoundariesPage() {
             <div className="flex items-center justify-between border-t-2 border-black bg-[#F4F0EA] px-4 py-2.5 text-[11px] font-black uppercase text-slate-700">
               <div>
                 {companyFilter
-                  ? `Menampilkan ${displayedCompanies.length} dari ${companies.length} Perusahaan Terdaftar`
-                  : `Total ${companies.length} Perusahaan Terdaftar`}
+                  ? `Menampilkan ${displayedCompanies.length} dari ${companies.length} perusahaan terdaftar`
+                  : `Total ${companies.length} perusahaan terdaftar`}
               </div>
               <div>
-                {mappedCount} Memiliki Batas Poligon ({companies.length > 0 ? Math.round((mappedCount / companies.length) * 100) : 0}%)
+                {mappedCount} punya batas ({companies.length > 0 ? Math.round((mappedCount / companies.length) * 100) : 0}%)
               </div>
             </div>
           </div>

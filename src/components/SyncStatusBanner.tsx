@@ -66,7 +66,7 @@ export default function SyncStatusBanner() {
         explicitType === "tmat"
           ? "Sinkronisasi TMAT selesai"
           : explicitType === "rainfall"
-            ? "Sinkronisasi Curah Hujan selesai"
+            ? "Sinkronisasi curah hujan selesai"
             : detail?.message || "Sinkronisasi selesai";
 
       const summary =
@@ -86,13 +86,13 @@ export default function SyncStatusBanner() {
       const rawError =
         typeof detail?.error === "string" && detail.error.trim().length > 0
           ? detail.error.trim()
-          : "Terjadi kesalahan saat sinkronisasi.";
+          : "Sinkronisasi gagal karena ada kesalahan di server. Coba lagi sebentar lagi.";
 
       const prefix =
         detail?.type === "tmat"
           ? "Sinkronisasi TMAT gagal: "
           : detail?.type === "rainfall"
-            ? "Sinkronisasi Curah Hujan gagal: "
+            ? "Sinkronisasi curah hujan gagal: "
             : "Sinkronisasi gagal: ";
 
       setJobs((prev) => ({
@@ -130,10 +130,10 @@ export default function SyncStatusBanner() {
           } catch {
             if (!res.ok) {
               throw new Error(
-                `Gagal melakukan sinkronisasi (HTTP ${res.status}): ${rawText.slice(0, 160)}`
+                `Sinkronisasi gagal (HTTP ${res.status}): ${rawText.slice(0, 160)}`
               );
             }
-            throw new Error("Respons server tidak valid (bukan JSON).");
+            throw new Error("Server mengirim jawaban yang tidak bisa dibaca. Coba lagi, atau hubungi tim teknis jika masalah berulang.");
           }
         }
 
@@ -141,7 +141,7 @@ export default function SyncStatusBanner() {
           const errMsg =
             typeof data.error === "string" && data.error
               ? data.error
-              : `Gagal melakukan sinkronisasi (HTTP ${res.status})`;
+              : `Sinkronisasi gagal (HTTP ${res.status})`;
           throw new Error(errMsg);
         }
 
@@ -194,8 +194,8 @@ export default function SyncStatusBanner() {
         const messageText =
           item.status === "running"
             ? item.syncType === "tmat"
-              ? "Sinkronisasi TMAT sedang berjalan..."
-              : "Sinkronisasi Curah Hujan sedang berjalan..."
+              ? "Sinkronisasi TMAT sedang berjalan."
+              : "Sinkronisasi curah hujan sedang berjalan."
             : item.status === "complete"
               ? item.summary
               : item.error;
@@ -236,7 +236,7 @@ export default function SyncStatusBanner() {
                 href="/setting/sync"
                 className="inline-flex items-center gap-1.5 rounded-md border border-black bg-[#FFFDF5] px-2.5 py-1 text-[11px] font-black uppercase text-black hover:bg-[#FFE600] transition-colors"
               >
-                Lihat Riwayat
+                Lihat riwayat
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
               {canDismiss && (
@@ -245,7 +245,7 @@ export default function SyncStatusBanner() {
                   onClick={() =>
                     setJobs((prev) => ({ ...prev, [kind]: { status: "idle" } }))
                   }
-                  aria-label={`Tutup notifikasi sinkronisasi ${kind}`}
+                  aria-label={`Tutup pemberitahuan sinkronisasi ${kind}`}
                   className="flex h-7 w-7 items-center justify-center rounded-md border border-black bg-[#FFFDF5] text-black hover:bg-[#FF6BB5] transition-colors"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />

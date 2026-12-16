@@ -57,7 +57,7 @@ export default function SearchableSelect({
   options,
   value,
   onChange,
-  placeholder = "Pilih...",
+  placeholder = "Pilih",
   allOptionLabel = "Semua",
 }: SearchableSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -258,10 +258,10 @@ export default function SearchableSelect({
               e.stopPropagation();
               onChange("ALL");
             }}
-            aria-label={`Reset filter ${label}`}
+            aria-label={`Atur ulang filter ${label}`}
             className="rounded px-1 text-[10px] font-bold text-slate-700 hover:bg-[#FFD1D1] hover:text-black underline transition-colors"
           >
-            Reset
+            Atur ulang
           </button>
         )}
       </div>
@@ -330,7 +330,7 @@ export default function SearchableSelect({
                 aria-label={`Cari ${label}`}
                 aria-controls={listboxId}
                 aria-activedescendant={activeDescendantId}
-                placeholder="Ketik untuk mencari..."
+                placeholder="Ketik untuk mencari"
                 className="w-full rounded-md border-2 border-black bg-white pl-8 pr-7 py-1.5 text-xs font-bold text-black placeholder:text-slate-600 shadow-[2px_2px_0px_0px_#000] focus:bg-[#FFF385]"
               />
               {search && (
@@ -361,7 +361,7 @@ export default function SearchableSelect({
                 role="status"
                 className="py-4 text-center text-xs font-bold text-slate-700"
               >
-                Tidak ada hasil yang cocok dengan &quot;{search}&quot;
+                Tidak ada hasil untuk {search}
               </div>
             ) : (
               visibleItems.map((item, index) => {

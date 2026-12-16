@@ -110,7 +110,7 @@ export default function SettingSyncPage() {
       const failed = responses.filter((item) => !item.res.ok);
       if (failed.length > 0) {
         throw new Error(
-          `Gagal memuat data ${failed.map((f) => f.name).join(", ")} (HTTP ${failed[0].res.status}).`
+          `Data ${failed.map((f) => f.name).join(", ")} belum bisa dimuat (HTTP ${failed[0].res.status}). Coba lagi sebentar lagi.`
         );
       }
       const cJson = await cRes.json();
@@ -167,7 +167,7 @@ export default function SettingSyncPage() {
     } catch (err) {
       console.error("Error loading sync info:", err);
       setFetchError(
-        err instanceof Error ? err.message : "Gagal memuat data status sinkronisasi."
+        err instanceof Error ? err.message : "Status sinkronisasi belum bisa dimuat. Coba lagi sebentar lagi."
       );
     } finally {
       setIsRefreshing(false);
@@ -197,7 +197,7 @@ export default function SettingSyncPage() {
       const errMsg =
         typeof detail?.error === "string" && detail.error.trim().length > 0
           ? detail.error.trim()
-          : "Terjadi kesalahan saat sinkronisasi.";
+          : "Sinkronisasi terhenti karena ada masalah. Coba jalankan lagi.";
       setSyncError(errMsg);
       setIsLocalSyncingRain(false);
       setIsLocalSyncingTmat(false);
@@ -276,15 +276,15 @@ export default function SettingSyncPage() {
     if (sec < 60) return `${sec} detik`;
     const min = Math.floor(sec / 60);
     const remSec = sec % 60;
-    return `${min}m ${remSec}s`;
+    return `${min} menit ${remSec} detik`;
   };
 
   return (
     <div className="min-h-screen pb-16 text-black">
       {/* Top Navbar */}
       <PageHeader
-        title="Sinkronisasi Data IoT"
-        subtitle="Integrasi Telemetri Curah Hujan & Piezometer Muka Air Tanah (TMAT)"
+        title="Sinkronisasi data IoT"
+        subtitle="Data curah hujan dan muka air tanah (TMAT) dari sensor lapangan"
         icon={<RefreshCw className="h-5 w-5 stroke-[2.5]" />}
         iconBg="#00E599"
       />
@@ -297,9 +297,9 @@ export default function SettingSyncPage() {
         {fetchError && (
           <InlineAlert
             variant="error"
-            title="Gagal Memuat Data"
+            title="Data belum bisa dimuat"
             message={fetchError}
-            action={{ label: "Coba Lagi", onClick: loadInfo }}
+            action={{ label: "Coba lagi", onClick: loadInfo }}
             onDismiss={() => setFetchError(null)}
           />
         )}
@@ -307,7 +307,7 @@ export default function SettingSyncPage() {
         {syncError && (
           <InlineAlert
             variant="error"
-            title="Sinkronisasi Gagal"
+            title="Sinkronisasi terhenti"
             message={syncError}
             onDismiss={() => setSyncError(null)}
           />
@@ -319,13 +319,13 @@ export default function SettingSyncPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b-2 border-black pb-5">
             <div>
               <span className="inline-block bg-[#FFE600] border-2 border-black text-black text-[11px] font-black uppercase px-2.5 py-1 rounded shadow-[2px_2px_0px_0px_#000] mb-2">
-                Telemetri Curah Hujan
+                Telemetri curah hujan
               </span>
               <h2 className="text-2xl font-black uppercase text-black tracking-tight">
-                Sinkronisasi Data Curah Hujan
+                Sinkronisasi data curah hujan
               </h2>
               <p className="text-xs font-bold text-slate-700 max-w-xl mt-1">
-                Tarik data pengamatan harian dari endpoint eksternal ASP.NET Web Services (<code>GetArsStation4Weeks</code>), normalisasikan tanggal dinamis, dan simpan secara idempotent ke database Neon PostgreSQL.
+                Ambil data pengamatan harian dari layanan web ASP.NET eksternal (<code>GetArsStation4Weeks</code>), samakan format tanggalnya, lalu simpan ke database Neon PostgreSQL tanpa menggandakan data.
               </p>
             </div>
 
@@ -335,7 +335,7 @@ export default function SettingSyncPage() {
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#00E599] border-2 border-black px-6 py-3.5 text-xs font-black uppercase text-black shadow-[4px_4px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition"
               >
                 <RefreshCw className="h-4 w-4 stroke-[2.5]" />
-                Sinkronisasi Curah Hujan
+                Sinkronisasi curah hujan
               </button>
             </div>
           </div>
@@ -346,11 +346,11 @@ export default function SettingSyncPage() {
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-2 font-black text-xs uppercase text-black">
                   <RefreshCw className="h-4 w-4 animate-spin motion-reduce:animate-none text-black" />
-                  Proses Sinkronisasi Curah Hujan Sedang Berjalan...
+                  Sinkronisasi curah hujan sedang berjalan...
                 </span>
                 <span className="text-xs font-black font-mono">
                   {runningRainBatch
-                    ? `${runningRainBatch.successCount} / ${runningRainBatch.companyCount} Request (${runningRainBatch.companyCount > 0 ? Math.round((runningRainBatch.successCount / runningRainBatch.companyCount) * 100) : 0}%)`
+                    ? `${runningRainBatch.successCount} / ${runningRainBatch.companyCount} permintaan (${runningRainBatch.companyCount > 0 ? Math.round((runningRainBatch.successCount / runningRainBatch.companyCount) * 100) : 0}%)`
                     : "Menyinkronkan data..."}
                 </span>
               </div>
@@ -367,8 +367,8 @@ export default function SettingSyncPage() {
               </div>
               <p className="text-[11px] font-bold text-slate-600">
                 {runningRainBatch
-                  ? `${runningRainBatch.totalRows.toLocaleString("id-ID")} baris data harian telah berhasil disimpan. Halaman ini akan otomatis diperbarui.`
-                  : "Menarik data telemetri dari web service ASP.NET dan menyimpan ke Neon PostgreSQL..."}
+                  ? `${runningRainBatch.totalRows.toLocaleString("id-ID")} baris data harian sudah tersimpan. Halaman ini diperbarui otomatis.`
+                  : "Mengambil data telemetri dari layanan web ASP.NET dan menyimpannya ke Neon PostgreSQL..."}
               </p>
             </div>
           )}
@@ -378,23 +378,23 @@ export default function SettingSyncPage() {
             <div className="rounded-xl border-2 border-black bg-[#93C5FD] p-3.5 shadow-[3px_3px_0px_0px_#000]">
               <div className="text-[10px] font-black uppercase text-black flex items-center gap-1.5">
                 <Database className="h-3 w-3 text-black" />
-                Data Tersimpan
+                Data tersimpan
               </div>
               <div className="text-xl font-black text-black mt-1">
                 {stats.records.toLocaleString("id-ID")}
               </div>
-              <div className="text-[10px] font-bold text-black">Baris harian terverifikasi</div>
+              <div className="text-[10px] font-bold text-black">Baris data harian</div>
             </div>
 
             <div className="rounded-xl border-2 border-black bg-[#86EFAC] p-3.5 shadow-[3px_3px_0px_0px_#000]">
               <div className="text-[10px] font-black uppercase text-black flex items-center gap-1.5">
                 <Radio className="h-3 w-3 text-black" />
-                Ombrometer Terhubung
+                Ombrometer terhubung
               </div>
               <div className="text-xl font-black text-black mt-1">
                 {stats.stations}
               </div>
-              <div className="text-[10px] font-bold text-black">Sensor aktif di master</div>
+              <div className="text-[10px] font-bold text-black">Sensor aktif di data master</div>
             </div>
 
             <div className="rounded-xl border-2 border-black bg-[#FBCFE8] p-3.5 shadow-[3px_3px_0px_0px_#000]">
@@ -406,19 +406,19 @@ export default function SettingSyncPage() {
                 {stats.companiesCount}
               </div>
               <div className="text-[10px] font-bold text-black">
-                {stats.stations > 0 ? `${stats.stations} Stasiun terdaftar` : "Perusahaan terdaftar"}
+                {stats.stations > 0 ? `${stats.stations} stasiun terdaftar` : "Perusahaan terdaftar"}
               </div>
             </div>
 
             <div className="rounded-xl border-2 border-black bg-[#FED7AA] p-3.5 shadow-[3px_3px_0px_0px_#000]">
               <div className="text-[10px] font-black uppercase text-black flex items-center gap-1.5">
                 <Clock className="h-3 w-3 text-black" />
-                Data Terbaru
+                Data terbaru
               </div>
               <div className="text-base font-black text-black mt-1.5 truncate">
                 {stats.latestDate || "-"}
               </div>
-              <div className="text-[10px] font-bold text-black">Sinkronisasi mutakhir</div>
+              <div className="text-[10px] font-bold text-black">Tanggal data terakhir</div>
             </div>
           </div>
 
@@ -427,20 +427,20 @@ export default function SettingSyncPage() {
             <div className="flex items-center justify-between">
               <h3 className="font-black text-xs uppercase tracking-tight flex items-center gap-2">
                 <Timer className="h-4 w-4" />
-                Riwayat Sinkronisasi Curah Hujan (Ombrometer)
+                Riwayat sinkronisasi curah hujan (ombrometer)
               </h3>
               <button
                 type="button"
                 onClick={loadInfo}
                 disabled={isRefreshing}
-                aria-label="Segarkan riwayat sinkronisasi curah hujan"
+                aria-label="Muat ulang riwayat sinkronisasi curah hujan"
                 className="px-2.5 py-1 border-2 border-black rounded-lg bg-white hover:bg-slate-100 text-[11px] font-bold shadow-[1.5px_1.5px_0px_0px_#000] flex items-center gap-1 active:translate-x-[0.5px] active:translate-y-[0.5px] disabled:opacity-50"
-                title="Segarkan Status & Riwayat"
+                title="Muat ulang status dan riwayat"
               >
                 <RefreshCw
                   className={`h-3 w-3 ${isRefreshing ? "animate-spin motion-reduce:animate-none" : ""}`}
                 />
-                Segarkan
+                Muat ulang
               </button>
             </div>
 
@@ -449,11 +449,11 @@ export default function SettingSyncPage() {
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-100 border-b-2 border-black font-black uppercase tracking-tight text-slate-700">
                     <tr>
-                      <th className="py-2.5 px-3">Waktu Mulai</th>
-                      <th className="py-2.5 px-3">Periode Data</th>
+                      <th className="py-2.5 px-3">Waktu mulai</th>
+                      <th className="py-2.5 px-3">Periode data</th>
                       <th className="py-2.5 px-3">Status</th>
-                      <th className="py-2.5 px-3">Request Sukses / Total</th>
-                      <th className="py-2.5 px-3">Total Baris</th>
+                      <th className="py-2.5 px-3">Permintaan berhasil / total</th>
+                      <th className="py-2.5 px-3">Total baris</th>
                       <th className="py-2.5 px-3">Durasi</th>
                     </tr>
                   </thead>
@@ -461,7 +461,7 @@ export default function SettingSyncPage() {
                     {rainBatches.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="py-8 text-center text-slate-600">
-                          Belum ada riwayat sinkronisasi Curah Hujan.
+                          Belum ada riwayat sinkronisasi curah hujan.
                         </td>
                       </tr>
                     ) : (
@@ -480,31 +480,31 @@ export default function SettingSyncPage() {
                               })}
                             </td>
                             <td className="py-2.5 px-3 font-mono text-[11px] text-slate-700">
-                              {batch.requestedStartDate} s/d {batch.requestedEndDate}
+                              {batch.requestedStartDate} sampai {batch.requestedEndDate}
                             </td>
                             <td className="py-2.5 px-3">
                               {isRunning && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#FEF08A] text-black font-black text-[10px]">
                                   <RefreshCw className="h-3 w-3 animate-spin motion-reduce:animate-none" />
-                                  Running
+                                  Berjalan
                                 </span>
                               )}
                               {isDone && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#86EFAC] text-black font-black text-[10px]">
                                   <CheckCircle2 className="h-3 w-3 text-black" />
-                                  Completed
+                                  Selesai
                                 </span>
                               )}
                               {isPartial && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#FEF08A] text-black font-black text-[10px]">
                                   <AlertCircle className="h-3 w-3 text-black" />
-                                  Partial
+                                  Sebagian
                                 </span>
                               )}
                               {isErr && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#FFD1D1] text-black font-black text-[10px]">
                                   <XCircle className="h-3 w-3 text-black" />
-                                  Failed
+                                  Gagal
                                 </span>
                               )}
                             </td>
@@ -512,7 +512,7 @@ export default function SettingSyncPage() {
                               <span className="text-emerald-700 font-black">
                                 {batch.successCount}
                               </span>{" "}
-                              / {batch.companyCount} Paket
+                              / {batch.companyCount} perusahaan
                               {batch.failedCount > 0 && (
                                 <span className="text-rose-700 font-bold ml-1.5">
                                   ({batch.failedCount} gagal)
@@ -543,17 +543,17 @@ export default function SettingSyncPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b-2 border-black pb-5">
             <div>
               <span className="inline-block bg-[#86EFAC] border-2 border-black text-black text-[11px] font-black uppercase px-2.5 py-1 rounded shadow-[2px_2px_0px_0px_#000] mb-2">
-                Telemetri Piezometer Holykell
+                Telemetri piezometer Holykell
               </span>
               <h2 className="text-2xl font-black uppercase text-black tracking-tight flex items-center gap-2">
-                Sinkronisasi Data TMAT (Tinggi Muka Air Tanah)
+                Sinkronisasi data TMAT (tinggi muka air tanah)
               </h2>
               <p className="text-xs font-bold text-slate-700 max-w-xl mt-1">
-                Tarik data fluktuasi air per jam dari endpoint <code>GetMonthlyTMATHolykell</code>{" "}
+                Ambil data perubahan muka air per jam dari layanan <code>GetMonthlyTMATHolykell</code>{" "}
                 {tmatStats.devicesCount > 0
                   ? `untuk ${tmatStats.devicesCount} sensor aktif`
-                  : "untuk seluruh sensor aktif"}
-                . Otomatis menarik dari tanggal &amp; jam terakhir hingga saat ini.
+                  : "untuk semua sensor aktif"}
+                . Pengambilan dimulai dari tanggal dan jam data terakhir sampai sekarang.
               </p>
             </div>
 
@@ -574,11 +574,11 @@ export default function SettingSyncPage() {
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-2 font-black text-xs uppercase text-black">
                   <RefreshCw className="h-4 w-4 animate-spin motion-reduce:animate-none text-black" />
-                  Proses Sinkronisasi TMAT Sedang Berjalan...
+                  Sinkronisasi TMAT sedang berjalan...
                 </span>
                 <span className="text-xs font-black font-mono">
                   {runningBatch
-                    ? `${runningBatch.successCount} / ${runningBatch.deviceCount} Device (${runningBatch.deviceCount > 0 ? Math.round((runningBatch.successCount / runningBatch.deviceCount) * 100) : 0}%)`
+                    ? `${runningBatch.successCount} / ${runningBatch.deviceCount} perangkat (${runningBatch.deviceCount > 0 ? Math.round((runningBatch.successCount / runningBatch.deviceCount) * 100) : 0}%)`
                     : tmatStats.devicesCount > 0
                       ? `Menyinkronkan ${tmatStats.devicesCount} sensor...`
                       : "Menyinkronkan sensor..."}
@@ -597,8 +597,8 @@ export default function SettingSyncPage() {
               </div>
               <p className="text-[11px] font-bold text-slate-600">
                 {runningBatch
-                  ? `${runningBatch.totalRows.toLocaleString("id-ID")} titik rekaman jam telah berhasil disimpan. Halaman ini akan otomatis diperbarui.`
-                  : "Menarik data fluktuasi air per jam piezometer Holykell dan menyimpan ke Neon PostgreSQL..."}
+                  ? `${runningBatch.totalRows.toLocaleString("id-ID")} titik data per jam sudah tersimpan. Halaman ini diperbarui otomatis.`
+                  : "Mengambil data muka air per jam dari piezometer Holykell dan menyimpannya ke Neon PostgreSQL..."}
               </p>
             </div>
           )}
@@ -608,49 +608,49 @@ export default function SettingSyncPage() {
             <div className="rounded-xl border-2 border-black bg-[#93C5FD] p-3.5 shadow-[3px_3px_0px_0px_#000]">
               <div className="text-[10px] font-black uppercase text-black flex items-center gap-1.5">
                 <Database className="h-3 w-3 text-black" />
-                Data Per Jam
+                Data per jam
               </div>
               <div className="text-xl font-black text-black mt-1">
                 {tmatStats.totalHourly.toLocaleString("id-ID")}
               </div>
-              <div className="text-[10px] font-bold text-black">Titik jam tersimpan</div>
+              <div className="text-[10px] font-bold text-black">Titik data per jam tersimpan</div>
             </div>
 
             <div className="rounded-xl border-2 border-black bg-[#86EFAC] p-3.5 shadow-[3px_3px_0px_0px_#000]">
               <div className="text-[10px] font-black uppercase text-black flex items-center gap-1.5">
                 <Radio className="h-3 w-3 text-black" />
-                Sensor Terhubung
+                Sensor terhubung
               </div>
               <div className="text-xl font-black text-black mt-1">
                 {tmatStats.devicesCount}
               </div>
-              <div className="text-[10px] font-bold text-black">Unit piezometer Holykell</div>
+              <div className="text-[10px] font-bold text-black">Piezometer Holykell</div>
             </div>
 
             <div className="rounded-xl border-2 border-black bg-[#FBCFE8] p-3.5 shadow-[3px_3px_0px_0px_#000]">
               <div className="text-[10px] font-black uppercase text-black flex items-center gap-1.5">
                 <Building2 className="h-3 w-3 text-black" />
-                Cakupan PT
+                Cakupan perusahaan
               </div>
               <div className="text-xl font-black text-black mt-1">
-                {tmatStats.companiesCount > 0 ? `${tmatStats.companiesCount} PT` : "-"}
+                {tmatStats.companiesCount > 0 ? `${tmatStats.companiesCount} perusahaan` : "-"}
               </div>
               <div className="text-[10px] font-bold text-black">
                 {tmatStats.companiesCount > 0
                   ? "Perusahaan dengan sensor TMAT"
-                  : "Memuat cakupan perusahaan"}
+                  : "Memuat cakupan perusahaan..."}
               </div>
             </div>
 
             <div className="rounded-xl border-2 border-black bg-[#FED7AA] p-3.5 shadow-[3px_3px_0px_0px_#000]">
               <div className="text-[10px] font-black uppercase text-black flex items-center gap-1.5">
                 <Clock className="h-3 w-3 text-black" />
-                Status Penarikan
+                Data terakhir diambil
               </div>
               <div className="text-base font-black text-black mt-1.5 truncate">
                 {tmatStats.latestDate}
               </div>
-              <div className="text-[10px] font-bold text-black">Terupdate ke hari ini</div>
+              <div className="text-[10px] font-bold text-black">Tanggal dan jam data terakhir</div>
             </div>
           </div>
 
@@ -659,20 +659,20 @@ export default function SettingSyncPage() {
             <div className="flex items-center justify-between">
               <h3 className="font-black text-xs uppercase tracking-tight flex items-center gap-2">
                 <Timer className="h-4 w-4" />
-                Riwayat Sinkronisasi TMAT
+                Riwayat sinkronisasi TMAT
               </h3>
               <button
                 type="button"
                 onClick={loadInfo}
                 disabled={isRefreshing}
-                aria-label="Segarkan riwayat sinkronisasi TMAT"
+                aria-label="Muat ulang riwayat sinkronisasi TMAT"
                 className="px-2.5 py-1 border-2 border-black rounded-lg bg-white hover:bg-slate-100 text-[11px] font-bold shadow-[1.5px_1.5px_0px_0px_#000] flex items-center gap-1 active:translate-x-[0.5px] active:translate-y-[0.5px] disabled:opacity-50"
-                title="Segarkan Status & Riwayat"
+                title="Muat ulang status dan riwayat"
               >
                 <RefreshCw
                   className={`h-3 w-3 ${isRefreshing ? "animate-spin motion-reduce:animate-none" : ""}`}
                 />
-                Segarkan
+                Muat ulang
               </button>
             </div>
 
@@ -681,11 +681,11 @@ export default function SettingSyncPage() {
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-100 border-b-2 border-black font-black uppercase tracking-tight text-slate-700">
                     <tr>
-                      <th className="py-2.5 px-3">Waktu Mulai</th>
-                      <th className="py-2.5 px-3">Periode Data</th>
+                      <th className="py-2.5 px-3">Waktu mulai</th>
+                      <th className="py-2.5 px-3">Periode data</th>
                       <th className="py-2.5 px-3">Status</th>
-                      <th className="py-2.5 px-3">Device Sukses / Total</th>
-                      <th className="py-2.5 px-3">Total Baris</th>
+                      <th className="py-2.5 px-3">Perangkat berhasil / total</th>
+                      <th className="py-2.5 px-3">Total baris</th>
                       <th className="py-2.5 px-3">Durasi</th>
                     </tr>
                   </thead>
@@ -712,31 +712,31 @@ export default function SettingSyncPage() {
                               })}
                             </td>
                             <td className="py-2.5 px-3 font-mono text-[11px] text-slate-700">
-                              {batch.requestedStartDate} s/d {batch.requestedEndDate}
+                              {batch.requestedStartDate} sampai {batch.requestedEndDate}
                             </td>
                             <td className="py-2.5 px-3">
                               {isRunning && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#FEF08A] text-black font-black text-[10px]">
                                   <RefreshCw className="h-3 w-3 animate-spin motion-reduce:animate-none" />
-                                  Running
+                                  Berjalan
                                 </span>
                               )}
                               {isDone && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#86EFAC] text-black font-black text-[10px]">
                                   <CheckCircle2 className="h-3 w-3 text-black" />
-                                  Completed
+                                  Selesai
                                 </span>
                               )}
                               {isPartial && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#FEF08A] text-black font-black text-[10px]">
                                   <AlertCircle className="h-3 w-3 text-black" />
-                                  Partial
+                                  Sebagian
                                 </span>
                               )}
                               {isErr && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#FFD1D1] text-black font-black text-[10px]">
                                   <XCircle className="h-3 w-3 text-black" />
-                                  Failed
+                                  Gagal
                                 </span>
                               )}
                             </td>

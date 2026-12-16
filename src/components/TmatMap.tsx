@@ -44,13 +44,13 @@ export type TmatZoneStyle = {
 };
 
 export const TMAT_ZONATION_LEVELS: TmatZoneStyle[] = [
-  { key: "Banjir", label: "Banjir", range: "< 0 cm", bg: "#000000", text: "#FFFFFF" },
-  { key: "Tergenang", label: "Tergenang", range: "0 - 40 cm", bg: "#2563EB", text: "#FFFFFF" },
-  { key: "A Tergenang", label: "A Tergenang", range: "41 - 45 cm", bg: "#06B6D4", text: "#000000" },
-  { key: "Normal", label: "Normal", range: "46 - 60 cm", bg: "#4D7C0F", text: "#FFFFFF" },
-  { key: "A Kering", label: "A Kering", range: "61 - 65 cm", bg: "#FFE600", text: "#000000" },
-  { key: "Kering", label: "Kering", range: "> 65 cm", bg: "#DC2626", text: "#FFFFFF" },
-  { key: "Tanpa Data", label: "Tanpa Data", range: "No Data", bg: "#94A3B8", text: "#000000" },
+  { key: "Banjir", label: "Banjir", range: "Di bawah 0 cm", bg: "#000000", text: "#FFFFFF" },
+  { key: "Tergenang", label: "Tergenang", range: "0 sampai 40 cm", bg: "#2563EB", text: "#FFFFFF" },
+  { key: "A Tergenang", label: "A Tergenang", range: "41 sampai 45 cm", bg: "#06B6D4", text: "#000000" },
+  { key: "Normal", label: "Normal", range: "46 sampai 60 cm", bg: "#4D7C0F", text: "#FFFFFF" },
+  { key: "A Kering", label: "A Kering", range: "61 sampai 65 cm", bg: "#FFE600", text: "#000000" },
+  { key: "Kering", label: "Kering", range: "Di atas 65 cm", bg: "#DC2626", text: "#FFFFFF" },
+  { key: "Tanpa Data", label: "Belum ada data", range: "Kosong", bg: "#94A3B8", text: "#000000" },
 ];
 
 function getTmatZoneStyle(val: number | string | null | undefined): TmatZoneStyle {
@@ -212,7 +212,7 @@ export default function TmatMap({
         }).addTo(map);
 
         boundaryLayer.bindTooltip(
-          `Batas Wilayah: ${escapeHtml(selectedCompany)}`,
+          `Batas wilayah: ${escapeHtml(selectedCompany)}`,
           {
             sticky: true,
             className: "neobrutalism-tooltip",
@@ -287,7 +287,7 @@ export default function TmatMap({
         String(d.latestTmat).trim() !== "" &&
         Number.isFinite(Number(d.latestTmat));
 
-      const tmatText = hasTmat ? `${Number(d.latestTmat).toFixed(1)} cm` : "No Data";
+      const tmatText = hasTmat ? `${Number(d.latestTmat).toFixed(1)} cm` : "Belum ada data";
       const batteryText =
         d.latestBattery !== null &&
         d.latestBattery !== undefined &&
@@ -330,10 +330,10 @@ export default function TmatMap({
             <span style="background: ${zone.bg}; color: ${zone.text}; padding: 2px 6px; border: 1.5px solid #000; border-radius: 4px; font-size: 10px; white-space: nowrap;">${escapeHtml(tmatText)}</span>
           </div>
           <div style="margin-bottom: 3px;"><strong>Perusahaan:</strong> ${escapeHtml(d.companyCode)}</div>
-          <div style="margin-bottom: 3px;"><strong>Estate / Blok:</strong> ${escapeHtml(d.estate)} / ${escapeHtml(d.block)}</div>
-          <div style="margin-bottom: 3px;"><strong>Zonasi TMAT:</strong> ${escapeHtml(zone.label)} (${escapeHtml(zone.range)})</div>
-          <div style="margin-bottom: 3px;"><strong>Waktu Data:</strong> ${timeText}</div>
-          <div style="margin-bottom: 3px;"><strong>Baterai / Sinyal:</strong> ${batteryText} / ${signalText}</div>
+          <div style="margin-bottom: 3px;"><strong>Estate dan blok:</strong> ${escapeHtml(d.estate)} / ${escapeHtml(d.block)}</div>
+          <div style="margin-bottom: 3px;"><strong>Zona TMAT:</strong> ${escapeHtml(zone.label)} (${escapeHtml(zone.range)})</div>
+          <div style="margin-bottom: 3px;"><strong>Waktu data:</strong> ${timeText}</div>
+          <div style="margin-bottom: 3px;"><strong>Baterai dan sinyal:</strong> ${batteryText} / ${signalText}</div>
           <div style="margin-top: 5px; padding-top: 4px; border-top: 1px dashed #cbd5e1; font-size: 11px; color: #334155; font-family: monospace;">
             <strong>Koordinat:</strong> ${latNum.toFixed(6)}, ${lngNum.toFixed(6)}
           </div>
@@ -398,12 +398,12 @@ export default function TmatMap({
           title={
             validDevices.length === 0
               ? "Belum ada sensor TMAT berkoordinat untuk difokuskan"
-              : "Fokuskan Peta ke Wilayah atau Sebaran Sensor TMAT"
+              : "Arahkan peta ke wilayah atau sebaran sensor TMAT"
           }
           className="flex items-center gap-1.5 bg-white border-2 border-black px-3 py-1.5 rounded-lg shadow-[3px_3px_0px_0px_#000] text-xs font-black uppercase text-black hover:bg-[#FFE600] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:translate-x-0 disabled:hover:translate-y-0 disabled:hover:shadow-[3px_3px_0px_0px_#000]"
         >
           <Compass className="h-3.5 w-3.5 stroke-[2.5]" />
-          Fokus Wilayah
+          Fokus wilayah
         </button>
       </div>
 
@@ -416,10 +416,10 @@ export default function TmatMap({
             </div>
             <div className="space-y-1">
               <h3 className="text-sm font-black uppercase text-black">
-                Belum Ada Koordinat Sensor TMAT
+                Koordinat sensor TMAT belum ada
               </h3>
               <p className="text-xs font-bold text-slate-700">
-                Tidak ditemukan perangkat TMAT dengan koordinat lat/lng valid untuk filter saat ini. Lengkapi koordinat perangkat agar titik sensor muncul di peta.
+                Belum ada perangkat TMAT dengan koordinat lengkap untuk filter ini. Isi koordinat perangkat supaya titik sensor muncul di peta.
               </p>
             </div>
             <div>
@@ -427,7 +427,7 @@ export default function TmatMap({
                 href="/setting/tmat-devices"
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg border-2 border-black bg-[#00E599] px-4 py-2 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
               >
-                Kelola Koordinat TMAT
+                Atur koordinat TMAT
               </Link>
             </div>
           </div>
@@ -444,7 +444,7 @@ export default function TmatMap({
         >
           <span className="font-black uppercase tracking-tight text-black flex items-center gap-1.5">
             <Layers className="h-3.5 w-3.5 stroke-[2.5]" />
-            Legenda Zonasi TMAT
+            Legenda zona TMAT
           </span>
           {isLegendOpen ? (
             <ChevronDown className="h-4 w-4 stroke-[2.5] text-black shrink-0" />
@@ -476,7 +476,7 @@ export default function TmatMap({
             {boundaryGeojson && (
               <div className="pt-2 mt-1 border-t border-slate-300 flex items-center gap-2 text-[10px] font-bold text-slate-700">
                 <span className="w-5 h-0.5 border-t-2 border-dashed border-black" />
-                <span>Batas Wilayah Perusahaan</span>
+                <span>Batas wilayah perusahaan</span>
               </div>
             )}
           </div>

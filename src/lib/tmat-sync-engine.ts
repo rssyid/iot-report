@@ -263,7 +263,7 @@ export async function runTMATSync(options: TMATSyncOptions = {}): Promise<TMATSy
                 deviceCode: `${device.companyCode} / ${device.deviceId}`,
                 rows: 0,
                 status: "skipped",
-                message: `Already up to date (${maxRec.maxDate})`,
+                message: `Data sudah terbaru (${maxRec.maxDate})`,
               });
               successDevices++;
               return;

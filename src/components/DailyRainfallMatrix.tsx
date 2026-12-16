@@ -112,7 +112,7 @@ export default function DailyRainfallMatrix({
       setCompanies(data.companies || []);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      setError(`Gagal memuat matriks catatan harian: ${msg}`);
+      setError(`Matriks catatan harian belum bisa dimuat (${msg}). Coba lagi sebentar lagi.`);
     } finally {
       if (!silent) {
         setIsLoading(false);
@@ -160,10 +160,10 @@ export default function DailyRainfallMatrix({
         <div className="flex items-center gap-2 flex-wrap">
           <Calendar className="h-4 w-4 text-black" />
           <span className="text-xs font-black uppercase text-black">
-            Matriks Catatan Harian Curah Hujan ({dates.length} Hari · {weekGroups.length} Minggu)
+            Matriks catatan harian curah hujan ({dates.length} hari, {weekGroups.length} minggu)
           </span>
           <span className="inline-block bg-[#FFE600] border border-black text-[10px] font-black uppercase px-2 py-0.5 rounded">
-            Bulan &rarr; Week &rarr; Tanggal
+            Bulan &rarr; Minggu &rarr; Tanggal
           </span>
         </div>
 
@@ -191,7 +191,7 @@ export default function DailyRainfallMatrix({
           <InlineAlert
             variant="error"
             message={error}
-            action={{ label: "Coba Lagi", onClick: () => fetchData() }}
+            action={{ label: "Coba lagi", onClick: () => fetchData() }}
           />
         </div>
       )}
@@ -208,7 +208,7 @@ export default function DailyRainfallMatrix({
                 rowSpan={3}
                 className="sticky left-0 z-40 bg-[#F4F0EA] px-3 py-2 text-center font-black uppercase text-black border-r-[3px] border-b-[3px] border-black min-w-[90px] shadow-[2px_0px_0px_0px_#000]"
               >
-                Company
+                Perusahaan
               </th>
               <th
                 rowSpan={3}
@@ -242,7 +242,7 @@ export default function DailyRainfallMatrix({
                   key={`${wg.gisWeekId}-${idx}`}
                   colSpan={wg.colSpan}
                   className="px-1.5 py-1 text-center font-black text-[11px] text-black border-r-[3px] border-b border-black uppercase tracking-tight bg-[#FEF08A]"
-                  title={`Periode ${wg.startDate} s/d ${wg.endDate}`}
+                  title={`Periode ${wg.startDate} sampai ${wg.endDate}`}
                 >
                   <span className="inline-block px-1 py-0.2 bg-white/70 rounded border border-black/40 text-[10px]">
                     {wg.weekShortName}
@@ -279,7 +279,7 @@ export default function DailyRainfallMatrix({
                 >
                   <div className="inline-flex flex-col items-center gap-2">
                     <RefreshCw className="h-6 w-6 animate-spin" />
-                    <span>Memuat catatan harian matriks...</span>
+                    <span>Memuat matriks catatan harian...</span>
                   </div>
                 </td>
               </tr>
@@ -289,7 +289,7 @@ export default function DailyRainfallMatrix({
                   colSpan={dates.length + 3}
                   className="p-12 text-center text-xs font-black uppercase text-slate-600"
                 >
-                  Tidak ada data untuk filter dan rentang tanggal yang dipilih.
+                  Belum ada data untuk filter dan rentang tanggal ini. Coba ubah filter.
                 </td>
               </tr>
             ) : (
@@ -429,19 +429,19 @@ export default function DailyRainfallMatrix({
           </span>
           <div className="flex items-center gap-2 text-[11px] flex-wrap">
             <span className="px-1.5 py-0.5 rounded bg-[#FEF08A] border border-black font-black text-black">
-              CH = Curah Hujan (Rata-rata Estate)
+              CH = curah hujan rata-rata estate
             </span>
             <span className="px-1.5 py-0.5 rounded bg-[#CBD5E1] border border-black font-black text-black">
-              HH = Hari Hujan (1 jika ada hujan &gt; 0 mm, 0 jika kering)
+              HH = hari hujan (1 jika hujan di atas 0 mm, 0 jika kering)
             </span>
             <span className="px-1.5 py-0.5 rounded bg-white border-2 border-black font-black text-black">
-              Garis Pembatas Tebal (3px) = Batas Akhir Minggu GIS
+              Garis tebal (3px) = akhir minggu GIS
             </span>
           </div>
         </div>
 
         <div className="text-[11px] font-bold text-slate-600">
-          Format angka dibulatkan tanpa desimal (mm).
+          Angka dibulatkan tanpa desimal (mm).
         </div>
       </div>
     </div>

@@ -148,7 +148,7 @@ export default function DateTimelineSlider({
             type="button"
             onClick={onTogglePlay}
             disabled={isLoadingData || dateList.length <= 1}
-            title={isPlaying ? "Jeda Animasi (Pause)" : "Jalankan Animasi Harian (Play)"}
+            title={isPlaying ? "Jeda animasi" : "Putar animasi harian"}
             className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border-2 border-black text-xs font-black uppercase tracking-wider transition shadow-[3px_3px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50 ${
               isPlaying
                 ? "bg-[#FFE600] text-black hover:bg-[#FACC15]"
@@ -158,12 +158,12 @@ export default function DateTimelineSlider({
             {isPlaying ? (
               <>
                 <Pause className="h-4 w-4 fill-current stroke-[2.5]" />
-                <span>Pause</span>
+                <span>Jeda</span>
               </>
             ) : (
               <>
                 <Play className="h-4 w-4 fill-current stroke-[2.5]" />
-                <span>Auto Play</span>
+                <span>Putar otomatis</span>
               </>
             )}
           </button>
@@ -174,7 +174,7 @@ export default function DateTimelineSlider({
             onClick={handleStepBack}
             disabled={currentIndex <= 0 && !isLooping}
             aria-label="Hari sebelumnya"
-            title="Mundur 1 Hari (H-1)"
+            title="Mundur satu hari"
             className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-black bg-white text-black font-black shadow-[2px_2px_0px_0px_#000] hover:bg-slate-100 hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition disabled:opacity-40"
           >
             <SkipBack className="h-4 w-4 stroke-[2.5]" />
@@ -186,7 +186,7 @@ export default function DateTimelineSlider({
             onClick={handleStepForward}
             disabled={currentIndex >= dateList.length - 1 && !isLooping}
             aria-label="Hari berikutnya"
-            title="Maju 1 Hari (H+1)"
+            title="Maju satu hari"
             className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-black bg-white text-black font-black shadow-[2px_2px_0px_0px_#000] hover:bg-slate-100 hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition disabled:opacity-40"
           >
             <SkipForward className="h-4 w-4 stroke-[2.5]" />
@@ -219,7 +219,7 @@ export default function DateTimelineSlider({
             type="button"
             onClick={onToggleLoop}
             aria-pressed={isLooping}
-            title={isLooping ? "Ulang otomatis aktif" : "Ulang otomatis non-aktif"}
+            title={isLooping ? "Ulang otomatis aktif" : "Ulang otomatis nonaktif"}
             className={`flex items-center gap-1.5 px-2.5 py-2 rounded-xl border-2 border-black text-[11px] font-black uppercase transition shadow-[2px_2px_0px_0px_#000] ${
               isLooping
                 ? "bg-[#E9D5FF] text-black"
@@ -227,7 +227,7 @@ export default function DateTimelineSlider({
             }`}
           >
             <RotateCcw className="h-3.5 w-3.5 stroke-[2.5]" />
-            <span>Loop</span>
+            <span>Ulang</span>
           </button>
         </div>
 
@@ -246,7 +246,7 @@ export default function DateTimelineSlider({
                 </span>
                 <span>&bull;</span>
                 <span className="text-emerald-700 font-black">
-                  {dataCountForActiveDate} Stasiun
+                  {dataCountForActiveDate} stasiun
                 </span>
               </div>
             </div>
@@ -265,7 +265,7 @@ export default function DateTimelineSlider({
                 }
               }}
               aria-label="Pilih tanggal peta"
-              title="Pilih tanggal langsung dari kalender"
+              title="Pilih tanggal dari kalender"
               className="rounded-xl border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[2px_2px_0px_0px_#000] focus:bg-[#FFF385] transition cursor-pointer"
             />
 
@@ -273,7 +273,7 @@ export default function DateTimelineSlider({
             <button
               type="button"
               onClick={handleJumpToLatest}
-              title="Lompat ke tanggal pengamatan terbaru"
+              title="Pindah ke tanggal pengamatan terbaru"
               className="px-2.5 py-2 rounded-xl border-2 border-black bg-[#93C5FD] text-black text-[11px] font-black uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-[#60A5FA] hover:translate-x-[1px] hover:translate-y-[1px] active:shadow-none transition whitespace-nowrap"
             >
               Terbaru
@@ -291,7 +291,7 @@ export default function DateTimelineSlider({
             max={Math.max(0, dateList.length - 1)}
             value={currentIndex}
             onChange={(e) => onChangeIndex(Number(e.target.value))}
-            aria-label="Timeline tanggal curah hujan"
+            aria-label="Garis waktu tanggal curah hujan"
             className="w-full h-3 rounded-lg border-2 border-black bg-white appearance-none cursor-pointer shadow-[2px_2px_0px_0px_#000] accent-[#FFE600]"
             style={{
               background: `linear-gradient(to right, #00E599 0%, #FFE600 ${
@@ -316,7 +316,7 @@ export default function DateTimelineSlider({
 
           {isPlaying && (
             <span className="inline-flex items-center gap-1.5 bg-[#FFE600] border border-black px-2 py-0.5 rounded text-[10px] font-black shadow-[1px_1px_0px_0px_#000]">
-              <Sparkles className="h-3 w-3" /> Auto-Play ({speed / 1000}s/hari)
+              <Sparkles className="h-3 w-3" /> Putar otomatis ({speed / 1000} detik per hari)
             </span>
           )}
 

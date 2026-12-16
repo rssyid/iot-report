@@ -67,11 +67,11 @@ export default function TmatSyncModal({
   const handleStartSync = () => {
     if (syncMode === "CUSTOM") {
       if (!startDate || !endDate) {
-        setError("Tanggal mulai dan tanggal akhir wajib diisi.");
+        setError("Isi tanggal mulai dan tanggal akhir dulu.");
         return;
       }
       if (startDate > endDate) {
-        setError("Tanggal mulai tidak boleh lebih besar dari tanggal akhir.");
+        setError("Tanggal mulai harus sama dengan atau sebelum tanggal akhir. Ubah salah satu tanggal.");
         return;
       }
     }
@@ -107,7 +107,7 @@ export default function TmatSyncModal({
     <NeoModal
       isOpen={isOpen}
       onClose={onClose}
-      title="Sinkronisasi Telemetri TMAT"
+      title="Sinkronisasi data TMAT"
       icon={
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#FFE600] font-black border-2 border-black shadow-[2px_2px_0px_0px_#000]">
           <Radio className="h-4 w-4" />
@@ -130,14 +130,14 @@ export default function TmatSyncModal({
             className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#00E599] px-5 py-2 text-xs font-black uppercase text-black shadow-[4px_4px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition"
           >
             <RefreshCw className="h-4 w-4" />
-            Mulai Sinkronisasi
+            Mulai sinkronisasi
           </button>
         </div>
       }
     >
       <div className="space-y-4">
         <p className="text-xs font-bold text-slate-700">
-          Pilih metode penarikan data dari Web Service Holykell untuk sensor TMAT aktif:
+          Pilih cara menarik data sensor TMAT aktif dari layanan Holykell:
         </p>
 
         {/* Mode Switch */}
@@ -155,10 +155,10 @@ export default function TmatSyncModal({
             }`}
           >
             <span className="text-xs font-black uppercase text-black">
-              Otomatis (Gap Data)
+              Otomatis (isi jeda)
             </span>
             <span className="text-[10px] font-bold text-slate-700 mt-1">
-              Tarik data kosong saja dari tanggal terakhir s/d hari ini
+              Tarik data yang kosong saja dari tanggal terakhir sampai hari ini
             </span>
           </button>
 
@@ -175,10 +175,10 @@ export default function TmatSyncModal({
             }`}
           >
             <span className="text-xs font-black uppercase text-black">
-              Kustom Tanggal
+              Pilih tanggal sendiri
             </span>
             <span className="text-[10px] font-bold text-slate-700 mt-1">
-              Tentukan rentang tanggal manual yang ingin ditarik ulang
+              Tentukan rentang tanggal yang ingin ditarik ulang
             </span>
           </button>
         </div>
@@ -187,7 +187,7 @@ export default function TmatSyncModal({
         {syncMode === "CUSTOM" && (
           <div className="p-3 bg-white border-2 border-black rounded-xl space-y-3 shadow-[3px_3px_0px_0px_#000]">
             <span className="text-[11px] font-black uppercase text-black block">
-              Rentang Tanggal Penarikan
+              Rentang tanggal penarikan
             </span>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -195,7 +195,7 @@ export default function TmatSyncModal({
                   htmlFor={startId}
                   className="block text-[10px] font-bold uppercase text-slate-700 mb-1"
                 >
-                  Tanggal Mulai
+                  Tanggal mulai
                 </label>
                 <input
                   id={startId}
@@ -215,7 +215,7 @@ export default function TmatSyncModal({
                   htmlFor={endId}
                   className="block text-[10px] font-bold uppercase text-slate-700 mb-1"
                 >
-                  Tanggal Akhir
+                  Tanggal akhir
                 </label>
                 <input
                   id={endId}
@@ -238,7 +238,7 @@ export default function TmatSyncModal({
         {error && (
           <InlineAlert
             variant="error"
-            title="Error"
+            title="Periksa isian"
             message={error}
             onDismiss={() => setError(null)}
           />

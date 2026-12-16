@@ -23,7 +23,7 @@ export async function GET(
 
     if (!rows || rows.length === 0) {
       return NextResponse.json(
-        { error: `Perusahaan ${code} tidak ditemukan` },
+        { error: `Perusahaan ${code} tidak ditemukan.` },
         { status: 404 }
       );
     }
@@ -48,7 +48,7 @@ export async function POST(
 
     if (!rawGeojson) {
       return NextResponse.json(
-        { error: "Data GeoJSON tidak ditemukan dalam request body" },
+        { error: "Data GeoJSON tidak ditemukan di permintaan." },
         { status: 400 }
       );
     }
@@ -74,16 +74,16 @@ export async function POST(
 
     if (!rows || rows.length === 0) {
       return NextResponse.json(
-        { error: `Perusahaan ${code} tidak ditemukan di database` },
+        { error: `Perusahaan ${code} tidak ditemukan di database.` },
         { status: 404 }
       );
     }
 
     return NextResponse.json({
       success: true,
-      message: `Batas GeoJSON untuk ${code} berhasil disimpan${
-        isReprojected ? " (Otomatis dikonversi dari EPSG:3857 ke WGS84)" : ""
-      }`,
+      message: `Batas GeoJSON untuk ${code} sudah disimpan${
+        isReprojected ? " (otomatis diubah dari EPSG:3857 ke WGS84)" : ""
+      }.`,
       data: {
         ...rows[0],
         featureCount,
@@ -115,14 +115,14 @@ export async function DELETE(
 
     if (!rows || rows.length === 0) {
       return NextResponse.json(
-        { error: `Perusahaan ${code} tidak ditemukan` },
+        { error: `Perusahaan ${code} tidak ditemukan.` },
         { status: 404 }
       );
     }
 
     return NextResponse.json({
       success: true,
-      message: `Batas GeoJSON untuk ${code} berhasil dihapus`,
+      message: `Batas GeoJSON untuk ${code} sudah dihapus.`,
     });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);

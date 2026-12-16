@@ -58,11 +58,11 @@ export default function ExportCopyButtons({
           copyTimerRef.current = null;
         }, 2000);
       } else {
-        showError("Gagal menyalin tabel ke clipboard");
+        showError("Tabel belum bisa disalin. Coba lagi.");
       }
     } catch (err) {
       console.error("Copy table error:", err);
-      showError("Gagal menyalin tabel ke clipboard");
+      showError("Tabel belum bisa disalin. Coba lagi.");
     }
   };
 
@@ -74,7 +74,7 @@ export default function ExportCopyButtons({
       await onExportExcel();
     } catch (err) {
       console.error("Export Excel error:", err);
-      showError("Gagal mengunduh file Excel");
+      showError("File Excel belum bisa diunduh. Coba lagi.");
     } finally {
       setIsExporting(false);
     }
@@ -92,17 +92,17 @@ export default function ExportCopyButtons({
             ? "bg-[#86EFAC] text-black"
             : "bg-white text-black hover:bg-slate-100"
         }`}
-        title="Salin tabel ke clipboard (bisa langsung Ctrl+V di Excel)"
+        title="Salin tabel ke papan klip. Kamu bisa menempelnya langsung di Excel dengan Ctrl+V."
       >
         {isCopied ? (
           <>
             <Check className="h-3.5 w-3.5 stroke-[3] text-black" aria-hidden="true" />
-            <span>Tersalin!</span>
+            <span>Tersalin</span>
           </>
         ) : (
           <>
             <Copy className="h-3.5 w-3.5 text-black" aria-hidden="true" />
-            <span>Copy Tabel</span>
+            <span>Salin tabel</span>
           </>
         )}
       </button>
@@ -113,14 +113,14 @@ export default function ExportCopyButtons({
         onClick={handleExport}
         disabled={disabled || isExporting}
         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border-2 border-black bg-[#00E599] text-black text-xs font-black uppercase shadow-[2px_2px_0px_0px_#000] hover:translate-x-[-1px] hover:translate-y-[-1px] hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition disabled:opacity-50 disabled:cursor-not-allowed"
-        title="Unduh file Microsoft Excel (.xlsx) dengan format rapi"
+        title="Unduh tabel sebagai file Microsoft Excel (.xlsx)"
       >
         {isExporting ? (
           <RefreshCw className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
         ) : (
           <Download className="h-3.5 w-3.5" aria-hidden="true" />
         )}
-        <span>{isExporting ? "Mengunduh..." : "Export Excel"}</span>
+        <span>{isExporting ? "Mengunduh..." : "Unduh Excel"}</span>
       </button>
 
       {/* Inline Error Chip */}
@@ -137,9 +137,9 @@ export default function ExportCopyButtons({
       {/* Polite screen reader announcement for clipboard copy / export */}
       <span className="sr-only" aria-live="polite">
         {isCopied
-          ? "Tabel berhasil disalin ke clipboard"
+          ? "Tabel sudah disalin ke papan klip"
           : isExporting
-          ? "Sedang mengunduh file Excel"
+          ? "File Excel sedang diunduh"
           : ""}
       </span>
     </div>

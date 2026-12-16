@@ -34,7 +34,7 @@ export async function PUT(
       .returning();
 
     if (!updated) {
-      return NextResponse.json({ error: "Device tidak ditemukan" }, { status: 404 });
+      return NextResponse.json({ error: "Perangkat tidak ditemukan." }, { status: 404 });
     }
 
     return NextResponse.json({ data: updated });
@@ -56,10 +56,10 @@ export async function DELETE(
       .returning();
 
     if (!deleted) {
-      return NextResponse.json({ error: "Device tidak ditemukan" }, { status: 404 });
+      return NextResponse.json({ error: "Perangkat tidak ditemukan." }, { status: 404 });
     }
 
-    return NextResponse.json({ message: "Device berhasil dihapus" });
+    return NextResponse.json({ message: "Perangkat sudah dihapus." });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

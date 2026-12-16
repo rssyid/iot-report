@@ -4,10 +4,10 @@
 export const openApiSpec = {
   openapi: "3.0.0",
   info: {
-    title: "IoT Telemetry Portal API",
+    title: "API IoT Portal",
     version: "1.0.0",
     description:
-      "REST API untuk sistem monitoring curah hujan (Rainfall) dan tinggi muka air tanah (TMAT) berbasis IoT. Semua endpoint mengembalikan JSON dan tidak memerlukan autentikasi.",
+      "REST API untuk data curah hujan dan tinggi muka air tanah (TMAT). Semua endpoint mengirim JSON dan tidak memakai autentikasi.",
     contact: {
       name: "IoT Portal",
     },
@@ -15,42 +15,42 @@ export const openApiSpec = {
   servers: [
     {
       url: "",
-      description: "Server saat ini (relative)",
+      description: "Server saat ini (relatif)",
     },
   ],
   tags: [
     {
-      name: "Companies",
+      name: "Perusahaan",
       description: "Data perusahaan dan estate",
     },
     {
-      name: "Stations",
+      name: "Stasiun",
       description: "Stasiun hujan (ombrometer)",
     },
     {
-      name: "Rainfall",
+      name: "Curah hujan",
       description: "Data curah hujan harian dan mingguan",
     },
     {
       name: "TMAT",
-      description: "Tinggi Muka Air Tanah — sensor dan data per jam",
+      description: "Tinggi muka air tanah: sensor dan data per jam",
     },
     {
-      name: "Report",
+      name: "Laporan",
       description: "Laporan IoT (gabungan CH dan TMAT)",
     },
     {
-      name: "Sync",
-      description: "Sinkronisasi data dari sumber eksternal",
+      name: "Sinkronisasi",
+      description: "Tarik data dari sumber luar",
     },
   ],
   paths: {
     "/api/companies": {
       get: {
-        tags: ["Companies"],
-        summary: "List semua perusahaan aktif",
+        tags: ["Perusahaan"],
+        summary: "Daftar semua perusahaan aktif",
         description:
-          "Mengembalikan daftar semua perusahaan aktif beserta estate, jumlah stasiun, dan status GeoJSON boundary.",
+          "Menampilkan semua perusahaan aktif beserta estate, jumlah stasiun, dan status batas GeoJSON.",
         operationId: "getCompanies",
         responses: {
           "200": {
@@ -131,17 +131,17 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Internal server error" },
+          "500": { description: "Kesalahan server" },
         },
       },
     },
 
     "/api/companies/{code}/boundary": {
       get: {
-        tags: ["Companies"],
-        summary: "Ambil GeoJSON boundary perusahaan",
+        tags: ["Perusahaan"],
+        summary: "Ambil batas GeoJSON perusahaan",
         description:
-          "Mengembalikan polygon GeoJSON batas wilayah perusahaan berdasarkan company_code.",
+          "Mengambil poligon batas wilayah perusahaan dalam format GeoJSON berdasarkan company_code.",
         operationId: "getCompanyBoundary",
         parameters: [
           {
@@ -149,12 +149,12 @@ export const openApiSpec = {
             in: "path",
             required: true,
             schema: { type: "string", example: "PT.THIP" },
-            description: "Company code (contoh: PT.THIP)",
+            description: "Kode perusahaan (misalnya PT.THIP)",
           },
         ],
         responses: {
           "200": {
-            description: "GeoJSON boundary",
+            description: "Batas GeoJSON",
             content: {
               "application/json": {
                 schema: {
@@ -180,18 +180,18 @@ export const openApiSpec = {
               },
             },
           },
-          "404": { description: "Boundary tidak ditemukan" },
-          "500": { description: "Internal server error" },
+          "404": { description: "Batas tidak ditemukan" },
+          "500": { description: "Kesalahan server" },
         },
       },
     },
 
     "/api/stations": {
       get: {
-        tags: ["Stations"],
-        summary: "List semua stasiun hujan",
+        tags: ["Stasiun"],
+        summary: "Daftar semua stasiun hujan",
         description:
-          "Mengembalikan seluruh stasiun hujan (ombrometer) beserta informasi perusahaan, estate, koordinat, dan status.",
+          "Mengambil seluruh stasiun hujan (ombrometer) beserta perusahaan, estate, koordinat, dan status.",
         operationId: "getStations",
         responses: {
           "200": {
@@ -250,14 +250,14 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Internal server error" },
+          "500": { description: "Kesalahan server" },
         },
       },
     },
 
     "/api/stations/{id}": {
       get: {
-        tags: ["Stations"],
+        tags: ["Stasiun"],
         summary: "Detail stasiun berdasarkan ID",
         operationId: "getStationById",
         parameters: [
@@ -295,17 +295,17 @@ export const openApiSpec = {
             },
           },
           "404": { description: "Stasiun tidak ditemukan" },
-          "500": { description: "Internal server error" },
+          "500": { description: "Kesalahan server" },
         },
       },
     },
 
     "/api/rainfall/daily": {
       get: {
-        tags: ["Rainfall"],
+        tags: ["Curah hujan"],
         summary: "Data curah hujan harian",
         description:
-          "Mengembalikan record curah hujan harian dengan support filter, pagination. Max limit 10.000 per request.",
+          "Mengambil catatan curah hujan harian dengan filter dan halaman. Batas maksimal 10.000 baris per permintaan.",
         operationId: "getRainfallDaily",
         parameters: [
           {
@@ -342,13 +342,13 @@ export const openApiSpec = {
             name: "limit",
             in: "query",
             schema: { type: "integer", default: 5000, maximum: 10000 },
-            description: "Jumlah record per halaman (max 10.000)",
+            description: "Jumlah baris per halaman (maksimal 10.000)",
           },
           {
             name: "offset",
             in: "query",
             schema: { type: "integer", default: 0 },
-            description: "Offset untuk pagination",
+            description: "Mulai dari baris ke berapa",
           },
         ],
         responses: {
@@ -400,17 +400,17 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Internal server error" },
+          "500": { description: "Kesalahan server" },
         },
       },
     },
 
     "/api/rainfall/daily-matrix": {
       get: {
-        tags: ["Rainfall"],
+        tags: ["Curah hujan"],
         summary: "Matriks curah hujan harian per estate",
         description:
-          "Mengembalikan data matriks curah hujan harian per estate dalam rentang tanggal. startDate dan endDate **wajib** disertakan. Cocok untuk tampilan tabel kalender/matrix.",
+          "Mengambil matriks curah hujan harian per estate sesuai rentang tanggal. Parameter startDate dan endDate harus diisi.",
         operationId: "getRainfallDailyMatrix",
         parameters: [
           {
@@ -418,14 +418,14 @@ export const openApiSpec = {
             in: "query",
             required: true,
             schema: { type: "string", format: "date", example: "2026-09-01" },
-            description: "Tanggal mulai (YYYY-MM-DD) — wajib",
+            description: "Tanggal mulai (YYYY-MM-DD, harus diisi)",
           },
           {
             name: "endDate",
             in: "query",
             required: true,
             schema: { type: "string", format: "date", example: "2026-09-30" },
-            description: "Tanggal akhir (YYYY-MM-DD) — wajib",
+            description: "Tanggal akhir (YYYY-MM-DD, harus diisi)",
           },
           {
             name: "companyCode",
@@ -500,17 +500,17 @@ export const openApiSpec = {
           "400": {
             description: "startDate atau endDate tidak disertakan",
           },
-          "500": { description: "Internal server error" },
+          "500": { description: "Kesalahan server" },
         },
       },
     },
 
     "/api/rainfall/weekly": {
       get: {
-        tags: ["Rainfall"],
+        tags: ["Curah hujan"],
         summary: "Data curah hujan mingguan per stasiun",
         description:
-          "Mengembalikan data curah hujan agregat mingguan (dari tabel rainfall_weekly) per record stasiun.",
+          "Mengambil data curah hujan mingguan (dari tabel rainfall_weekly) per stasiun.",
         operationId: "getRainfallWeekly",
         parameters: [
           {
@@ -589,17 +589,17 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Internal server error" },
+          "500": { description: "Kesalahan server" },
         },
       },
     },
 
     "/api/rainfall/station-weekly": {
       get: {
-        tags: ["Rainfall"],
+        tags: ["Curah hujan"],
         summary: "Matriks mingguan per stasiun (N minggu terakhir)",
         description:
-          "Mengembalikan matriks data mingguan per stasiun untuk N minggu terakhir. Data otomatis mengambil minggu terbaru dari DB. Cocok untuk tabel summary per stasiun.",
+          "Mengambil matriks mingguan per stasiun untuk N minggu terakhir berdasarkan minggu terbaru di database.",
         operationId: "getRainfallStationWeekly",
         parameters: [
           {
@@ -658,17 +658,17 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Internal server error" },
+          "500": { description: "Kesalahan server" },
         },
       },
     },
 
     "/api/rainfall/company-weekly": {
       get: {
-        tags: ["Rainfall"],
+        tags: ["Curah hujan"],
         summary: "Matriks mingguan per perusahaan (N minggu terakhir)",
         description:
-          "Mengembalikan agregasi curah hujan mingguan per perusahaan untuk N minggu terakhir. Cocok untuk dashboard ringkasan.",
+          "Mengambil ringkasan curah hujan mingguan per perusahaan untuk N minggu terakhir.",
         operationId: "getRainfallCompanyWeekly",
         parameters: [
           {
@@ -725,17 +725,17 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Internal server error" },
+          "500": { description: "Kesalahan server" },
         },
       },
     },
 
     "/api/rainfall/summary": {
       get: {
-        tags: ["Rainfall"],
+        tags: ["Curah hujan"],
         summary: "Ringkasan statistik curah hujan",
         description:
-          "Mengembalikan statistik agregat: total curah hujan, rata-rata harian, jumlah hari hujan, jumlah record, dan nama minggu terbaru.",
+          "Mengambil total curah hujan, rata-rata harian, jumlah hari hujan, jumlah baris, dan minggu terbaru.",
         operationId: "getRainfallSummary",
         parameters: [
           {
@@ -782,7 +782,7 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Internal server error" },
+          "500": { description: "Kesalahan server" },
         },
       },
     },
@@ -790,9 +790,9 @@ export const openApiSpec = {
     "/api/tmat/devices": {
       get: {
         tags: ["TMAT"],
-        summary: "List semua device TMAT",
+        summary: "Daftar semua perangkat TMAT",
         description:
-          "Mengembalikan daftar device TMAT beserta snapshot pembacaan terakhir (tanggal, nilai TMAT, baterai, sinyal).",
+          "Mengambil daftar perangkat TMAT beserta pembacaan terakhir (tanggal, nilai TMAT, baterai, sinyal).",
         operationId: "getTmatDevices",
         responses: {
           "200": {
@@ -825,13 +825,13 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Internal server error" },
+          "500": { description: "Kesalahan server" },
         },
       },
       post: {
         tags: ["TMAT"],
-        summary: "Tambah device TMAT baru",
-        description: "Mendaftarkan device TMAT baru ke database.",
+        summary: "Tambah perangkat TMAT baru",
+        description: "Mendaftarkan perangkat TMAT baru ke database.",
         operationId: "createTmatDevice",
         requestBody: {
           required: true,
@@ -881,7 +881,7 @@ export const openApiSpec = {
         },
         responses: {
           "201": {
-            description: "Device berhasil ditambahkan",
+            description: "Perangkat sudah ditambahkan",
             content: {
               "application/json": {
                 example: {
@@ -898,8 +898,8 @@ export const openApiSpec = {
               },
             },
           },
-          "400": { description: "Field wajib tidak lengkap" },
-          "500": { description: "Internal server error" },
+          "400": { description: "Isian wajib belum lengkap" },
+          "500": { description: "Kesalahan server" },
         },
       },
     },
@@ -907,7 +907,7 @@ export const openApiSpec = {
     "/api/tmat/devices/{id}": {
       get: {
         tags: ["TMAT"],
-        summary: "Detail device TMAT berdasarkan ID",
+        summary: "Detail perangkat TMAT berdasarkan ID",
         operationId: "getTmatDeviceById",
         parameters: [
           {
@@ -915,12 +915,12 @@ export const openApiSpec = {
             in: "path",
             required: true,
             schema: { type: "string", format: "uuid" },
-            description: "UUID device TMAT",
+            description: "UUID perangkat TMAT",
           },
         ],
         responses: {
           "200": {
-            description: "Detail device",
+            description: "Detail perangkat",
             content: {
               "application/json": {
                 example: {
@@ -937,8 +937,8 @@ export const openApiSpec = {
               },
             },
           },
-          "404": { description: "Device tidak ditemukan" },
-          "500": { description: "Internal server error" },
+          "404": { description: "Perangkat tidak ditemukan" },
+          "500": { description: "Kesalahan server" },
         },
       },
     },
@@ -946,9 +946,9 @@ export const openApiSpec = {
     "/api/tmat/data": {
       get: {
         tags: ["TMAT"],
-        summary: "Data TMAT per jam untuk satu device",
+        summary: "Data TMAT per jam untuk satu perangkat",
         description:
-          "Mengembalikan data pembacaan per jam sensor TMAT untuk device tertentu, beserta statistik (avg, min, max TMAT). **Parameter `deviceId` wajib disertakan.** Default: 30 hari terakhir.",
+          "Mengambil data pembacaan per jam sensor TMAT untuk satu perangkat beserta statistiknya. Parameter deviceId harus diisi. Bawaannya menampilkan 30 hari terakhir.",
         operationId: "getTmatData",
         parameters: [
           {
@@ -956,13 +956,13 @@ export const openApiSpec = {
             in: "query",
             required: true,
             schema: { type: "string", format: "uuid" },
-            description: "UUID device TMAT (wajib)",
+            description: "UUID perangkat TMAT (harus diisi)",
           },
           {
             name: "startDate",
             in: "query",
             schema: { type: "string", format: "date", example: "2026-09-01" },
-            description: "Tanggal mulai (opsional, default 30 hari terakhir)",
+            description: "Tanggal mulai (opsional, bawaan 30 hari terakhir)",
           },
           {
             name: "endDate",
@@ -1009,9 +1009,9 @@ export const openApiSpec = {
               },
             },
           },
-          "400": { description: "Parameter deviceId tidak disertakan" },
-          "404": { description: "Device tidak ditemukan" },
-          "500": { description: "Internal server error" },
+          "400": { description: "Parameter deviceId belum diisi" },
+          "404": { description: "Perangkat tidak ditemukan" },
+          "500": { description: "Kesalahan server" },
         },
       },
     },
@@ -1021,11 +1021,11 @@ export const openApiSpec = {
         tags: ["TMAT"],
         summary: "Status sinkronisasi TMAT",
         description:
-          "Mengembalikan daftar 10 batch sync terbaru dan ringkasan total record TMAT di database.",
+          "Mengambil daftar 10 batch sinkronisasi terbaru dan jumlah total data TMAT di database.",
         operationId: "getTmatSyncStatus",
         responses: {
           "200": {
-            description: "Status sync TMAT",
+            description: "Status sinkronisasi TMAT",
             content: {
               "application/json": {
                 example: {
@@ -1048,14 +1048,14 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Internal server error" },
+          "500": { description: "Kesalahan server" },
         },
       },
       post: {
         tags: ["TMAT"],
-        summary: "Trigger sinkronisasi TMAT",
+        summary: "Jalankan sinkronisasi TMAT",
         description:
-          "Memulai sinkronisasi data TMAT dari server eksternal. Untuk full sync (banyak device), proses berjalan di background.",
+          "Memulai sinkronisasi data TMAT dari server sumber.",
         operationId: "triggerTmatSync",
         requestBody: {
           required: false,
@@ -1077,7 +1077,7 @@ export const openApiSpec = {
                   deviceIds: {
                     type: "array",
                     items: { type: "string", format: "uuid" },
-                    description: "Kosongkan untuk sync semua device",
+                    description: "Kosongkan untuk menarik semua perangkat",
                   },
                   companyCodes: {
                     type: "array",
@@ -1095,7 +1095,7 @@ export const openApiSpec = {
         },
         responses: {
           "200": {
-            description: "Sync dimulai",
+            description: "Sinkronisasi dimulai",
             content: {
               "application/json": {
                 example: {
@@ -1107,17 +1107,17 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Internal server error" },
+          "500": { description: "Kesalahan server" },
         },
       },
     },
 
     "/api/sync": {
       post: {
-        tags: ["Sync"],
-        summary: "Sinkronisasi data curah hujan (Rainfall)",
+        tags: ["Sinkronisasi"],
+        summary: "Sinkronisasi data curah hujan",
         description:
-          "Memulai sinkronisasi data curah hujan dari arsiran (sumber eksternal) ke database lokal untuk rentang tanggal dan daftar perusahaan tertentu.",
+          "Menarik data curah hujan dari sumber luar ke database lokal sesuai rentang tanggal dan perusahaan.",
         operationId: "syncRainfall",
         requestBody: {
           required: true,
@@ -1166,7 +1166,7 @@ export const openApiSpec = {
         },
         responses: {
           "200": {
-            description: "Sync berhasil",
+            description: "Sinkronisasi selesai",
             content: {
               "application/json": {
                 example: {
@@ -1180,17 +1180,17 @@ export const openApiSpec = {
             },
           },
           "400": { description: "Validasi gagal" },
-          "500": { description: "Internal server error" },
+          "500": { description: "Kesalahan server" },
         },
       },
     },
 
     "/api/sync/{batchId}": {
       get: {
-        tags: ["Sync"],
-        summary: "Status batch sinkronisasi rainfall",
+        tags: ["Sinkronisasi"],
+        summary: "Status batch sinkronisasi curah hujan",
         description:
-          "Mengecek status dan progress batch sinkronisasi rainfall berdasarkan batch ID.",
+          "Memeriksa status dan kemajuan batch sinkronisasi curah hujan berdasarkan ID batch.",
         operationId: "getSyncBatchStatus",
         parameters: [
           {
@@ -1218,17 +1218,17 @@ export const openApiSpec = {
             },
           },
           "404": { description: "Batch tidak ditemukan" },
-          "500": { description: "Internal server error" },
+          "500": { description: "Kesalahan server" },
         },
       },
     },
 
     "/api/report/iot": {
       get: {
-        tags: ["Report"],
-        summary: "Laporan IoT (CH + TMAT per blok)",
+        tags: ["Laporan"],
+        summary: "Laporan IoT (CH dan TMAT per blok)",
         description:
-          "Mengembalikan laporan mingguan IoT yang menggabungkan data curah hujan (CH) dan TMAT per blok, beserta analisis selisih mingguan TMAT.",
+          "Mengambil laporan mingguan IoT yang menggabungkan curah hujan (CH) dan TMAT per blok beserta selisih mingguannya.",
         operationId: "getIotReport",
         parameters: [
           {
@@ -1297,13 +1297,13 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Internal server error" },
+          "500": { description: "Kesalahan server" },
         },
       },
       post: {
-        tags: ["Report"],
+        tags: ["Laporan"],
         summary: "Tambah blok ke laporan IoT",
-        description: "Mendaftarkan blok baru ke dalam laporan IoT perusahaan.",
+        description: "Mendaftarkan blok baru ke laporan IoT perusahaan.",
         operationId: "createIotReportBlock",
         requestBody: {
           required: true,
@@ -1335,7 +1335,7 @@ export const openApiSpec = {
                   tmatDeviceId: {
                     type: "string",
                     format: "uuid",
-                    description: "UUID device TMAT yang terhubung",
+                    description: "UUID perangkat TMAT yang terhubung",
                   },
                   pic: { type: "string", example: "Joni Pambudi" },
                   rekomendasi: { type: "string" },
@@ -1349,15 +1349,15 @@ export const openApiSpec = {
         },
         responses: {
           "201": { description: "Blok berhasil ditambahkan" },
-          "400": { description: "Field wajib tidak lengkap" },
-          "500": { description: "Internal server error" },
+          "400": { description: "Isian wajib belum lengkap" },
+          "500": { description: "Kesalahan server" },
         },
       },
       put: {
-        tags: ["Report"],
-        summary: "Batch update blok laporan IoT",
+        tags: ["Laporan"],
+        summary: "Simpan perubahan blok laporan IoT",
         description:
-          "Menyimpan perubahan pada satu atau lebih blok laporan IoT secara batch (inline edit).",
+          "Menyimpan perubahan pada satu atau lebih blok laporan IoT sekaligus.",
         operationId: "updateIotReportBlocks",
         requestBody: {
           required: true,
@@ -1412,11 +1412,11 @@ export const openApiSpec = {
             },
           },
           "400": { description: "Format body tidak valid" },
-          "500": { description: "Internal server error" },
+          "500": { description: "Kesalahan server" },
         },
       },
       delete: {
-        tags: ["Report"],
+        tags: ["Laporan"],
         summary: "Hapus blok laporan IoT",
         description: "Menghapus satu blok dari laporan IoT berdasarkan ID.",
         operationId: "deleteIotReportBlock",
@@ -1440,7 +1440,7 @@ export const openApiSpec = {
           },
           "400": { description: "Parameter id tidak disertakan" },
           "404": { description: "Blok tidak ditemukan" },
-          "500": { description: "Internal server error" },
+          "500": { description: "Kesalahan server" },
         },
       },
     },

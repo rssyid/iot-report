@@ -124,13 +124,13 @@ export default function StationWeeklyMatrix({
     return [
       {
         value: "ALL",
-        label: "SEMUA PERUSAHAAN (ALL)",
+        label: "Semua perusahaan",
         badge: `${companies.length} PT`,
       },
       ...companies.map((c) => ({
         value: c.company_code,
         label: `${c.company_code} - ${c.company_name}`,
-        subLabel: `${c.estate_count} Estate · ${c.station_count} Stasiun`,
+        subLabel: `${c.estate_count} estate · ${c.station_count} stasiun`,
         badge: c.company_code,
       })),
     ];
@@ -151,8 +151,8 @@ export default function StationWeeklyMatrix({
     return [
       {
         value: "ALL",
-        label: "SEMUA ESTATE (ALL)",
-        badge: `${sorted.length} Est`,
+        label: "Semua estate",
+        badge: `${sorted.length} est`,
       },
       ...sorted.map((e) => ({
         value: e.estCode,
@@ -193,7 +193,7 @@ export default function StationWeeklyMatrix({
         setStations(data.stations || []);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
-        setError(`Gagal memuat matriks mingguan stasiun: ${msg}`);
+        setError(`Matriks mingguan stasiun belum bisa dimuat (${msg}). Coba lagi sebentar lagi.`);
       } finally {
         if (!silent) {
           setIsLoading(false);
@@ -267,17 +267,17 @@ export default function StationWeeklyMatrix({
           <div>
             <div className="flex items-center gap-2">
               <span className="inline-block bg-[#00E599] border border-black text-black text-[10px] font-black uppercase px-2 py-0.5 rounded">
-                Matriks Mingguan
+                Matriks mingguan
               </span>
               <span className="text-xs font-bold text-slate-600">
-                Stasiun Curah Hujan &times; Kalender GIS
+                Stasiun curah hujan &times; Kalender GIS
               </span>
             </div>
             <h2 className="text-xl font-black uppercase text-black tracking-tight mt-1">
-              Matriks Curah Hujan Mingguan Per Stasiun
+              Matriks curah hujan mingguan per stasiun
             </h2>
             <p className="text-xs font-bold text-slate-600 mt-0.5">
-              Baris diurutkan berdasarkan Company lalu Order Estate/Stasiun. Kolom diurutkan kronologis dengan <strong>This Week</strong> di sebelah kanan.
+              Baris diurutkan menurut perusahaan dan urutan estate. Kolom paling kanan adalah <strong>Minggu ini</strong>.
             </p>
           </div>
 
@@ -294,7 +294,7 @@ export default function StationWeeklyMatrix({
                     : "text-slate-700 hover:text-black hover:bg-slate-100"
                 }`}
               >
-                Last {w} Weeks
+                {w} minggu terakhir
               </button>
             ))}
           </div>
@@ -305,35 +305,35 @@ export default function StationWeeklyMatrix({
           {/* Inputs Section */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 flex-1">
             <SearchableSelect
-              label="Filter Company"
+              label="Filter perusahaan"
               icon={Building2}
               options={companyOptions}
               value={selectedCompany}
               onChange={handleSelectCompany}
-              placeholder="Pilih Perusahaan..."
-              allOptionLabel="Semua Perusahaan"
+              placeholder="Pilih perusahaan..."
+              allOptionLabel="Semua perusahaan"
             />
 
             <SearchableSelect
-              label="Filter Estate"
+              label="Filter estate"
               icon={MapPin}
               options={estateOptions}
               value={selectedEstate}
               onChange={handleSelectEstate}
-              placeholder="Pilih Estate..."
-              allOptionLabel="Semua Estate"
+              placeholder="Pilih estate..."
+              allOptionLabel="Semua estate"
             />
 
             <div className="flex flex-col">
               <span className="text-[10px] font-black uppercase tracking-wider text-black mb-1">
-                Cari Stasiun
+                Cari stasiun
               </span>
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600" />
                 <input
                   type="text"
                   aria-label="Cari ID stasiun atau lokasi"
-                  placeholder="ID stasiun, lokasi, dll..."
+                  placeholder="ID stasiun atau lokasi..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full rounded-xl border-2 border-black bg-white pl-9 pr-3 py-2 text-xs font-bold text-black shadow-[2px_2px_0px_0px_#000] focus:bg-[#FFF385] transition"
@@ -372,7 +372,7 @@ export default function StationWeeklyMatrix({
           variant="error"
           message={error}
           action={{
-            label: "Coba Lagi",
+            label: "Coba lagi",
             onClick: () =>
               fetchMatrixData(selectedWeeksOption, selectedCompany, selectedEstate),
           }}
@@ -387,14 +387,14 @@ export default function StationWeeklyMatrix({
           <div className="flex items-center gap-2">
             <Radio className="h-4 w-4 text-black" />
             <span className="text-xs font-black uppercase text-black">
-              Daftar Stasiun ({filteredStations.length}{" "}
+              Daftar stasiun ({filteredStations.length}{" "}
               {filteredStations.length !== stations.length
                 ? `dari ${stations.length}`
                 : ""})
             </span>
           </div>
           <div className="text-[11px] font-black uppercase text-slate-700 bg-slate-100 px-2.5 py-1 rounded-md border border-black">
-            Rentang: {weeks.length} Minggu ({weeks[0]?.formattedName || "..."} &rarr;{" "}
+            Rentang: {weeks.length} minggu ({weeks[0]?.formattedName || "..."} &rarr;{" "}
             {weeks[weeks.length - 1]?.formattedName || "..."})
           </div>
         </div>
@@ -411,7 +411,7 @@ export default function StationWeeklyMatrix({
                 >
                   <div className="flex items-center gap-1.5">
                     <Radio className="h-4 w-4" />
-                    <span>Stasiun & Lokasi</span>
+                    <span>Stasiun dan lokasi</span>
                   </div>
                 </th>
 
@@ -428,14 +428,14 @@ export default function StationWeeklyMatrix({
                       {w.isThisWeek && (
                         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mb-1 rounded bg-black text-[#FFE600] text-[11px] font-black uppercase tracking-widest shadow-[1px_1px_0px_0px_#000]">
                           <Sparkles className="h-2.5 w-2.5" />
-                          This Week
+                          Minggu ini
                         </span>
                       )}
                       <span className="text-xs font-black text-black">
                         {w.formattedName}
                       </span>
                       <span className="text-[10px] font-bold text-slate-600 mt-0.5">
-                        {w.startDate.slice(5)} s/d {w.endDate.slice(5)}
+                        {w.startDate.slice(5)} sampai {w.endDate.slice(5)}
                       </span>
                     </div>
                   </th>
@@ -452,7 +452,7 @@ export default function StationWeeklyMatrix({
                   >
                     <div className="inline-flex flex-col items-center gap-2">
                       <RefreshCw className="h-6 w-6 animate-spin motion-reduce:animate-none" />
-                      <span>Sedang memuat data matriks stasiun...</span>
+                      <span>Memuat data matriks stasiun...</span>
                     </div>
                   </td>
                 </tr>
@@ -462,7 +462,7 @@ export default function StationWeeklyMatrix({
                     colSpan={weeks.length + 1}
                     className="p-12 text-center text-xs font-black uppercase text-slate-600"
                   >
-                    Tidak ada stasiun yang cocok dengan filter atau pencarian.
+                    Belum ada stasiun yang cocok dengan filter atau pencarian. Coba ubah kata kunci.
                   </td>
                 </tr>
               ) : (
@@ -547,32 +547,32 @@ export default function StationWeeklyMatrix({
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-t-2 border-black bg-[#F4F0EA] text-xs font-bold text-black">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-black text-black uppercase text-[11px]">
-              Keterangan Warna Heatmap (BMKG):
+              Keterangan warna peta panas (BMKG):
             </span>
             <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-bold text-black">
               <span className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-black bg-white">
-                0 mm (Kering)
+                0 mm (kering)
               </span>
               <span className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-black bg-[#86EFAC]">
-                &lt; 20 mm (Ringan)
+                Di bawah 20 mm (ringan)
               </span>
               <span className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-black bg-[#FEF08A]">
-                20 - 50 mm (Sedang)
+                20 sampai 50 mm (sedang)
               </span>
               <span className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-black bg-[#FED7AA]">
-                50 - 100 mm (Lebat)
+                50 sampai 100 mm (lebat)
               </span>
               <span className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-black bg-[#FFD1D1]">
-                100 - 150 mm (Sangat Lebat)
+                100 sampai 150 mm (sangat lebat)
               </span>
               <span className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-black bg-[#E9D5FF]">
-                &gt; 150 mm (Ekstrem)
+                Di atas 150 mm (ekstrem)
               </span>
             </div>
           </div>
 
           <div className="text-[11px] font-black uppercase text-black">
-            HH = Hari Hujan (&gt; 0 mm/hari)
+            HH = hari hujan (di atas 0 mm per hari)
           </div>
         </div>
       </div>

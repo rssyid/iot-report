@@ -28,10 +28,10 @@ const TmatMap = dynamic(() => import("@/components/TmatMap"), {
         <RefreshCw className="h-6 w-6 animate-spin text-black" />
       </div>
       <div className="text-sm font-black uppercase text-black">
-        Memuat Peta Spasial Sensor TMAT...
+        Memuat peta sensor TMAT...
       </div>
       <p className="text-xs text-slate-700 font-bold">
-        Menyiapkan peta Leaflet dan titik pemantauan muka air tanah gambut.
+        Menyiapkan peta dan titik pantau muka air tanah gambut.
       </p>
     </div>
   ),
@@ -45,14 +45,14 @@ type CompanyOption = {
 type ZonasiOption = "ALL" | TmatZonasiKey;
 
 const ZONASI_OPTIONS: Array<{ value: ZonasiOption; label: string }> = [
-  { value: "ALL", label: "Semua Zonasi" },
-  { value: "Banjir", label: "Banjir (< 0 cm)" },
-  { value: "Tergenang", label: "Tergenang (0 - 40 cm)" },
-  { value: "A Tergenang", label: "A Tergenang (41 - 45 cm)" },
-  { value: "Normal", label: "Normal (46 - 60 cm)" },
-  { value: "A Kering", label: "A Kering (61 - 65 cm)" },
-  { value: "Kering", label: "Kering (> 65 cm)" },
-  { value: "Tanpa Data", label: "Tanpa Data" },
+  { value: "ALL", label: "Semua zona" },
+  { value: "Banjir", label: "Banjir (di bawah 0 cm)" },
+  { value: "Tergenang", label: "Tergenang (0 sampai 40 cm)" },
+  { value: "A Tergenang", label: "A Tergenang (41 sampai 45 cm)" },
+  { value: "Normal", label: "Normal (46 sampai 60 cm)" },
+  { value: "A Kering", label: "A Kering (61 sampai 65 cm)" },
+  { value: "Kering", label: "Kering (di atas 65 cm)" },
+  { value: "Tanpa Data", label: "Belum ada data" },
 ];
 
 function getTmatZoneMeta(val: number | string | null | undefined): {
@@ -126,14 +126,14 @@ export default function TmatMapPage() {
       if (!devicesRes.ok) {
         const errJson = await devicesRes.json().catch(() => ({}));
         throw new Error(
-          errJson?.error || `Gagal memuat data sensor TMAT (${devicesRes.status})`
+          errJson?.error || `Data sensor TMAT belum bisa dimuat (kode ${devicesRes.status}).`
         );
       }
 
       if (!companiesRes.ok) {
         const errJson = await companiesRes.json().catch(() => ({}));
         throw new Error(
-          errJson?.error || `Gagal memuat daftar perusahaan (${companiesRes.status})`
+          errJson?.error || `Daftar perusahaan belum bisa dimuat (kode ${companiesRes.status}).`
         );
       }
 
@@ -147,7 +147,7 @@ export default function TmatMapPage() {
       setHasLoadedOnce(true);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      setFetchError(`Gagal memuat data peta TMAT: ${msg}`);
+      setFetchError(`Data peta TMAT belum bisa dimuat (${msg}). Coba lagi sebentar lagi.`);
     } finally {
       setIsLoading(false);
     }
@@ -225,8 +225,8 @@ export default function TmatMapPage() {
   return (
     <div className="min-h-screen pb-16 text-black">
       <PageHeader
-        title="TMAT MAP"
-        subtitle="Pemetaan Spasial Status Muka Air Tanah Gambut (Holykell)"
+        title="Peta TMAT"
+        subtitle="Pantau sebaran kondisi muka air tanah gambut di peta (Holykell)"
         icon={<MapPin className="h-6 w-6 stroke-[2.5]" />}
         iconBg="#86EFAC"
         actions={
@@ -247,14 +247,14 @@ export default function TmatMapPage() {
           <InlineAlert
             variant="error"
             message={fetchError}
-            action={{ label: "Coba Lagi", onClick: loadData }}
+            action={{ label: "Coba lagi", onClick: loadData }}
           />
         )}
 
         {/* Controls PanelCard */}
         <PanelCard
-          title="Filter & Kontrol Peta TMAT"
-          subtitle="Pilih perusahaan, filter zonasi gambut, basemap, dan tampilan batas wilayah"
+          title="Filter dan kontrol peta TMAT"
+          subtitle="Pilih perusahaan, zona gambut, jenis peta dasar, dan batas wilayah"
           icon={<Sliders className="h-4 w-4 stroke-[2.5]" />}
           headerBg="#FFFDF5"
         >
@@ -274,7 +274,7 @@ export default function TmatMapPage() {
                 onChange={(e) => setSelectedCompany(e.target.value)}
                 className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385] transition cursor-pointer"
               >
-                <option value="ALL">Semua Perusahaan</option>
+                <option value="ALL">Semua perusahaan</option>
                 {companies.map((c) => (
                   <option key={c.company_code} value={c.company_code}>
                     {c.company_code} - {c.company_name}
@@ -290,7 +290,7 @@ export default function TmatMapPage() {
                 className="text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5"
               >
                 <Filter className="h-3.5 w-3.5" />
-                Filter Zonasi
+                Filter zona
               </label>
               <select
                 id="tmat-map-zonasi"
@@ -310,7 +310,7 @@ export default function TmatMapPage() {
             <div>
               <div className="text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5">
                 <Layers className="h-3.5 w-3.5" />
-                Basemap
+                Peta dasar
               </div>
               <div className="grid grid-cols-3 gap-1.5">
                 {(
@@ -340,13 +340,13 @@ export default function TmatMapPage() {
             <div>
               <div className="text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5">
                 <Compass className="h-3.5 w-3.5" />
-                Batas Wilayah
+                Batas wilayah
               </div>
               <label
                 title={
                   selectedCompany === "ALL"
-                    ? "Pilih satu perusahaan terlebih dahulu untuk menampilkan batas wilayah"
-                    : "Tampilkan atau sembunyikan batas poligon kebun"
+                    ? "Pilih satu perusahaan dulu untuk menampilkan batas wilayah"
+                    : "Tampilkan atau sembunyikan batas kebun"
                 }
                 className={`flex items-center justify-between gap-2 w-full rounded-lg border-2 border-black px-3 py-2 text-xs font-bold shadow-[3px_3px_0px_0px_#000] transition ${
                   selectedCompany === "ALL"
@@ -356,8 +356,8 @@ export default function TmatMapPage() {
               >
                 <span>
                   {selectedCompany === "ALL"
-                    ? "Pilih PT untuk Batas"
-                    : "Tampilkan Batas Kebun"}
+                    ? "Pilih perusahaan dulu"
+                    : "Tampilkan batas kebun"}
                 </span>
                 <input
                   type="checkbox"
@@ -366,8 +366,8 @@ export default function TmatMapPage() {
                   onChange={(e) => setShowBoundary(e.target.checked)}
                   title={
                     selectedCompany === "ALL"
-                      ? "Pilih satu perusahaan terlebih dahulu untuk menampilkan batas wilayah"
-                      : "Tampilkan atau sembunyikan batas poligon kebun"
+                      ? "Pilih satu perusahaan dulu untuk menampilkan batas wilayah"
+                      : "Tampilkan atau sembunyikan batas kebun"
                   }
                   className="accent-black h-4 w-4 rounded cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                 />
@@ -381,7 +381,7 @@ export default function TmatMapPage() {
           <div className="rounded-xl bg-[#93C5FD] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between gap-2 text-black">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-black uppercase tracking-wider">
-                Total Sensor
+                Total sensor
               </span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-black shrink-0">
                 <Radio className="h-4 w-4 text-[#93C5FD] stroke-[2.5]" />
@@ -400,7 +400,7 @@ export default function TmatMapPage() {
           <div className="rounded-xl bg-[#86EFAC] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between gap-2 text-black">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-black uppercase tracking-wider">
-                Terpetakan di Peta
+                Tampil di peta
               </span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-black shrink-0">
                 <MapPin className="h-4 w-4 text-[#86EFAC] stroke-[2.5]" />
@@ -412,7 +412,7 @@ export default function TmatMapPage() {
               </div>
               <div className="text-[10px] font-bold mt-0.5">
                 {selectedZonasi === "ALL"
-                  ? "Sensor berkoordinat valid"
+                  ? "Sensor punya koordinat"
                   : `Filter: ${selectedZonasi}`}
               </div>
             </div>
@@ -421,7 +421,7 @@ export default function TmatMapPage() {
           <div className="rounded-xl bg-[#FED7AA] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between gap-2 text-black">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-black uppercase tracking-wider">
-                A Kering / Kering
+                A Kering atau Kering
               </span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-black shrink-0">
                 <AlertTriangle className="h-4 w-4 text-[#FED7AA] stroke-[2.5]" />
@@ -432,7 +432,7 @@ export default function TmatMapPage() {
                 {kpi.dryAlertCount}
               </div>
               <div className="text-[10px] font-bold mt-0.5">
-                TMAT &gt; 60 cm (waspada kering)
+                TMAT di atas 60 cm (waspada kering)
               </div>
             </div>
           </div>
@@ -440,7 +440,7 @@ export default function TmatMapPage() {
           <div className="rounded-xl bg-[#E9D5FF] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between gap-2 text-black">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-black uppercase tracking-wider">
-                Belum Ada Koordinat
+                Belum ada koordinat
               </span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-black shrink-0">
                 <MapPinOff className="h-4 w-4 text-[#E9D5FF] stroke-[2.5]" />
@@ -451,7 +451,7 @@ export default function TmatMapPage() {
                 {kpi.unmappedCount}
               </div>
               <div className="text-[10px] font-bold mt-0.5">
-                Sensor belum memiliki lat/lng
+                Sensor belum punya lat/lng
               </div>
             </div>
           </div>
@@ -464,7 +464,7 @@ export default function TmatMapPage() {
               <RefreshCw className="h-6 w-6 animate-spin text-black" />
             </div>
             <div className="text-sm font-black uppercase text-black">
-              Mengambil Data Sensor TMAT...
+              Mengambil data sensor TMAT...
             </div>
           </div>
         ) : (
@@ -479,8 +479,8 @@ export default function TmatMapPage() {
 
         {/* Sensor Snapshot Table */}
         <PanelCard
-          title="Daftar Sensor TMAT Terfilter"
-          subtitle={`Menampilkan ${filteredDevices.length} perangkat (${kpi.mappedDevices} terpetakan di peta)`}
+          title="Daftar sensor TMAT"
+          subtitle={`Menampilkan ${filteredDevices.length} perangkat (${kpi.mappedDevices} tampil di peta)`}
           icon={<Activity className="h-4 w-4 stroke-[2.5]" />}
           headerBg="#FFFDF5"
         >
@@ -490,13 +490,13 @@ export default function TmatMapPage() {
                 <thead className="sticky top-0 z-10">
                   <tr className="border-b-2 border-black bg-[#FFE600] font-black uppercase text-black">
                     <th className="py-2.5 px-3 w-10 text-center">No</th>
-                    <th className="py-2.5 px-3">Nama Sensor</th>
+                    <th className="py-2.5 px-3">Nama sensor</th>
                     <th className="py-2.5 px-3">Perusahaan</th>
-                    <th className="py-2.5 px-3">Estate / Blok</th>
+                    <th className="py-2.5 px-3">Estate dan blok</th>
                     <th className="py-2.5 px-3">Koordinat</th>
                     <th className="py-2.5 px-3 text-right">TMAT (cm)</th>
-                    <th className="py-2.5 px-3">Zonasi</th>
-                    <th className="py-2.5 px-3">Update Terakhir</th>
+                    <th className="py-2.5 px-3">Zona</th>
+                    <th className="py-2.5 px-3">Pembaruan terakhir</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 font-bold">
@@ -505,7 +505,7 @@ export default function TmatMapPage() {
                       <td colSpan={8} className="py-8 text-center text-slate-600 font-bold">
                         {isLoading
                           ? "Memuat daftar sensor TMAT..."
-                          : "Tidak ada sensor TMAT yang sesuai dengan filter saat ini."}
+                          : "Belum ada sensor TMAT yang cocok dengan filter ini. Coba ubah filter."}
                       </td>
                     </tr>
                   ) : (
@@ -542,7 +542,7 @@ export default function TmatMapPage() {
                               `${Number(d.latitude).toFixed(6)}, ${Number(d.longitude).toFixed(6)}`
                             ) : (
                               <span className="inline-block bg-[#E9D5FF] border border-black rounded px-1.5 py-0.5 text-[10px] font-black text-black">
-                                Belum Ada
+                                Belum ada
                               </span>
                             )}
                           </td>

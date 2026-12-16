@@ -7,19 +7,19 @@ import { RefreshCw, MapPin, Layers, Sliders, Radio } from "lucide-react";
 
 const SETTING_TABS = [
   {
-    title: "Sinkronisasi Data",
+    title: "Sinkronisasi data",
     href: "/setting/sync",
     icon: RefreshCw,
     color: "#00E599",
   },
   {
-    title: "Koordinat Stasiun",
+    title: "Koordinat stasiun",
     href: "/setting/stations",
     icon: MapPin,
     color: "#FFE600",
   },
   {
-    title: "Device TMAT",
+    title: "Perangkat TMAT",
     href: "/setting/tmat-devices",
     icon: Radio,
     color: "#86EFAC",
@@ -31,7 +31,7 @@ const SETTING_TABS = [
     color: "#93C5FD",
   },
   {
-    title: "Konfigurasi Sistem",
+    title: "Konfigurasi sistem",
     href: "/setting/config",
     icon: Sliders,
     color: "#FED7AA",

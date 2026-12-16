@@ -131,11 +131,11 @@ export default function SyncModal({
 
   const handleStartSync = () => {
     if (selectedCompanies.length === 0) {
-      setError("Pilih minimal satu perusahaan untuk sinkronisasi.");
+      setError("Pilih minimal satu perusahaan sebelum memulai sinkronisasi.");
       return;
     }
     if (startDate > endDate) {
-      setError("Tanggal mulai tidak boleh lebih besar dari tanggal akhir.");
+      setError("Tanggal mulai harus sama dengan atau sebelum tanggal akhir. Ubah salah satu tanggal.");
       return;
     }
 
@@ -175,7 +175,7 @@ export default function SyncModal({
     <NeoModal
       isOpen={isOpen}
       onClose={onClose}
-      title="Sinkronisasi Curah Hujan"
+      title="Sinkronisasi curah hujan"
       icon={
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#FFE600] font-black border-2 border-black shadow-[2px_2px_0px_0px_#000]">
           <RefreshCw className="h-4 w-4" />
@@ -199,7 +199,7 @@ export default function SyncModal({
             className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#00E599] px-5 py-2 text-xs font-black uppercase text-black shadow-[4px_4px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <RefreshCw className="h-4 w-4" />
-            Mulai Sinkronisasi
+            Mulai sinkronisasi
           </button>
         </div>
       }
@@ -208,7 +208,7 @@ export default function SyncModal({
         {error && (
           <InlineAlert
             variant="error"
-            title="Error"
+            title="Periksa isian"
             message={error}
             onDismiss={() => setError(null)}
           />
@@ -222,7 +222,7 @@ export default function SyncModal({
               className="text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5"
             >
               <Calendar className="h-3.5 w-3.5" />
-              Tanggal Mulai
+              Tanggal mulai
             </label>
             <input
               id={startId}
@@ -243,7 +243,7 @@ export default function SyncModal({
               className="text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5"
             >
               <Calendar className="h-3.5 w-3.5" />
-              Tanggal Akhir
+              Tanggal akhir
             </label>
             <input
               id={endId}
@@ -270,7 +270,7 @@ export default function SyncModal({
           >
             <span className="flex items-center gap-1.5">
               <Sliders className="h-3.5 w-3.5" />
-              Opsi Lanjutan
+              Opsi lanjutan
             </span>
             <ChevronDown
               className={`h-4 w-4 text-black stroke-[2.5] transition-transform duration-200 ${
@@ -285,7 +285,7 @@ export default function SyncModal({
                 htmlFor={arsiranId}
                 className="text-xs font-black uppercase text-black block"
               >
-                Parameter Arsiran
+                Parameter arsiran
               </label>
               <input
                 id={arsiranId}
@@ -301,7 +301,7 @@ export default function SyncModal({
                 className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[2px_2px_0px_0px_#000] focus:bg-[#FFF385] transition"
               />
               <p id={arsiranHelpId} className="text-[11px] font-semibold text-slate-700 leading-relaxed">
-                Menentukan parameter interval arsiran pada API GIS (GetArsStation4Weeks) untuk penarikan data 4 minggu (default 7, rentang 1 sampai 30). Biarkan nilai 7 untuk sinkronisasi standar.
+                Mengatur interval arsiran pada API GIS untuk tarikan data 4 minggu (bawaan 7, rentang 1 sampai 30). Biarkan 7 untuk sinkronisasi biasa.
               </p>
             </div>
           )}
@@ -320,14 +320,14 @@ export default function SyncModal({
                 onClick={handleSelectAll}
                 className="px-2 py-0.5 rounded border border-black bg-white hover:bg-[#FFE600] transition shadow-[1px_1px_0px_0px_#000]"
               >
-                PILIH SEMUA
+                Pilih semua
               </button>
               <button
                 type="button"
                 onClick={handleDeselectAll}
                 className="px-2 py-0.5 rounded border border-black bg-white hover:bg-slate-100 transition shadow-[1px_1px_0px_0px_#000]"
               >
-                RESET
+                Atur ulang
               </button>
             </div>
           </div>
@@ -365,10 +365,10 @@ export default function SyncModal({
         <div className="rounded-lg bg-[#E9D5FF] border-2 border-black p-3.5 flex items-center justify-between text-xs font-bold shadow-[3px_3px_0px_0px_#000]">
           <span className="flex items-center gap-1.5 uppercase font-black text-black">
             <Sparkles className="h-4 w-4" />
-            Estimasi Request API:
+            Perkiraan permintaan API:
           </span>
           <span className="font-black text-black bg-white border border-black px-2.5 py-1 rounded shadow-[2px_2px_0px_0px_#000]">
-            ~{estimatedRequests} requests (Window 28 hari)
+            Sekitar {estimatedRequests} permintaan (jendela 28 hari)
           </span>
         </div>
       </div>

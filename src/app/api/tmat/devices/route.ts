@@ -72,7 +72,7 @@ export async function POST(req: Request) {
 
     if (!companyCode || !deviceId || !deviceName || !estate || !block) {
       return NextResponse.json(
-        { error: "companyCode, deviceId, deviceName, estate, dan block wajib diisi." },
+        { error: "Kode perusahaan, ID perangkat, nama perangkat, estate, dan blok harus diisi." },
         { status: 400 }
       );
     }

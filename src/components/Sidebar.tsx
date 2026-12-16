@@ -39,12 +39,12 @@ type MenuItem = {
 
 const navigationConfig: MenuItem[] = [
   {
-    title: "Rainfall",
+    title: "Curah hujan",
     icon: CloudRain,
     color: "#93C5FD", // blue
     subMenus: [
-      { title: "Rainfall Data", href: "/rainfall/data", icon: Database },
-      { title: "Rainfall Map", href: "/rainfall/map", icon: Map },
+      { title: "Data curah hujan", href: "/rainfall/data", icon: Database },
+      { title: "Peta curah hujan", href: "/rainfall/map", icon: Map },
     ],
   },
   {
@@ -52,32 +52,32 @@ const navigationConfig: MenuItem[] = [
     icon: Waves,
     color: "#86EFAC", // green
     subMenus: [
-      { title: "TMAT Data", href: "/tmat/data", icon: Database },
-      { title: "TMAT Map", href: "/tmat/map", icon: Map },
+      { title: "Data TMAT", href: "/tmat/data", icon: Database },
+      { title: "Peta TMAT", href: "/tmat/map", icon: Map },
     ],
   },
   {
-    title: "Report",
+    title: "Laporan",
     icon: FileText,
     color: "#FBCFE8", // pink
     subMenus: [
-      { title: "Report IoT", href: "/report/iot", icon: Database },
+      { title: "Laporan IoT", href: "/report/iot", icon: Database },
     ],
   },
   {
-    title: "API Docs",
+    title: "Dokumentasi API",
     icon: Code2,
     color: "#C7D2FE", // indigo
     href: "/api-docs",
   },
   {
-    title: "Setting",
+    title: "Pengaturan",
     icon: Settings,
     color: "#FED7AA", // orange
     subMenus: [
       { title: "Sinkronisasi data", href: "/setting/sync", icon: RefreshCw },
       { title: "Koordinat stasiun", href: "/setting/stations", icon: MapPin },
-      { title: "Device TMAT", href: "/setting/tmat-devices", icon: Radio },
+      { title: "Perangkat TMAT", href: "/setting/tmat-devices", icon: Radio },
       { title: "Batas GeoJSON", href: "/setting/boundaries", icon: Layers },
       { title: "Konfigurasi sistem", href: "/setting/config", icon: Sliders },
     ],
@@ -125,15 +125,15 @@ const statusBadgeConfig: Record<
   { label: string; className: string }
 > = {
   loading: {
-    label: "MEMERIKSA...",
+    label: "Memeriksa...",
     className: "bg-[#FEF08A] text-black",
   },
   connected: {
-    label: "CONNECTED",
+    label: "Terhubung",
     className: "bg-[#86EFAC] text-black",
   },
   error: {
-    label: "OFFLINE",
+    label: "Terputus",
     className: "bg-[#FFD1D1] text-black",
   },
 };
@@ -288,7 +288,7 @@ export default function Sidebar() {
             <Radio className="h-5 w-5" />
           </div>
           <span className="font-black text-base uppercase tracking-tight text-black">
-            IoT TELEMETRY
+            Telemetri IoT
           </span>
         </div>
         <button
@@ -332,7 +332,7 @@ export default function Sidebar() {
                   IoT PORTAL
                 </div>
                 <div className="text-[10px] font-black uppercase text-black/70 tracking-widest mt-1">
-                  Telemetry GIS System
+                  Sistem telemetri GIS
                 </div>
               </div>
             </Link>
@@ -442,7 +442,7 @@ export default function Sidebar() {
               <div className="flex items-center justify-between uppercase text-black border-b border-black/15 pb-1">
                 <div className="flex items-center gap-1.5">
                   <Sparkles className="h-3.5 w-3.5 text-black" />
-                  Status Sistem
+                  Status sistem
                 </div>
                 <span
                   className={`${statusBadgeConfig[statusState].className} border border-black px-1.5 py-0.5 rounded text-[11px] font-black tracking-wider`}
@@ -454,14 +454,14 @@ export default function Sidebar() {
               {statusState === "error" && (
                 <div className="flex items-center justify-between gap-2 bg-[#FFD1D1]/70 rounded-lg px-2 py-1.5 border border-black/40 text-[10px]">
                   <span className="font-bold text-black">
-                    Gagal memuat status sistem
+                    Status sistem belum bisa dimuat
                   </span>
                   <button
                     type="button"
                     onClick={handleRetryStatus}
                     className="shrink-0 px-2 py-0.5 rounded border border-black bg-white hover:bg-[#FFE600] text-[10px] font-black text-black uppercase tracking-wide transition cursor-pointer"
                   >
-                    Coba Lagi
+                    Coba lagi
                   </button>
                 </div>
               )}
@@ -482,7 +482,7 @@ export default function Sidebar() {
                 <div className="flex items-center justify-between text-[10px] text-slate-700 font-semibold pt-0.5 border-t border-black/10">
                   <span className="flex items-center gap-1 text-slate-700">
                     <Clock className="h-2.5 w-2.5" />
-                    Last Sync:
+                    Sinkron terakhir:
                   </span>
                   <span
                     className="font-mono text-black font-bold"
@@ -504,7 +504,7 @@ export default function Sidebar() {
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="flex items-center gap-1 text-slate-800 font-bold">
                     <Radio className="h-3 w-3 text-emerald-700" />
-                    TMAT (Sensor):
+                    TMAT (sensor):
                   </span>
                   <span className="font-mono font-black text-black">
                     {statusState === "connected" && statusData
@@ -515,7 +515,7 @@ export default function Sidebar() {
                 <div className="flex items-center justify-between text-[10px] text-slate-700 font-semibold pt-0.5 border-t border-black/10">
                   <span className="flex items-center gap-1 text-slate-700">
                     <Clock className="h-2.5 w-2.5" />
-                    Last Sync:
+                    Sinkron terakhir:
                   </span>
                   <span
                     className="font-mono text-black font-bold"

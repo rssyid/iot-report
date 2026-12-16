@@ -255,14 +255,14 @@ export default function ReportIotPage() {
       });
 
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Gagal mengupdate konfigurasi blok");
+      if (!res.ok) throw new Error(json.error || "Pengaturan blok belum bisa disimpan. Coba lagi.");
 
       const refreshRes = await fetch(
         `/api/report/iot?companyCode=${companyCode}&weeksCount=${weeksCount}&_t=${Date.now()}`
       );
       const refreshJson = await refreshRes.json();
       if (!refreshRes.ok) {
-        throw new Error(refreshJson.error || "Gagal memuat ulang data blok yang diperbarui");
+        throw new Error(refreshJson.error || "Data blok yang baru diubah belum bisa dimuat ulang. Coba segarkan halaman.");
       }
 
       if (refreshJson.weeks) setWeeks(refreshJson.weeks);
@@ -280,10 +280,10 @@ export default function ReportIotPage() {
       if (refreshJson.availableDevices) setAvailableDevices(refreshJson.availableDevices);
 
       setEditingBlock(null);
-      setSaveSuccessMsg(`Konfigurasi blok ${editEstate} ${editBlock} berhasil diperbarui. Nilai telemetri mingguan telah dihitung ulang!`);
+      setSaveSuccessMsg(`Pengaturan blok ${editEstate} ${editBlock} sudah diperbarui. Nilai mingguan sudah dihitung ulang.`);
       setTimeout(() => setSaveSuccessMsg(null), 4000);
     } catch (err: any) {
-      setModalError(err?.message || "Terjadi kesalahan saat mengupdate blok");
+      setModalError(err?.message || "Pengaturan blok belum bisa disimpan. Coba lagi.");
     } finally {
       setIsUpdatingBlock(false);
     }
@@ -298,7 +298,7 @@ export default function ReportIotPage() {
       const url = `/api/report/iot?companyCode=${companyCode}&weeksCount=${weeksCount}&_t=${Date.now()}`;
       const res = await fetch(url);
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Gagal memuat data laporan");
+      if (!res.ok) throw new Error(json.error || "Data laporan belum bisa dimuat. Coba lagi sebentar lagi.");
 
       if (json.weeks) setWeeks(json.weeks);
       if (json.blocks) setBlocks(json.blocks);
@@ -307,7 +307,7 @@ export default function ReportIotPage() {
       if (json.availableDevices) setAvailableDevices(json.availableDevices);
       setHasUnsavedChanges(false);
     } catch (err: any) {
-      setFetchError(err?.message || "Gagal memuat data laporan");
+      setFetchError(err?.message || "Data laporan belum bisa dimuat. Periksa koneksi, lalu coba lagi.");
     } finally {
       setIsLoading(false);
     }
@@ -409,14 +409,14 @@ export default function ReportIotPage() {
       });
 
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Gagal menyimpan laporan");
+      if (!res.ok) throw new Error(json.error || "Perubahan laporan belum bisa disimpan. Coba lagi.");
 
       setHasUnsavedChanges(false);
-      setSaveSuccessMsg("Perubahan laporan berhasil disimpan!");
+      setSaveSuccessMsg("Perubahan laporan sudah disimpan.");
       setTimeout(() => setSaveSuccessMsg(null), 3000);
       return true;
     } catch (err: any) {
-      setActionError(err?.message || "Gagal menyimpan laporan");
+      setActionError(err?.message || "Perubahan laporan belum bisa disimpan. Coba lagi.");
       return false;
     } finally {
       setIsSaving(false);
@@ -468,14 +468,14 @@ export default function ReportIotPage() {
       });
 
       const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Gagal menambah blok");
+      if (!res.ok) throw new Error(json.error || "Blok baru belum bisa ditambahkan. Coba lagi.");
 
       const refreshRes = await fetch(
         `/api/report/iot?companyCode=${companyCode}&weeksCount=${weeksCount}&_t=${Date.now()}`
       );
       const refreshJson = await refreshRes.json();
       if (!refreshRes.ok) {
-        throw new Error(refreshJson.error || "Gagal memuat data blok baru");
+        throw new Error(refreshJson.error || "Data blok baru belum bisa dimuat. Coba segarkan halaman.");
       }
 
       if (refreshJson.weeks) setWeeks(refreshJson.weeks);
@@ -492,7 +492,7 @@ export default function ReportIotPage() {
 
       setIsAddModalOpen(false);
     } catch (err: any) {
-      setModalError(err?.message || "Gagal menambah blok");
+      setModalError(err?.message || "Blok baru belum bisa ditambahkan. Coba lagi.");
     } finally {
       setIsSaving(false);
     }
@@ -514,11 +514,11 @@ export default function ReportIotPage() {
       const res = await fetch(`/api/report/iot?id=${id}`, {
         method: "DELETE",
       });
-      if (!res.ok) throw new Error("Gagal menghapus blok");
+      if (!res.ok) throw new Error("Blok belum bisa dihapus. Coba lagi.");
       setBlocks((prev) => prev.filter((b) => b.id !== id));
       setDeleteTarget(null);
     } catch (err: any) {
-      setActionError(err?.message || "Gagal menghapus blok");
+      setActionError(err?.message || "Blok belum bisa dihapus. Coba lagi.");
       setDeleteTarget(null);
     } finally {
       setIsDeletingBlock(false);
@@ -847,8 +847,8 @@ export default function ReportIotPage() {
   return (
     <div className="min-h-screen max-w-[100vw] overflow-x-clip">
       <PageHeader
-        title="REPORT IOT"
-        subtitle="Monitoring mingguan water management per blok, evaluasi dinamika fluktuasi air, dan tracking progress perbaikan."
+        title="Laporan IoT"
+        subtitle="Pantau tinggi muka air tanah dan curah hujan tiap blok setiap minggu, lalu catat kemajuan perbaikannya."
         icon={<FileText className="h-5 w-5" />}
         iconBg="#FBCFE8"
         actions={
@@ -858,7 +858,7 @@ export default function ReportIotPage() {
               onClick={handleRefreshClick}
               disabled={isLoading}
               className="px-3 py-2 border-2 border-black rounded-xl bg-white hover:bg-[#FFE600] font-black text-xs text-black shadow-[2px_2px_0px_0px_#000] active:enabled:translate-x-[1px] active:enabled:translate-y-[1px] active:enabled:shadow-none flex items-center gap-1.5 disabled:opacity-50 transition"
-              title="Segarkan Data Dari Database"
+              title="Muat ulang data dari database"
             >
               <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin motion-reduce:animate-none" : ""}`} />
               <span className="hidden sm:inline">Segarkan</span>
@@ -871,7 +871,7 @@ export default function ReportIotPage() {
               className="px-3.5 py-2 border-2 border-black rounded-xl bg-[#00E599] hover:bg-emerald-300 text-black font-black text-xs uppercase shadow-[2.5px_2.5px_0px_0px_#000] active:enabled:translate-x-[1px] active:enabled:translate-y-[1px] active:enabled:shadow-none flex items-center gap-1.5 disabled:opacity-50 transition"
             >
               <Download className="h-4 w-4" />
-              <span className="hidden sm:inline">Export Excel (.xlsx)</span>
+              <span className="hidden sm:inline">Unduh Excel (.xlsx)</span>
             </button>
 
             <button
@@ -883,7 +883,7 @@ export default function ReportIotPage() {
               className="px-4 py-2 border-2 border-black rounded-xl bg-white hover:bg-[#FFE600] text-black font-black text-xs uppercase shadow-[2.5px_2.5px_0px_0px_#000] active:enabled:translate-x-[1px] active:enabled:translate-y-[1px] active:enabled:shadow-none flex items-center gap-1.5 transition"
             >
               <Plus className="h-4 w-4 stroke-[3]" />
-              <span>Tambah Blok Pantauan</span>
+              <span>Tambah blok pantauan</span>
             </button>
 
             <button
@@ -897,7 +897,7 @@ export default function ReportIotPage() {
               }`}
             >
               <Save className="h-4 w-4 stroke-[2.5]" />
-              <span>{isSaving ? "Menyimpan..." : "Simpan Perubahan"}</span>
+              <span>{isSaving ? "Menyimpan..." : "Simpan perubahan"}</span>
             </button>
           </>
         }
@@ -920,9 +920,9 @@ export default function ReportIotPage() {
           <div className="max-w-7xl mx-auto">
             <InlineAlert
               variant="error"
-              title="Gagal Memuat Data Laporan"
+              title="Data laporan belum bisa dimuat"
               message={fetchError}
-              action={{ label: "Coba Lagi", onClick: () => void loadReportData() }}
+              action={{ label: "Coba lagi", onClick: () => void loadReportData() }}
               onDismiss={() => setFetchError(null)}
             />
           </div>
@@ -946,11 +946,11 @@ export default function ReportIotPage() {
             <div className="flex items-center gap-3">
               <label htmlFor="report-company-select" className="text-xs font-black uppercase text-slate-700 flex items-center gap-1.5">
                 <Building2 className="h-4 w-4 text-slate-700" />
-                Company:
+                Perusahaan:
               </label>
               <select
                 id="report-company-select"
-                aria-label="Pilih Company"
+                aria-label="Pilih perusahaan"
                 value={companyCode}
                 onChange={(e) => handleCompanyChange(e.target.value)}
                 className="bg-white border-2 border-black rounded-xl px-3.5 py-2 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] focus:bg-[#FFF385]"
@@ -967,7 +967,7 @@ export default function ReportIotPage() {
             <div className="flex items-center gap-2">
               <span className="text-xs font-black uppercase text-slate-700 mr-1 flex items-center gap-1">
                 <Sliders className="h-3.5 w-3.5" />
-                Rentang Mingguan:
+                Rentang mingguan:
               </span>
               {[4, 8, 12].map((num) => (
                 <button
@@ -980,7 +980,7 @@ export default function ReportIotPage() {
                       : "bg-white text-black hover:bg-[#F4F0EA] shadow-[1px_1px_0px_0px_#000]"
                   }`}
                 >
-                  {num} Minggu
+                  {num} minggu
                 </button>
               ))}
             </div>
@@ -1000,7 +1000,7 @@ export default function ReportIotPage() {
                     ? "bg-[#00E599] text-black border-black shadow-[1.5px_1.5px_0px_0px_#000]"
                     : "bg-slate-100 text-slate-700 border-black/60 line-through shadow-none"
                 }`}
-                title={showWil ? "Klik untuk sembunyikan kolom WIL" : "Klik untuk tampilkan kolom WIL"}
+                title={showWil ? "Sembunyikan kolom WIL" : "Tampilkan kolom WIL"}
               >
                 {showWil ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3 text-slate-700" />}
                 WIL
@@ -1015,7 +1015,7 @@ export default function ReportIotPage() {
                     ? "bg-[#00E599] text-black border-black shadow-[1.5px_1.5px_0px_0px_#000]"
                     : "bg-slate-100 text-slate-700 border-black/60 line-through shadow-none"
                 }`}
-                title={showStatusTanam ? "Klik untuk sembunyikan kolom STATUS TANAM" : "Klik untuk tampilkan kolom STATUS TANAM"}
+                title={showStatusTanam ? "Sembunyikan kolom STATUS TANAM" : "Tampilkan kolom STATUS TANAM"}
               >
                 {showStatusTanam ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3 text-slate-700" />}
                 STATUS TANAM
@@ -1030,7 +1030,7 @@ export default function ReportIotPage() {
                     ? "bg-[#00E599] text-black border-black shadow-[1.5px_1.5px_0px_0px_#000]"
                     : "bg-slate-100 text-slate-700 border-black/60 line-through shadow-none"
                 }`}
-                title={showIdl ? "Klik untuk sembunyikan kolom IDL" : "Klik untuk tampilkan kolom IDL"}
+                title={showIdl ? "Sembunyikan kolom IDL" : "Tampilkan kolom IDL"}
               >
                 {showIdl ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3 text-slate-700" />}
                 IDL
@@ -1042,12 +1042,12 @@ export default function ReportIotPage() {
               {hasUnsavedChanges ? (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded border border-black bg-[#FFF385] text-black text-[11px] font-black">
                   <AlertCircle className="h-3.5 w-3.5" />
-                  Ada perubahan belum disimpan
+                  Perubahan belum disimpan
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded border border-black bg-[#86EFAC] text-black text-[11px] font-bold">
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  Data tersimpan
+                  Semua perubahan tersimpan
                 </span>
               )}
             </div>
@@ -1062,7 +1062,7 @@ export default function ReportIotPage() {
               <div className="flex items-center justify-between">
                 <span className="text-xs font-black uppercase tracking-tight text-black flex items-center gap-1.5">
                   <Layers className="h-3.5 w-3.5 text-black" />
-                  Klasifikasi Warna TMAT (Kedalaman Air Tanah):
+                  Warna status TMAT (kedalaman air tanah):
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
@@ -1096,20 +1096,20 @@ export default function ReportIotPage() {
             <div className="p-4 space-y-2">
               <span className="text-xs font-black uppercase tracking-tight text-black flex items-center gap-1.5">
                 <Info className="h-3.5 w-3.5 text-black" />
-                Kriteria Dinamika Selisih Mingguan (Minggu Ini vs Lalu):
+                Aturan warna selisih mingguan (minggu ini dan lalu):
               </span>
               <div className="grid grid-cols-3 gap-2 text-[10px] font-bold">
                 <div className="p-1.5 rounded border border-black bg-[#DC2626] text-white text-center">
-                  <span className="block font-black">Terlalu Cepat (Merah)</span>
-                  <span>TMAT &gt; 45 &amp; Turun &gt; 7cm</span>
+                  <span className="block font-black">Terlalu cepat (merah)</span>
+                  <span>TMAT di atas 45 cm dan turun di atas 7 cm</span>
                 </div>
                 <div className="p-1.5 rounded border border-black bg-[#FFE600] text-black text-center">
-                  <span className="block font-black">Terlalu Lambat (Kuning)</span>
-                  <span>TMAT &le; 45 &amp; Turun lambat (1 s.d 7 cm)</span>
+                  <span className="block font-black">Terlalu lambat (kuning)</span>
+                  <span>TMAT hingga 45 cm dan turun 1 sampai 7 cm</span>
                 </div>
                 <div className="p-1.5 rounded border border-black bg-[#22C55E] text-black text-center">
-                  <span className="block font-black">Normal (Hijau)</span>
-                  <span>Dinamika seimbang</span>
+                  <span className="block font-black">Normal (hijau)</span>
+                  <span>Perubahan seimbang</span>
                 </div>
               </div>
             </div>
@@ -1478,7 +1478,7 @@ export default function ReportIotPage() {
           <div className="p-3 bg-[#F4F0EA] border-t border-black flex flex-wrap items-center justify-between text-xs font-bold text-slate-700">
             <span>Menampilkan {blocks.length} blok pantauan ({companyCode})</span>
             <span className="text-[11px] text-slate-600">
-              * Nilai TMAT dibaca setiap hari Selasa jam 07:00 WIB (atau terdekat). Nilai CH adalah total mm mingguan.
+              Nilai TMAT dibaca setiap Selasa pukul 07.00 WIB atau jam terdekat. Nilai CH adalah total curah hujan mingguan (mm).
             </span>
           </div>
         </PanelCard>
@@ -1493,7 +1493,7 @@ export default function ReportIotPage() {
             setIsAddModalOpen(false);
           }
         }}
-        title={`Tambah Blok Pantauan Baru (${companyCode})`}
+        title={`Tambah blok pantauan baru (${companyCode})`}
         icon={<Plus className="h-5 w-5" />}
         headerBg="#86EFAC"
         maxWidth="xl"
@@ -1554,7 +1554,7 @@ export default function ReportIotPage() {
           <div className="grid grid-cols-3 gap-3">
             <div>
               <label htmlFor={`${addFormId}-status-tanam`} className="block text-xs font-black uppercase text-slate-700 mb-1">
-                Status Tanam
+                Status tanam
               </label>
               <select
                 id={`${addFormId}-status-tanam`}
@@ -1585,7 +1585,7 @@ export default function ReportIotPage() {
             </div>
             <div>
               <label htmlFor={`${addFormId}-tgl-survey`} className="block text-xs font-black uppercase text-slate-700 mb-1">
-                Tgl Survey
+                Tanggal survei
               </label>
               <input
                 id={`${addFormId}-tgl-survey`}
@@ -1600,12 +1600,12 @@ export default function ReportIotPage() {
           {/* Station & Device Selection */}
           <div className="p-3 bg-[#F4F0EA] border-2 border-black rounded-xl space-y-3">
             <span className="text-[11px] font-black uppercase text-slate-800 block">
-              Penghubung Sensor IoT (Curah Hujan &amp; TMAT)
+              Hubungkan sensor IoT (curah hujan dan TMAT)
             </span>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor={`${addFormId}-rain-station`} className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
-                  Stasiun Ombrometer (CH)
+                  Stasiun ombrometer (CH)
                 </label>
                 <select
                   id={`${addFormId}-rain-station`}
@@ -1613,9 +1613,9 @@ export default function ReportIotPage() {
                   onChange={(e) => setNewRainStationId(e.target.value)}
                   className="w-full px-2.5 py-1.5 border-2 border-black rounded-lg text-xs font-bold bg-white focus:bg-[#FFF385]"
                 >
-                  <option value="">-- Tanpa Stasiun Curah Hujan --</option>
+                  <option value="">-- Tanpa stasiun curah hujan --</option>
                   {Object.entries(groupedStations).map(([estateName, sList]) => (
-                    <optgroup key={estateName} label={`ESTATE / WILAYAH: ${estateName}`}>
+                    <optgroup key={estateName} label={`Estate atau wilayah: ${estateName}`}>
                       {sList.map((s) => (
                         <option key={s.id} value={s.id}>
                           {s.stationId} {s.location ? `(${s.location})` : ""}
@@ -1628,7 +1628,7 @@ export default function ReportIotPage() {
 
               <div>
                 <label htmlFor={`${addFormId}-tmat-device`} className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
-                  Sensor Piezometer (TMAT)
+                  Sensor piezometer (TMAT)
                 </label>
                 <select
                   id={`${addFormId}-tmat-device`}
@@ -1636,9 +1636,9 @@ export default function ReportIotPage() {
                   onChange={(e) => setNewTmatDeviceId(e.target.value)}
                   className="w-full px-2.5 py-1.5 border-2 border-black rounded-lg text-xs font-bold bg-white focus:bg-[#FFF385]"
                 >
-                  <option value="">-- Tanpa Sensor TMAT --</option>
+                  <option value="">-- Tanpa sensor TMAT --</option>
                   {Object.entries(groupedDevices).map(([estateName, dList]) => (
-                    <optgroup key={estateName} label={`ESTATE: ${estateName}`}>
+                    <optgroup key={estateName} label={`Estate: ${estateName}`}>
                       {dList.map((d) => (
                         <option key={d.id} value={d.id}>
                           ID: {d.deviceId} | {d.estate}-{d.block} ({d.deviceName})
@@ -1669,27 +1669,27 @@ export default function ReportIotPage() {
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label htmlFor={`${addFormId}-last-week`} className="block text-xs font-black uppercase text-slate-700 mb-1">
-                  Last Week
+                  Minggu lalu
                 </label>
                 <input
                   id={`${addFormId}-last-week`}
                   type="text"
                   value={newProgressLast}
                   onChange={(e) => setNewProgressLast(e.target.value)}
-                  placeholder="0-100% (100 = Done)"
+                  placeholder="0 sampai 100% (100 = selesai)"
                   className="w-full px-2 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold text-center focus:bg-[#FFF385]"
                 />
               </div>
               <div>
                 <label htmlFor={`${addFormId}-this-week`} className="block text-xs font-black uppercase text-slate-700 mb-1">
-                  This Week
+                  Minggu ini
                 </label>
                 <input
                   id={`${addFormId}-this-week`}
                   type="text"
                   value={newProgressThis}
                   onChange={(e) => setNewProgressThis(e.target.value)}
-                  placeholder="0-100% (100 = Done)"
+                  placeholder="0 sampai 100% (100 = selesai)"
                   className="w-full px-2 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold text-center focus:bg-[#FFF385]"
                 />
               </div>
@@ -1712,14 +1712,14 @@ export default function ReportIotPage() {
 
           <div>
             <label htmlFor={`${addFormId}-target-plan`} className="block text-xs font-black uppercase text-slate-700 mb-1">
-              Target Plan
+              Rencana target
             </label>
             <textarea
               id={`${addFormId}-target-plan`}
               rows={2}
               value={newTargetPlan}
               onChange={(e) => setNewTargetPlan(e.target.value)}
-              placeholder="1. [Done] W1 Feb 26&#10;2. WIP"
+              placeholder="1. Selesai W1 Feb 26&#10;2. Dalam pengerjaan"
               className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold focus:bg-[#FFF385]"
             />
           </div>
@@ -1742,7 +1742,7 @@ export default function ReportIotPage() {
               disabled={isSaving}
               className="px-5 py-2 border-2 border-black rounded-xl bg-[#00E599] text-black font-black text-xs uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-emerald-300 disabled:opacity-50"
             >
-              {isSaving ? "Menyimpan..." : "Tambahkan Blok"}
+              {isSaving ? "Menyimpan..." : "Tambahkan blok"}
             </button>
           </div>
         </form>
@@ -1759,8 +1759,8 @@ export default function ReportIotPage() {
         }}
         title={
           editingBlock
-            ? `Edit Pengaturan Blok & Sensor IoT (${editingBlock.estate} ${editingBlock.block} | Wilayah ${editingBlock.wilayah})`
-            : "Edit Pengaturan Blok & Sensor IoT"
+            ? `Ubah pengaturan blok dan sensor IoT (${editingBlock.estate} ${editingBlock.block} | Wilayah ${editingBlock.wilayah})`
+            : "Ubah pengaturan blok dan sensor IoT"
         }
         icon={<SlidersHorizontal className="h-5 w-5" />}
         headerBg="#FFE600"
@@ -1780,7 +1780,7 @@ export default function ReportIotPage() {
             <div className="p-3 bg-[#FFF385]/70 border-2 border-black rounded-xl text-xs font-bold text-black flex items-start gap-2.5">
               <Info className="h-4 w-4 text-black shrink-0 mt-0.5" />
               <span>
-                Mengubah stasiun curah hujan atau sensor TMAT akan langsung menghitung ulang seluruh nilai telemetri mingguan (W1 s.d {weeks.length > 0 ? `W${weeks[weeks.length - 1].week}` : "akhir"}) di baris ini.
+                Kalau kamu mengganti stasiun curah hujan atau sensor TMAT, semua nilai mingguan (W1 sampai {weeks.length > 0 ? `W${weeks[weeks.length - 1].week}` : "akhir"}) pada baris ini akan dihitung ulang.
               </span>
             </div>
 
@@ -1811,7 +1811,7 @@ export default function ReportIotPage() {
                   required
                   value={editEstate}
                   onChange={(e) => setEditEstate(e.target.value)}
-                  placeholder="Contoh: MERANTI"
+                  placeholder="misalnya MERANTI"
                   className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold uppercase focus:bg-[#FFF385]"
                 />
               </div>
@@ -1825,7 +1825,7 @@ export default function ReportIotPage() {
                   required
                   value={editBlock}
                   onChange={(e) => setEditBlock(e.target.value)}
-                  placeholder="Contoh: 7103"
+                  placeholder="misalnya 7103"
                   className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold uppercase focus:bg-[#FFF385]"
                 />
               </div>
@@ -1835,7 +1835,7 @@ export default function ReportIotPage() {
             <div className="grid grid-cols-3 gap-3">
               <div>
                 <label htmlFor={`${editFormId}-status-tanam`} className="block text-xs font-black uppercase text-slate-700 mb-1">
-                  Status Tanam
+                  Status tanam
                 </label>
                 <select
                   id={`${editFormId}-status-tanam`}
@@ -1866,7 +1866,7 @@ export default function ReportIotPage() {
               </div>
               <div>
                 <label htmlFor={`${editFormId}-tgl-survey`} className="block text-xs font-black uppercase text-slate-700 mb-1">
-                  Tgl Survey
+                  Tanggal survei
                 </label>
                 <input
                   id={`${editFormId}-tgl-survey`}
@@ -1883,10 +1883,10 @@ export default function ReportIotPage() {
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-black uppercase text-slate-800 flex items-center gap-1.5">
                   <Radio className="h-4 w-4 text-blue-700" />
-                  Penghubung Stasiun &amp; Sensor IoT
+                  Hubungkan stasiun dan sensor IoT
                 </span>
                 <span className="text-[10px] font-bold text-slate-700">
-                  Dikelompokkan per Estate
+                  Dikelompokkan per estate
                 </span>
               </div>
 
@@ -1895,7 +1895,7 @@ export default function ReportIotPage() {
                 <div>
                   <label htmlFor={`${editFormId}-rain-station`} className="block text-[11px] font-black uppercase text-slate-700 mb-1 flex items-center gap-1.5">
                     <CloudRain className="h-3.5 w-3.5 text-sky-700" />
-                    Stasiun Ombrometer (Curah Hujan Mingguan):
+                    Stasiun ombrometer (curah hujan mingguan):
                   </label>
                   <select
                     id={`${editFormId}-rain-station`}
@@ -1903,9 +1903,9 @@ export default function ReportIotPage() {
                     onChange={(e) => setEditRainStationId(e.target.value)}
                     className="w-full px-3 py-2 border-2 border-black rounded-xl text-xs font-bold bg-white focus:bg-[#FFF385]"
                   >
-                    <option value="">-- Tanpa Stasiun Curah Hujan --</option>
+                    <option value="">-- Tanpa stasiun curah hujan --</option>
                     {Object.entries(groupedStations).map(([estateName, sList]) => (
-                      <optgroup key={estateName} label={`ESTATE / WILAYAH: ${estateName}`}>
+                      <optgroup key={estateName} label={`Estate atau wilayah: ${estateName}`}>
                         {sList.map((s) => (
                           <option key={s.id} value={s.id}>
                             {s.stationId} {s.location ? `(${s.location})` : ""}
@@ -1915,7 +1915,7 @@ export default function ReportIotPage() {
                     ))}
                   </select>
                   <p className="text-[10px] font-semibold text-slate-600 mt-1">
-                    Data CH mingguan akan otomatis dijumlahkan (sum mm) dari stasiun ini.
+                    Data CH mingguan dijumlahkan otomatis (mm) dari stasiun ini.
                   </p>
                 </div>
 
@@ -1923,7 +1923,7 @@ export default function ReportIotPage() {
                 <div>
                   <label htmlFor={`${editFormId}-tmat-device`} className="block text-[11px] font-black uppercase text-slate-700 mb-1 flex items-center gap-1.5">
                     <Radio className="h-3.5 w-3.5 text-emerald-700" />
-                    Sensor Piezometer (TMAT Tiap Selasa 07:00):
+                    Sensor piezometer (TMAT tiap Selasa 07.00 WIB):
                   </label>
                   <select
                     id={`${editFormId}-tmat-device`}
@@ -1931,9 +1931,9 @@ export default function ReportIotPage() {
                     onChange={(e) => setEditTmatDeviceId(e.target.value)}
                     className="w-full px-3 py-2 border-2 border-black rounded-xl text-xs font-bold bg-white focus:bg-[#FFF385]"
                   >
-                    <option value="">-- Tanpa Sensor TMAT --</option>
+                    <option value="">-- Tanpa sensor TMAT --</option>
                     {Object.entries(groupedDevices).map(([estateName, dList]) => (
-                      <optgroup key={estateName} label={`ESTATE: ${estateName}`}>
+                      <optgroup key={estateName} label={`Estate: ${estateName}`}>
                         {dList.map((d) => (
                           <option key={d.id} value={d.id}>
                             ID: {d.deviceId} | {d.estate}-{d.block} ({d.deviceName})
@@ -1943,7 +1943,7 @@ export default function ReportIotPage() {
                     ))}
                   </select>
                   <p className="text-[10px] font-semibold text-slate-600 mt-1">
-                    Data TMAT akan ditarik dari sensor ini tiap hari Selasa jam 07:00 (atau jam terdekat) dan laju selisih mingguan dihitung otomatis.
+                    Data TMAT diambil dari sensor ini setiap Selasa pukul 07.00 WIB atau jam terdekat, lalu selisih mingguannya dihitung otomatis.
                   </p>
                 </div>
               </div>
@@ -1986,12 +1986,12 @@ export default function ReportIotPage() {
                 {isUpdatingBlock ? (
                   <>
                     <RefreshCw className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
-                    Menghitung Ulang...
+                    Menghitung ulang...
                   </>
                 ) : (
                   <>
                     <Save className="h-3.5 w-3.5" />
-                    Simpan &amp; Hitung Ulang
+                    Simpan dan hitung ulang
                   </>
                 )}
               </button>
@@ -2004,11 +2004,11 @@ export default function ReportIotPage() {
       <ConfirmDialog
         isOpen={Boolean(pendingAction)}
         onClose={() => setPendingAction(null)}
-        title="Perubahan Belum Disimpan"
-        message="Ada perubahan inline pada tabel yang belum disimpan. Simpan perubahan terlebih dahulu atau buang perubahan sebelum melanjutkan?"
+        title="Perubahan belum disimpan"
+        message="Kamu mengubah tabel tetapi belum menyimpannya. Simpan perubahan dulu, atau buang perubahan?"
         cancelLabel="Batal"
         secondaryAction={{
-          label: "Buang Perubahan",
+          label: "Buang perubahan",
           variant: "danger",
           onClick: () => {
             if (!pendingAction) return;
@@ -2018,7 +2018,7 @@ export default function ReportIotPage() {
             executePendingAction(action);
           },
         }}
-        confirmLabel={isSaving ? "Menyimpan..." : "Simpan Dulu"}
+        confirmLabel={isSaving ? "Menyimpan..." : "Simpan dulu"}
         confirmVariant="primary"
         isLoading={isSaving}
         onConfirm={async () => {
@@ -2036,19 +2036,19 @@ export default function ReportIotPage() {
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        title="Konfirmasi Hapus Blok"
+        title="Hapus blok pantauan"
         message={
           deleteTarget ? (
             <>
-              Hapus blok <span className="font-black">{deleteTarget.blockName}</span> dari laporan pemantauan{" "}
-              <span className="font-black">{companyCode}</span>?
+              Hapus blok <span className="font-black">{deleteTarget.blockName}</span> dari laporan{" "}
+              <span className="font-black">{companyCode}</span>? Baris ini akan hilang dari laporan dan tidak bisa dikembalikan.
             </>
           ) : (
             ""
           )
         }
         cancelLabel="Batal"
-        confirmLabel={isDeletingBlock ? "Menghapus..." : "Hapus Blok"}
+        confirmLabel={isDeletingBlock ? "Menghapus..." : "Hapus blok"}
         confirmVariant="danger"
         isLoading={isDeletingBlock}
         onConfirm={confirmDeleteBlock}

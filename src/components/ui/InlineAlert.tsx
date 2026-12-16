@@ -94,7 +94,7 @@ export function InlineAlert({
             <button
               type="button"
               onClick={onDismiss}
-              aria-label="Tutup notifikasi"
+              aria-label="Tutup pemberitahuan"
               className="flex h-6 w-6 items-center justify-center rounded-md border-2 border-black bg-white text-black hover:bg-[#FF6BB5] transition"
             >
               <X className="h-3.5 w-3.5 stroke-[2.5]" />

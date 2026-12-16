@@ -45,7 +45,7 @@ export function sanitizeAndValidateGeoJson(input: any): SanitizeResult {
   }
 
   if (!data || typeof data !== "object") {
-    throw new Error("Data GeoJSON bukan objek yang valid");
+    throw new Error("Isi file GeoJSON tidak bisa dibaca sebagai objek.");
   }
 
   let isReprojected = false;

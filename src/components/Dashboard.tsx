@@ -428,7 +428,7 @@ export default function Dashboard() {
         const failedRes = !sumRes.ok ? sumRes : !dailyRes.ok ? dailyRes : weeklyRes;
         const errJson = await failedRes.json().catch(() => null);
         throw new Error(
-          errJson?.error || `Gagal mengambil data (${failedRes.status})`
+          errJson?.error || `Server belum bisa mengirim data (kode ${failedRes.status}). Coba lagi sebentar lagi.`
         );
       }
 
@@ -454,7 +454,7 @@ export default function Dashboard() {
     } catch (err: unknown) {
       console.error("Error loading dashboard data:", err);
       const msg = err instanceof Error ? err.message : String(err);
-      setFetchError(`Gagal memuat data curah hujan: ${msg}`);
+      setFetchError(`Data curah hujan belum bisa dimuat (${msg}). Ini bukan kesalahanmu. Coba lagi sebentar lagi.`);
     } finally {
       if (!silent) {
         setIsLoading(false);
@@ -589,8 +589,8 @@ export default function Dashboard() {
     <div className="min-h-screen pb-16 text-black">
       {/* Neobrutalism Top Navbar */}
       <PageHeader
-        title="Rainfall Data"
-        subtitle="Pemantauan Curah Hujan Harian & Mingguan"
+        title="Data curah hujan"
+        subtitle="Pemantauan curah hujan harian dan mingguan"
         icon={<CloudRain className="h-6 w-6 stroke-[2.5]" />}
         iconBg="#FFE600"
         actions={
@@ -619,18 +619,18 @@ export default function Dashboard() {
               <div>
                 <div className="flex items-center gap-2">
                   <span className="bg-[#DC2626] text-white border border-black text-[10px] font-black uppercase px-2 py-0.5 rounded">
-                    Peringatan Update Data
+                    Data belum diperbarui
                   </span>
                   <span className="text-[11px] font-black text-black uppercase">
-                    Target Data: {format(yesterdayDate, "dd-MM-yyyy")}
+                    Tanggal data: {format(yesterdayDate, "dd-MM-yyyy")}
                   </span>
                 </div>
                 <h3 className="text-sm font-black uppercase text-black tracking-tight mt-1">
-                  Data Curah Hujan Kemarin ({format(yesterdayDate, "dd MMMM yyyy")}) Belum Tersedia!
+                  Data curah hujan kemarin ({format(yesterdayDate, "dd MMMM yyyy")}) belum tersedia
                 </h3>
                 <p className="text-xs font-bold text-slate-800 mt-0.5">
-                  Pengamatan curah hujan 24 jam (periode 07:00 kemarin s/d 07:00 hari ini) belum tercatat. Data terakhir yang tersedia di sistem adalah tanggal{" "}
-                  <strong>{summary.latestObservedDate || "Belum ada"}</strong>.
+                  Pengamatan 24 jam (07:00 kemarin sampai 07:00 hari ini) belum tercatat. Data terakhir di sistem bertanggal{" "}
+                  <strong>{summary.latestObservedDate || "belum ada"}</strong>.
                 </p>
               </div>
             </div>
@@ -641,7 +641,7 @@ export default function Dashboard() {
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-black bg-[#00E599] text-black text-xs font-black uppercase shadow-[3px_3px_0px_0px_#000] hover:translate-x-[-1px] hover:translate-y-[-1px] hover:shadow-[4px_4px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition"
               >
                 <RefreshCw className="h-4 w-4 stroke-[2.5]" />
-                Sinkronisasi Sekarang
+                Sinkronkan sekarang
               </button>
             </div>
           </div>
@@ -654,7 +654,7 @@ export default function Dashboard() {
               <div className="flex items-center justify-between border-b border-black pb-3">
                 <div className="flex items-center gap-2 font-black text-xs uppercase tracking-wider text-black bg-[#FFE600] border border-black px-2.5 py-1 rounded-md">
                   <Filter className="h-3.5 w-3.5 stroke-[2.5]" />
-                  Filter & Parameter
+                  Filter data
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -668,7 +668,7 @@ export default function Dashboard() {
                     }}
                     className="text-xs font-black uppercase px-2.5 py-1 rounded-md border border-black bg-white hover:bg-[#FFD1D1] transition"
                   >
-                    Reset Filter
+                    Atur ulang filter
                   </button>
                 </div>
               </div>
@@ -681,7 +681,7 @@ export default function Dashboard() {
                     className="block text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5"
                   >
                     <Calendar className="h-3.5 w-3.5" />
-                    Mulai
+                    Tanggal mulai
                   </label>
                   <input
                     id={startDateId}
@@ -707,7 +707,7 @@ export default function Dashboard() {
                     className="block text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5"
                   >
                     <Calendar className="h-3.5 w-3.5" />
-                    Sampai
+                    Tanggal akhir
                   </label>
                   <input
                     id={endDateId}
@@ -732,7 +732,7 @@ export default function Dashboard() {
                   icon={Building2}
                   value={selectedCompany}
                   options={companyOptions}
-                  allOptionLabel="Semua Perusahaan"
+                  allOptionLabel="Semua perusahaan"
                   placeholder="Cari perusahaan..."
                   onChange={(val) => {
                     setSelectedCompany(val);
@@ -747,7 +747,7 @@ export default function Dashboard() {
                   icon={MapPin}
                   value={selectedEstate}
                   options={estateOptions}
-                  allOptionLabel="Semua Estate"
+                  allOptionLabel="Semua estate"
                   placeholder="Cari estate..."
                   onChange={(val) => {
                     setSelectedEstate(val);
@@ -761,7 +761,7 @@ export default function Dashboard() {
                   icon={Radio}
                   value={selectedStation}
                   options={stationOptions}
-                  allOptionLabel="Semua Ombrometer"
+                  allOptionLabel="Semua ombrometer"
                   placeholder="Cari ombrometer..."
                   onChange={(val) => setSelectedStation(val)}
                 />
@@ -771,9 +771,9 @@ export default function Dashboard() {
             {fetchError ? (
               <InlineAlert
                 variant="error"
-                title="Gagal Memuat Data"
+                title="Data belum bisa dimuat"
                 message={fetchError}
-                action={{ label: "Coba Lagi", onClick: fetchData }}
+                action={{ label: "Coba lagi", onClick: fetchData }}
               />
             ) : (
               /* 5 Bold Neobrutalist KPI Cards */
@@ -782,7 +782,7 @@ export default function Dashboard() {
                 <div className="rounded-xl bg-[#93C5FD] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-[11px] font-black uppercase text-black tracking-wider">
-                      Total Curah Hujan
+                      Total curah hujan
                     </span>
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#93C5FD] border-2 border-black">
                       <Droplets className="h-4 w-4" />
@@ -793,7 +793,7 @@ export default function Dashboard() {
                       {numberFormatter.format(summary.totalRainfall)}
                       <span className="text-xs font-black ml-1 uppercase">mm</span>
                     </div>
-                    <p className="text-[10px] font-bold text-slate-800 mt-1">Volume akumulasi teramati</p>
+                    <p className="text-[10px] font-bold text-slate-800 mt-1">Akumulasi yang teramati</p>
                   </div>
                 </div>
 
@@ -801,7 +801,7 @@ export default function Dashboard() {
                 <div className="rounded-xl bg-[#86EFAC] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-[11px] font-black uppercase text-black tracking-wider">
-                      Rata-Rata Harian
+                      Rata-rata harian
                     </span>
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#86EFAC] border-2 border-black">
                       <TrendingUp className="h-4 w-4" />
@@ -812,7 +812,7 @@ export default function Dashboard() {
                       {numberFormatter.format(summary.averageDaily)}
                       <span className="text-xs font-black ml-1 uppercase">mm</span>
                     </div>
-                    <p className="text-[10px] font-bold text-slate-800 mt-1">Intensitas harian rata-rata</p>
+                    <p className="text-[10px] font-bold text-slate-800 mt-1">Rata-rata hujan per hari</p>
                   </div>
                 </div>
 
@@ -820,7 +820,7 @@ export default function Dashboard() {
                 <div className="rounded-xl bg-[#FBCFE8] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-[11px] font-black uppercase text-black tracking-wider">
-                      Hari Hujan
+                      Hari hujan
                     </span>
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#FBCFE8] border-2 border-black">
                       <CalendarDays className="h-4 w-4" />
@@ -833,7 +833,7 @@ export default function Dashboard() {
                         / {summary.totalRecords.toLocaleString("id-ID")}
                       </span>
                     </div>
-                    <p className="text-[10px] font-bold text-slate-800 mt-1">Hari dengan curah hujan &gt; 0 mm</p>
+                    <p className="text-[10px] font-bold text-slate-800 mt-1">Hari dengan hujan di atas 0 mm</p>
                   </div>
                 </div>
 
@@ -841,7 +841,7 @@ export default function Dashboard() {
                 <div className="rounded-xl bg-[#FED7AA] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-[11px] font-black uppercase text-black tracking-wider">
-                      Stasiun Terhubung
+                      Stasiun terhubung
                     </span>
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#FED7AA] border-2 border-black">
                       <Radio className="h-4 w-4" />
@@ -850,9 +850,9 @@ export default function Dashboard() {
                   <div>
                     <div className="text-2xl font-black text-black tracking-tight">
                       {summary.stationCount.toLocaleString("id-ID")}
-                      <span className="text-xs font-black ml-1 uppercase">Stasiun</span>
+                      <span className="text-xs font-black ml-1 uppercase">stasiun</span>
                     </div>
-                    <p className="text-[10px] font-bold text-slate-800 mt-1">Ombrometer Aktif</p>
+                    <p className="text-[10px] font-bold text-slate-800 mt-1">Ombrometer aktif</p>
                   </div>
                 </div>
 
@@ -860,7 +860,7 @@ export default function Dashboard() {
                 <div className="rounded-xl bg-[#E9D5FF] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-[11px] font-black uppercase text-black tracking-wider">
-                      Data Terakhir
+                      Data terakhir
                     </span>
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#E9D5FF] border-2 border-black">
                       <Clock className="h-4 w-4" />
@@ -868,7 +868,7 @@ export default function Dashboard() {
                   </div>
                   <div>
                     <div className="text-lg font-black text-black tracking-tight truncate">
-                      {summary.latestObservedDate || "N/A"}
+                      {summary.latestObservedDate || "Belum ada"}
                     </div>
                     {summary.latestWeekName && (
                       <div className="text-[10px] font-black text-black mt-1 bg-white/80 px-1.5 py-0.5 rounded border border-black inline-block">
@@ -904,7 +904,7 @@ export default function Dashboard() {
               }`}
             >
               <Calendar className="h-4 w-4" />
-              Tab Catatan Harian
+              Catatan harian
             </button>
             <button
               type="button"
@@ -921,7 +921,7 @@ export default function Dashboard() {
               }`}
             >
               <Layers className="h-4 w-4" />
-              Tab Mingguan GIS
+              Mingguan GIS
             </button>
             <button
               type="button"
@@ -938,7 +938,7 @@ export default function Dashboard() {
               }`}
             >
               <Building2 className="h-4 w-4" />
-              Tab Mingguan Company
+              Mingguan perusahaan
             </button>
             <button
               type="button"
@@ -955,15 +955,15 @@ export default function Dashboard() {
               }`}
             >
               <Radio className="h-4 w-4" />
-              Tab Mingguan Stasiun
+              Mingguan stasiun
             </button>
           </div>
 
           {activeTab !== "company-weekly" && activeTab !== "station-weekly" && !fetchError && (
             <div className="text-xs font-black uppercase bg-white border-2 border-black px-3 py-1.5 rounded-lg shadow-[3px_3px_0px_0px_#000]">
               {isLoading
-                ? "MEMUAT DATA..."
-                : `TOTAL: ${totalTableItems.toLocaleString("id-ID")} DATA`}
+                ? "Memuat data..."
+                : `Total: ${totalTableItems.toLocaleString("id-ID")} data`}
             </div>
           )}
         </div>
@@ -1006,18 +1006,18 @@ export default function Dashboard() {
             <PanelCard
               title={
                 activeTab === "daily"
-                  ? "Grafik Volume Curah Hujan Harian (mm)"
-                  : "Grafik Agregasi Mingguan Berdasarkan Kalender GIS (mm)"
+                  ? "Grafik curah hujan harian (mm)"
+                  : "Grafik curah hujan mingguan GIS (mm)"
               }
               subtitle={
                 activeTab === "daily"
-                  ? "Fluktuasi curah hujan per hari pengamatan"
-                  : "Perbandingan total curah hujan mingguan perkebunan"
+                  ? "Perubahan curah hujan setiap hari pengamatan"
+                  : "Perbandingan total curah hujan tiap minggu di perkebunan"
               }
               icon={<BarChart3 className="h-4 w-4" />}
               actions={
                 <span className="hidden sm:inline-block text-[10px] font-black uppercase bg-[#00E599] border border-black px-2 py-1 rounded">
-                  Data Curah Hujan
+                  Data curah hujan
                 </span>
               }
             >
@@ -1030,7 +1030,7 @@ export default function Dashboard() {
                 ) : activeTab === "daily" ? (
                   dailyChartData.length === 0 ? (
                     <div className="h-full flex items-center justify-center text-xs font-black text-slate-600 uppercase">
-                      Tidak ada data untuk rentang tanggal ini.
+                      Belum ada data untuk rentang tanggal ini. Coba pilih tanggal lain.
                     </div>
                   ) : (
                     <ResponsiveContainer width="100%" height="100%">
@@ -1048,7 +1048,7 @@ export default function Dashboard() {
                           tickLine={{ stroke: "#000", strokeWidth: 2 }}
                         />
                         <Tooltip
-                          formatter={(val: number) => [`${numberFormatter.format(val)} mm`, "Curah Hujan"]}
+                          formatter={(val: number) => [`${numberFormatter.format(val)} mm`, "Curah hujan"]}
                           labelFormatter={(label) => `Tanggal: ${label}`}
                           contentStyle={{
                             borderRadius: "8px",
@@ -1065,14 +1065,14 @@ export default function Dashboard() {
                           fill="#3B82F6"
                           stroke="#000"
                           strokeWidth={2}
-                          name="Curah Hujan (mm)"
+                          name="Curah hujan (mm)"
                         />
                       </BarChart>
                     </ResponsiveContainer>
                   )
                 ) : weeklyChartData.length === 0 ? (
                   <div className="h-full flex items-center justify-center text-xs font-black text-slate-600 uppercase">
-                    Tidak ada data mingguan pada rentang ini.
+                    Belum ada data mingguan pada rentang ini. Coba ubah filter.
                   </div>
                 ) : (
                   <ResponsiveContainer width="100%" height="100%">
@@ -1090,7 +1090,7 @@ export default function Dashboard() {
                         tickLine={{ stroke: "#000", strokeWidth: 2 }}
                       />
                       <Tooltip
-                        formatter={(val: number) => [`${numberFormatter.format(val)} mm`, "Total Mingguan"]}
+                        formatter={(val: number) => [`${numberFormatter.format(val)} mm`, "Total mingguan"]}
                         labelFormatter={(label) => `Minggu: ${label}`}
                         contentStyle={{
                           borderRadius: "8px",
@@ -1107,7 +1107,7 @@ export default function Dashboard() {
                         fill="#00E599"
                         stroke="#000"
                         strokeWidth={2}
-                        name="Curah Hujan Mingguan (mm)"
+                        name="Curah hujan mingguan (mm)"
                       />
                     </BarChart>
                   </ResponsiveContainer>
@@ -1128,8 +1128,8 @@ export default function Dashboard() {
               />
             ) : !fetchError ? (
               <PanelCard
-                title="Tabel Agregat Mingguan (GIS Week)"
-                subtitle="Observed = jumlah hari dengan catatan sensor tersedia dalam 1 minggu GIS"
+                title="Tabel mingguan GIS Week"
+                subtitle="Hari teramati adalah jumlah hari yang punya catatan sensor dalam satu minggu GIS."
                 icon={<Layers className="h-4 w-4" />}
                 headerBg="#F4F0EA"
                 noPadding
@@ -1166,7 +1166,7 @@ export default function Dashboard() {
                     id={observedHelpId}
                     className="mx-4 mt-3 mb-2 rounded-lg border-2 border-black bg-[#FFF385] px-3 py-2 text-[11px] font-bold text-black shadow-[2px_2px_0px_0px_#000]"
                   >
-                    <strong>Observed:</strong> Jumlah hari dalam minggu GIS bersangkutan yang memiliki data observasi sensor curah hujan tersimpan (maksimal 7 hari).
+                    <strong>Hari teramati:</strong> jumlah hari dalam minggu GIS yang punya data sensor curah hujan tersimpan (paling banyak tujuh hari).
                   </div>
                 )}
                 <div className="overflow-x-auto">
@@ -1175,37 +1175,37 @@ export default function Dashboard() {
                       <tr className="bg-[#FFE600] border-b-2 border-black text-black font-black uppercase">
                         <th className="py-3 px-4 border-r border-black/20">Minggu GIS</th>
                         <th className="py-3 px-4 border-r border-black/20">Periode</th>
-                        <th className="py-3 px-4 border-r border-black/20">Company</th>
+                        <th className="py-3 px-4 border-r border-black/20">Perusahaan</th>
                         <th className="py-3 px-4 border-r border-black/20">Estate</th>
-                        <th className="py-3 px-4 border-r border-black/20">Stasiun ID</th>
-                        <th className="py-3 px-4 text-right border-r border-black/20">Total Curah Hujan</th>
+                        <th className="py-3 px-4 border-r border-black/20">ID stasiun</th>
+                        <th className="py-3 px-4 text-right border-r border-black/20">Total curah hujan</th>
                         <th
                           className="py-3 px-4 text-center border-r border-black/20"
-                          title="Jumlah hari dengan catatan curah hujan tersedia pada minggu GIS ini (maks. 7 hari)"
+                          title="Jumlah hari dengan catatan curah hujan pada minggu GIS ini (paling banyak tujuh hari)"
                         >
                           <span className="inline-flex items-center justify-center gap-1">
-                            <span>Observed</span>
+                            <span>Hari teramati</span>
                             <button
                               type="button"
                               onClick={() => setShowObservedHelp((prev) => !prev)}
                               aria-expanded={showObservedHelp}
                               aria-controls={observedHelpId}
-                              aria-label="Keterangan Observed: jumlah hari dengan catatan sensor tersedia dalam 1 minggu GIS"
-                              title="Klik untuk melihat keterangan kolom Observed"
+                              aria-label="Keterangan hari teramati: jumlah hari dengan catatan sensor dalam satu minggu GIS"
+                              title="Tampilkan keterangan kolom hari teramati"
                               className="inline-flex items-center justify-center rounded border border-black bg-white/80 p-0.5 text-black hover:bg-white transition"
                             >
                               <HelpCircle className="h-3 w-3" aria-hidden="true" />
                             </button>
                           </span>
                         </th>
-                        <th className="py-3 px-4 text-center">Hari Hujan</th>
+                        <th className="py-3 px-4 text-center">Hari hujan</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-black/10 text-black font-medium">
                       {paginatedWeekly.length === 0 ? (
                         <tr>
                           <td colSpan={8} className="py-8 text-center text-slate-600 font-bold uppercase text-xs">
-                            Tidak ada data mingguan yang cocok.
+                            Belum ada data mingguan yang cocok. Coba ubah kata pencarian atau filter.
                           </td>
                         </tr>
                       ) : (
@@ -1217,7 +1217,7 @@ export default function Dashboard() {
                               </span>
                             </td>
                             <td className="py-3 px-4 font-mono text-[11px] font-bold border-r border-black/10">
-                              {row.startDate} s/d {row.endDate}
+                              {row.startDate} sampai {row.endDate}
                             </td>
                             <td className="py-3 px-4 font-black border-r border-black/10">
                               {row.companyCode}

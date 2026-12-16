@@ -101,7 +101,7 @@ export default function CompanyWeeklyMatrix({
       setCompanies(data.companies || []);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      setError(`Gagal memuat matriks mingguan: ${msg}`);
+      setError(`Matriks mingguan belum bisa dimuat (${msg}). Coba lagi sebentar lagi.`);
     } finally {
       if (!silent) {
         setIsLoading(false);
@@ -162,17 +162,17 @@ export default function CompanyWeeklyMatrix({
         <div>
           <div className="flex items-center gap-2">
             <span className="inline-block bg-[#00E599] border border-black text-black text-[10px] font-black uppercase px-2 py-0.5 rounded">
-              Matriks Mingguan
+              Matriks mingguan
             </span>
             <span className="text-xs font-bold text-slate-600">
               Perusahaan &times; Kalender GIS
             </span>
           </div>
           <h2 className="text-xl font-black uppercase text-black tracking-tight mt-1">
-            Matriks Curah Hujan Mingguan Company
+            Matriks curah hujan mingguan perusahaan
           </h2>
           <p className="text-xs font-bold text-slate-600 mt-0.5">
-            Kolom diurutkan kronologis dengan <strong>This Week</strong> di kolom paling kanan.
+            Kolom diurutkan dari minggu terlama ke <strong>Minggu ini</strong> di paling kanan.
           </p>
           {(activeCompany !== "ALL" || activeEstate !== "ALL") && (
             <div className="flex flex-wrap items-center gap-2 mt-2">
@@ -186,13 +186,13 @@ export default function CompanyWeeklyMatrix({
                   className="inline-flex items-center gap-1.5 rounded border border-black bg-[#93C5FD] px-2 py-0.5 text-[11px] font-black uppercase text-black hover:bg-[#FFD1D1] transition"
                   title="Hapus filter perusahaan"
                 >
-                  <span>Company: {activeCompany}</span>
+                  <span>Perusahaan: {activeCompany}</span>
                   <span aria-hidden="true">&times;</span>
                 </button>
               )}
               {activeEstate !== "ALL" && (
                 <span className="inline-flex items-center rounded border border-black bg-[#F4F0EA] px-2 py-0.5 text-[11px] font-bold text-black">
-                  Estate aktif ({activeEstate}) diterapkan pada tab Stasiun &amp; Harian
+                  Estate aktif ({activeEstate}) berlaku di tab Stasiun dan Harian
                 </span>
               )}
             </div>
@@ -214,7 +214,7 @@ export default function CompanyWeeklyMatrix({
                     : "text-slate-700 hover:text-black hover:bg-slate-100"
                 }`}
               >
-                Last {w} Weeks
+                {w} minggu terakhir
               </button>
             ))}
           </div>
@@ -224,8 +224,8 @@ export default function CompanyWeeklyMatrix({
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600" />
             <input
               type="text"
-              aria-label="Cari PT atau perusahaan"
-              placeholder="Cari PT / Perusahaan..."
+              aria-label="Cari kode atau nama perusahaan"
+              placeholder="Cari kode atau nama perusahaan..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-48 sm:w-56 rounded-xl border-2 border-black bg-white pl-9 pr-3 py-2 text-xs font-bold text-black shadow-[2px_2px_0px_0px_#000] focus:bg-[#FFF385] transition"
@@ -258,7 +258,7 @@ export default function CompanyWeeklyMatrix({
           variant="error"
           message={error}
           action={{
-            label: "Coba Lagi",
+            label: "Coba lagi",
             onClick: () => fetchMatrixData(selectedWeeksOption),
           }}
         />
@@ -275,7 +275,7 @@ export default function CompanyWeeklyMatrix({
                 <th className="py-4 px-4 w-60 min-w-[240px] sticky left-0 z-20 bg-[#FFE600] border-r-2 border-black shadow-[2px_0px_0px_0px_#000]">
                   <div className="flex items-center gap-2">
                     <Building2 className="h-4 w-4" />
-                    <span>Perusahaan (PT)</span>
+                    <span>Perusahaan</span>
                   </div>
                 </th>
 
@@ -290,7 +290,7 @@ export default function CompanyWeeklyMatrix({
                     <div className="flex flex-col items-center gap-1">
                       {wk.isThisWeek && (
                         <span className="inline-block bg-[#FFE600] border border-black px-2 py-0.5 rounded text-[11px] font-black uppercase shadow-[1px_1px_0px_0px_#000] mb-0.5">
-                          THIS WEEK
+                          Minggu ini
                         </span>
                       )}
                       <span className="font-black text-xs text-black">
@@ -314,7 +314,7 @@ export default function CompanyWeeklyMatrix({
                   >
                     <div className="inline-flex items-center gap-2">
                       <RefreshCw className="h-5 w-5 animate-spin motion-reduce:animate-none text-black" />
-                      Memuat matriks mingguan seluruh perusahaan...
+                      Memuat matriks mingguan perusahaan...
                     </div>
                   </td>
                 </tr>
@@ -324,7 +324,7 @@ export default function CompanyWeeklyMatrix({
                     colSpan={weeks.length + 1}
                     className="py-12 text-center text-slate-600 font-bold"
                   >
-                    Tidak ada data perusahaan yang cocok dengan pencarian.
+                    Belum ada data perusahaan yang cocok dengan pencarian. Coba kata kunci lain.
                   </td>
                 </tr>
               ) : (
@@ -408,35 +408,35 @@ export default function CompanyWeeklyMatrix({
         {/* Legend / Info Footer */}
         <div className="p-4 border-t-2 border-black bg-[#F4F0EA] flex flex-wrap items-center justify-between gap-3 text-[11px] font-bold text-black">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="font-black uppercase text-black">Intensitas Rata-rata per Stasiun (BMKG):</span>
+            <span className="font-black uppercase text-black">Rata-rata per stasiun (BMKG):</span>
             <div className="flex items-center gap-1.5">
               <span className="h-3 w-3 rounded border border-black bg-white"></span>
               <span>0 mm</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="h-3 w-3 rounded border border-black bg-[#86EFAC]"></span>
-              <span>&lt; 20 mm (Ringan)</span>
+              <span>Di bawah 20 mm (ringan)</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="h-3 w-3 rounded border border-black bg-[#FEF08A]"></span>
-              <span>20 - 50 mm (Sedang)</span>
+              <span>20 sampai 50 mm (sedang)</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="h-3 w-3 rounded border border-black bg-[#FED7AA]"></span>
-              <span>50 - 100 mm (Lebat)</span>
+              <span>50 sampai 100 mm (lebat)</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="h-3 w-3 rounded border border-black bg-[#FFD1D1]"></span>
-              <span>100 - 150 mm (Sangat Lebat)</span>
+              <span>100 sampai 150 mm (sangat lebat)</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="h-3 w-3 rounded border border-black bg-[#E9D5FF]"></span>
-              <span>&gt; 150 mm (Ekstrem)</span>
+              <span>Di atas 150 mm (ekstrem)</span>
             </div>
           </div>
 
           <div className="text-[10px] text-slate-700 font-bold">
-            HH = Hari Hujan (&gt;0 mm dalam minggu tersebut) &bull; &Oslash; = Rata-rata Total mm / Jumlah Stasiun
+            HH = hari hujan (hujan di atas 0 mm dalam minggu itu) &bull; &Oslash; = rata-rata total mm per jumlah stasiun
           </div>
         </div>
       </div>

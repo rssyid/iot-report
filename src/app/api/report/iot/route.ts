@@ -289,7 +289,7 @@ export async function POST(req: Request) {
 
     if (!companyCode || !estate || !block) {
       return NextResponse.json(
-        { error: "companyCode, estate, dan block wajib diisi" },
+        { error: "Kode perusahaan, estate, dan blok harus diisi." },
         { status: 400 }
       );
     }
@@ -337,7 +337,7 @@ export async function PUT(req: Request) {
     const { blocks } = body;
 
     if (!Array.isArray(blocks)) {
-      return NextResponse.json({ error: "blocks array wajib disertakan" }, { status: 400 });
+      return NextResponse.json({ error: "Daftar blok harus disertakan." }, { status: 400 });
     }
 
     const updatedResults = [];
@@ -377,7 +377,7 @@ export async function PUT(req: Request) {
       if (res) updatedResults.push(res);
     }
 
-    return NextResponse.json({ message: "Berhasil menyimpan perubahan", count: updatedResults.length });
+    return NextResponse.json({ message: "Perubahan sudah disimpan.", count: updatedResults.length });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
@@ -390,7 +390,7 @@ export async function DELETE(req: Request) {
     const id = searchParams.get("id");
 
     if (!id) {
-      return NextResponse.json({ error: "Parameter id wajib disertakan" }, { status: 400 });
+      return NextResponse.json({ error: "Parameter id harus disertakan." }, { status: 400 });
     }
 
     const [deleted] = await db
@@ -399,10 +399,10 @@ export async function DELETE(req: Request) {
       .returning();
 
     if (!deleted) {
-      return NextResponse.json({ error: "Blok tidak ditemukan" }, { status: 404 });
+      return NextResponse.json({ error: "Blok tidak ditemukan." }, { status: 404 });
     }
 
-    return NextResponse.json({ message: "Blok berhasil dihapus" });
+    return NextResponse.json({ message: "Blok sudah dihapus." });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

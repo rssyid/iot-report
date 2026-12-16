@@ -83,7 +83,7 @@ export default function EditStationModal({
 
   const handleGetCurrentLocation = () => {
     if (!navigator.geolocation) {
-      setError("Browser tidak mendukung geolokasi GPS");
+      setError("Peramban ini tidak mendukung deteksi lokasi GPS. Isi lintang dan bujur secara manual.");
       return;
     }
 
@@ -98,7 +98,7 @@ export default function EditStationModal({
       },
       (err) => {
         setIsDetectingGps(false);
-        setError(`Gagal mendeteksi lokasi GPS: ${err.message}`);
+        setError(`Lokasi GPS belum bisa dideteksi (${err.message}). Coba lagi atau isi secara manual.`);
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
@@ -123,7 +123,7 @@ export default function EditStationModal({
     if (latitude.trim() !== "") {
       parsedLat = Number(latitude);
       if (isNaN(parsedLat) || parsedLat < -90 || parsedLat > 90) {
-        setError("Latitude harus berupa angka antara -90 dan 90");
+        setError("Lintang harus berupa angka antara -90 hingga 90.");
         setIsLoading(false);
         return;
       }
@@ -132,7 +132,7 @@ export default function EditStationModal({
     if (longitude.trim() !== "") {
       parsedLng = Number(longitude);
       if (isNaN(parsedLng) || parsedLng < -180 || parsedLng > 180) {
-        setError("Longitude harus berupa angka antara -180 dan 180");
+        setError("Bujur harus berupa angka antara -180 hingga 180.");
         setIsLoading(false);
         return;
       }
@@ -140,7 +140,7 @@ export default function EditStationModal({
 
     // Both or neither
     if ((parsedLat !== null && parsedLng === null) || (parsedLat === null && parsedLng !== null)) {
-      setError("Harap isi kedua nilai Latitude dan Longitude secara lengkap, atau kosongkan keduanya");
+      setError("Isi nilai lintang dan bujur keduanya, atau kosongkan keduanya.");
       setIsLoading(false);
       return;
     }
@@ -158,10 +158,10 @@ export default function EditStationModal({
 
       const resData = await res.json();
       if (!res.ok) {
-        throw new Error(resData.error || "Gagal menyimpan koordinat stasiun");
+        throw new Error(resData.error || "Koordinat stasiun belum bisa disimpan. Coba lagi.");
       }
 
-      setSuccessMsg("Koordinat stasiun berhasil disimpan!");
+      setSuccessMsg("Koordinat stasiun sudah disimpan.");
 
       const updated: StationItem = {
         ...station,
@@ -196,7 +196,7 @@ export default function EditStationModal({
     <NeoModal
       isOpen={isOpen && Boolean(station)}
       onClose={onClose}
-      title="Edit Koordinat GPS Stasiun"
+      title="Ubah koordinat GPS stasiun"
       icon={
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#FFE600] font-black border-2 border-black shadow-[2px_2px_0px_0px_#000]">
           <MapPin className="h-4 w-4" />
@@ -222,7 +222,7 @@ export default function EditStationModal({
             className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#00E599] px-5 py-2 text-xs font-black uppercase text-black shadow-[4px_4px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Save className="h-4 w-4" />
-            {isLoading ? "Menyimpan..." : "Simpan Koordinat"}
+            {isLoading ? "Menyimpan..." : "Simpan koordinat"}
           </button>
         </div>
       }
@@ -232,7 +232,7 @@ export default function EditStationModal({
           {error && (
             <InlineAlert
               variant="error"
-              title="Error"
+              title="Periksa isian"
               message={error}
               onDismiss={() => setError(null)}
             />
@@ -248,13 +248,13 @@ export default function EditStationModal({
           {/* Station Metadata Card */}
           <div className="rounded-lg bg-white border-2 border-black p-3.5 shadow-[3px_3px_0px_0px_#000] space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-[10px] font-black uppercase text-slate-700">ID Stasiun:</span>
+              <span className="text-[10px] font-black uppercase text-slate-700">ID stasiun:</span>
               <span className="font-mono font-black text-black bg-[#FFE600] border border-black px-2 py-0.5 rounded shadow-[1.5px_1.5px_0px_0px_#000]">
                 {station.stationId}
               </span>
             </div>
             <div className="flex items-center justify-between text-xs font-bold text-slate-800">
-              <span className="text-[10px] font-black uppercase text-slate-700">Perusahaan / Estate:</span>
+              <span className="text-[10px] font-black uppercase text-slate-700">Perusahaan dan estate:</span>
               <span className="font-black text-black">
                 {station.companyCode} &bull; #{station.displayOrder} {station.estComplete} ({station.estAlias || station.estCode})
               </span>
@@ -270,15 +270,15 @@ export default function EditStationModal({
               >
                 <span className="flex items-center gap-1.5">
                   <Compass className="h-3.5 w-3.5" />
-                  Latitude (Lintang)
+                  Lintang (latitude)
                 </span>
-                <span className="text-[10px] font-semibold text-slate-700">-90 s/d 90</span>
+                <span className="text-[10px] font-semibold text-slate-700">-90 hingga 90</span>
               </label>
               <input
                 id={latId}
                 type="text"
                 value={latitude}
-                placeholder="cth: -0.3128456"
+                placeholder="misalnya -0.3128456"
                 disabled={isLoading}
                 onChange={(e) => setLatitude(e.target.value)}
                 className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold font-mono text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385] transition disabled:opacity-50"
@@ -292,15 +292,15 @@ export default function EditStationModal({
               >
                 <span className="flex items-center gap-1.5">
                   <Compass className="h-3.5 w-3.5" />
-                  Longitude (Bujur)
+                  Bujur (longitude)
                 </span>
-                <span className="text-[10px] font-semibold text-slate-700">-180 s/d 180</span>
+                <span className="text-[10px] font-semibold text-slate-700">-180 hingga 180</span>
               </label>
               <input
                 id={lngId}
                 type="text"
                 value={longitude}
-                placeholder="cth: 103.1458921"
+                placeholder="misalnya 103.1458921"
                 disabled={isLoading}
                 onChange={(e) => setLongitude(e.target.value)}
                 className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold font-mono text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385] transition disabled:opacity-50"
@@ -314,13 +314,13 @@ export default function EditStationModal({
               htmlFor={locationId}
               className="block text-xs font-black uppercase text-black mb-1.5"
             >
-              Lokasi / Deskripsi Sensor (Opsional)
+              Lokasi atau keterangan sensor (opsional)
             </label>
             <input
               id={locationId}
               type="text"
               value={location}
-              placeholder="cth: Afdeling 02 / Lapangan Kantor Estate"
+              placeholder="misalnya Afdeling 02, lapangan kantor estate"
               disabled={isLoading}
               onChange={(e) => setLocation(e.target.value)}
               className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385] transition disabled:opacity-50"
@@ -337,7 +337,7 @@ export default function EditStationModal({
                 className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-[#93C5FD] px-3 py-1.5 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] transition active:shadow-none disabled:opacity-50"
               >
                 <Navigation className={`h-3.5 w-3.5 ${isDetectingGps ? "animate-spin motion-reduce:animate-none" : ""}`} />
-                {isDetectingGps ? "Mencari GPS..." : "Deteksi Lokasi GPS"}
+                {isDetectingGps ? "Mencari GPS..." : "Deteksi lokasi GPS"}
               </button>
 
               {hasCoordinates && (
@@ -348,7 +348,7 @@ export default function EditStationModal({
                   className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-[#FED7AA] px-3 py-1.5 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] transition active:shadow-none"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
-                  Cek di Google Maps
+                  Lihat di Google Maps
                 </a>
               )}
 

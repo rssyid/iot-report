@@ -117,7 +117,7 @@ export default function TmatDataPage() {
       const res = await fetch(`/api/tmat/devices?_t=${Date.now()}`);
       const json = await res.json();
       if (!res.ok) {
-        throw new Error(json?.error || "Gagal memuat daftar sensor TMAT");
+        throw new Error(json?.error || "Daftar sensor TMAT gagal dimuat. Coba lagi sebentar lagi.");
       }
       if (json.data && Array.isArray(json.data)) {
         setDevices(json.data);
@@ -128,7 +128,7 @@ export default function TmatDataPage() {
         }
       }
     } catch (err: any) {
-      setFetchError(err?.message || "Gagal memuat daftar sensor TMAT");
+      setFetchError(err?.message || "Daftar sensor TMAT gagal dimuat. Coba lagi sebentar lagi.");
     } finally {
       setIsDevicesLoading(false);
     }
@@ -143,7 +143,7 @@ export default function TmatDataPage() {
     if (!selectedDevice) return;
 
     if (!startDate || !endDate || startDate > endDate) {
-      setChartError("Tanggal mulai tidak boleh melebihi tanggal akhir.");
+      setChartError("Tanggal mulai harus sama dengan atau sebelum tanggal akhir. Ubah salah satu tanggal.");
       setIsChartLoading(false);
       return;
     }
@@ -162,7 +162,7 @@ export default function TmatDataPage() {
         const res = await fetch(`/api/tmat/data?${queryParams.toString()}`);
         const json = await res.json();
         if (!res.ok) {
-          throw new Error(json?.error || "Gagal memuat data grafik TMAT");
+          throw new Error(json?.error || "Data grafik TMAT gagal dimuat. Coba lagi sebentar lagi.");
         }
         if (isMounted && json.records) {
           setHourlyData(json.records);
@@ -170,7 +170,7 @@ export default function TmatDataPage() {
         }
       } catch (err: any) {
         if (isMounted) {
-          setChartError(err?.message || "Gagal memuat data grafik TMAT");
+          setChartError(err?.message || "Data grafik TMAT gagal dimuat. Coba lagi sebentar lagi.");
         }
       } finally {
         if (isMounted) setIsChartLoading(false);
@@ -275,13 +275,13 @@ export default function TmatDataPage() {
 
       // Title & Meta headers
       sheet.addRow(["LAPORAN TELEMETRI TINGGI MUKA AIR TANAH (TMAT)"]);
-      sheet.addRow([`Nama Perangkat: ${selectedDevice.deviceName}`]);
+      sheet.addRow([`Nama perangkat: ${selectedDevice.deviceName}`]);
       sheet.addRow([
-        `PT: ${selectedDevice.companyCode} | Estate: ${selectedDevice.estate} | Blok: ${selectedDevice.block} | Device ID: ${selectedDevice.deviceId}`,
+        `PT: ${selectedDevice.companyCode} | Estate: ${selectedDevice.estate} | Blok: ${selectedDevice.block} | ID perangkat: ${selectedDevice.deviceId}`,
       ]);
-      sheet.addRow([`Periode: ${startDate} s/d ${endDate}`]);
+      sheet.addRow([`Periode: ${startDate} sampai ${endDate}`]);
       sheet.addRow([
-        `Rata-rata TMAT: ${deviceStats?.avgTmat ?? "-"} cm | Min: ${deviceStats?.minTmat ?? "-"} cm | Max: ${deviceStats?.maxTmat ?? "-"} cm`,
+        `Rata-rata TMAT: ${deviceStats?.avgTmat ?? "-"} cm | Terendah: ${deviceStats?.minTmat ?? "-"} cm | Tertinggi: ${deviceStats?.maxTmat ?? "-"} cm`,
       ]);
       sheet.addRow([]); // Blank row
 
@@ -290,11 +290,11 @@ export default function TmatDataPage() {
         "No",
         "Tanggal",
         "Jam",
-        "Waktu Lengkap",
+        "Waktu lengkap",
         "TMAT (cm)",
         "Baterai (V)",
         "Sinyal",
-        "Curah Hujan (mm)",
+        "Curah hujan (mm)",
       ]);
 
       headerRow.eachCell((cell) => {
@@ -357,7 +357,7 @@ export default function TmatDataPage() {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (err: any) {
-      setActionError(err?.message || "Gagal mengekspor data ke Excel");
+      setActionError(err?.message || "File Excel gagal dibuat. Coba unduh lagi.");
     } finally {
       setIsExporting(false);
     }
@@ -366,8 +366,8 @@ export default function TmatDataPage() {
   return (
     <div className="min-h-screen">
       <PageHeader
-        title="TMAT DATA"
-        subtitle="Monitoring Tinggi Muka Air Tanah (Holykell)"
+        title="Data TMAT"
+        subtitle="Pantau tinggi muka air tanah (Holykell)"
         icon={<Radio className="h-5 w-5" />}
         iconBg="#86EFAC"
         actions={
@@ -387,9 +387,9 @@ export default function TmatDataPage() {
         {fetchError && (
           <InlineAlert
             variant="error"
-            title="Gagal Memuat Daftar Sensor"
+            title="Daftar sensor gagal dimuat"
             message={fetchError}
-            action={{ label: "Coba Lagi", onClick: loadDevices }}
+            action={{ label: "Coba lagi", onClick: loadDevices }}
             onDismiss={() => setFetchError(null)}
           />
         )}
@@ -397,7 +397,7 @@ export default function TmatDataPage() {
         {actionError && (
           <InlineAlert
             variant="error"
-            title="Gagal Ekspor Data"
+            title="Data gagal diunduh"
             message={actionError}
             onDismiss={() => setActionError(null)}
           />
@@ -412,8 +412,8 @@ export default function TmatDataPage() {
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-600" />
                 <input
                   type="text"
-                  aria-label="Cari nama sensor, device ID, estate, atau blok"
-                  placeholder="Cari nama sensor, device ID, estate, blok..."
+                  aria-label="Cari nama sensor, ID perangkat, Estate, atau blok"
+                  placeholder="Cari nama sensor, ID perangkat, Estate, blok"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full pl-9 pr-4 py-2 bg-white border border-black rounded-lg text-xs font-bold text-black placeholder:text-slate-600 focus:bg-[#FFF385]"
@@ -422,7 +422,7 @@ export default function TmatDataPage() {
 
               {/* Company Filter */}
               <select
-                aria-label="Filter perusahaan"
+                aria-label="Saring perusahaan"
                 value={companyFilter}
                 onChange={(e) => {
                   setCompanyFilter(e.target.value);
@@ -430,7 +430,7 @@ export default function TmatDataPage() {
                 }}
                 className="bg-white border border-black rounded-lg px-3 py-2 text-xs font-black uppercase text-black focus:bg-[#FFF385]"
               >
-                <option value="ALL">Semua Company</option>
+                <option value="ALL">Semua perusahaan</option>
                 {companiesList.map((c) => (
                   <option key={c} value={c}>
                     {c}
@@ -440,7 +440,7 @@ export default function TmatDataPage() {
 
               {/* Estate Filter */}
               <select
-                aria-label="Filter estate"
+                aria-label="Saring Estate"
                 value={estateFilter}
                 onChange={(e) => setEstateFilter(e.target.value)}
                 className="bg-white border border-black rounded-lg px-3 py-2 text-xs font-black uppercase text-black focus:bg-[#FFF385]"
@@ -455,18 +455,18 @@ export default function TmatDataPage() {
 
               {/* Status Filter */}
               <select
-                aria-label="Filter status sensor"
+                aria-label="Saring status sensor"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as any)}
                 className="bg-white border border-black rounded-lg px-3 py-2 text-xs font-black uppercase text-black focus:bg-[#FFF385]"
               >
-                <option value="ACTIVE">Sensor Aktif Saja</option>
-                <option value="ALL">Semua Sensor</option>
+                <option value="ACTIVE">Hanya sensor aktif</option>
+                <option value="ALL">Semua sensor</option>
               </select>
             </div>
 
             <div className="text-xs font-black text-slate-700 uppercase tracking-wider">
-              {filteredDevices.length} dari {devices.length} Sensor
+              {filteredDevices.length} dari {devices.length} sensor
             </div>
           </div>
         </PanelCard>
@@ -475,8 +475,8 @@ export default function TmatDataPage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* LEFT: Devices List Panel (4 Columns) */}
           <PanelCard
-            title="Daftar Sensor TMAT"
-            subtitle="Pilih untuk melihat grafik"
+            title="Daftar sensor TMAT"
+            subtitle="Pilih sensor untuk melihat grafik"
             icon={<Radio className="h-4 w-4" />}
             headerBg="#F4F0EA"
             noPadding
@@ -487,11 +487,11 @@ export default function TmatDataPage() {
               {isDevicesLoading ? (
                 <div className="py-12 text-center text-slate-700">
                   <RefreshCw className="h-5 w-5 animate-spin motion-reduce:animate-none mx-auto mb-2 text-black" />
-                  <span className="text-xs font-bold">Memuat perangkat...</span>
+                  <span className="text-xs font-bold">Memuat daftar sensor...</span>
                 </div>
               ) : filteredDevices.length === 0 ? (
                 <div className="py-12 text-center text-slate-600 text-xs font-bold">
-                  Tidak ada device ditemukan.
+                  Tidak ada sensor yang cocok. Ubah kata kunci atau saringan.
                 </div>
               ) : (
                 filteredDevices.map((dev) => {
@@ -520,7 +520,7 @@ export default function TmatDataPage() {
                             {dev.companyCode}
                           </span>
                           <span className="px-1.5 py-0.5 rounded font-bold text-[10px] bg-blue-100 text-blue-900 border border-black/25">
-                            Est: {dev.estate}
+                            Estate: {dev.estate}
                           </span>
                           <span className="px-1.5 py-0.5 rounded font-bold text-[10px] bg-amber-100 text-amber-900 border border-black/25">
                             Blok: {dev.block}
@@ -542,7 +542,7 @@ export default function TmatDataPage() {
                                 : "bg-slate-200 text-slate-800"
                             }`}
                           >
-                            {dev.active ? "AKTIF" : "NONAKTIF"}
+                            {dev.active ? "Aktif" : "Nonaktif"}
                           </span>
                         </div>
                       </div>
@@ -563,7 +563,7 @@ export default function TmatDataPage() {
                             {Number(dev.latestTmat).toFixed(1)} cm
                           </span>
                         ) : (
-                          <span className="text-[10px] text-slate-600 italic">No Data</span>
+                          <span className="text-[10px] text-slate-600 italic">Belum ada data</span>
                         )}
                       </div>
                     </button>
@@ -599,7 +599,7 @@ export default function TmatDataPage() {
                           {selectedDevice.deviceName}
                         </h2>
                         <p className="text-xs font-mono text-slate-600">
-                          Holykell ID: <span className="font-bold text-black">{selectedDevice.deviceId}</span>
+                          ID Holykell: <span className="font-bold text-black">{selectedDevice.deviceId}</span>
                         </p>
                       </div>
 
@@ -616,7 +616,7 @@ export default function TmatDataPage() {
 
                         <div className="p-2.5 rounded-lg border border-black bg-[#86EFAC] text-right">
                           <span className="block text-[10px] font-black uppercase text-black">
-                            TMAT Terkini
+                            TMAT terkini
                           </span>
                           <span className="text-xl font-black text-black">
                             {selectedDevice.latestTmat !== null
@@ -631,7 +631,7 @@ export default function TmatDataPage() {
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       <div className="p-3 bg-[#F4F0EA] border border-black rounded-lg">
                         <span className="text-[10px] font-black uppercase text-slate-700 block">
-                          Rata-Rata Periode
+                          Rata-rata periode
                         </span>
                         <span className="text-base font-black text-black mt-0.5 block">
                           {deviceStats?.avgTmat !== null && deviceStats?.avgTmat !== undefined
@@ -642,7 +642,7 @@ export default function TmatDataPage() {
 
                       <div className="p-3 bg-[#F4F0EA] border border-black rounded-lg">
                         <span className="text-[10px] font-black uppercase text-slate-700 block">
-                          TMAT Maksimum
+                          TMAT maksimum
                         </span>
                         <span className="text-base font-black text-blue-800 mt-0.5 block">
                           {deviceStats?.maxTmat !== null && deviceStats?.maxTmat !== undefined
@@ -650,13 +650,13 @@ export default function TmatDataPage() {
                             : "-"}
                         </span>
                         <span className="text-[10px] font-bold text-slate-600 block mt-0.5">
-                          Air Tertinggi (Dekat Permukaan)
+                          Air paling dekat permukaan
                         </span>
                       </div>
 
                       <div className="p-3 bg-[#F4F0EA] border border-black rounded-lg">
                         <span className="text-[10px] font-black uppercase text-slate-700 block">
-                          TMAT Minimum
+                          TMAT minimum
                         </span>
                         <span className="text-base font-black text-rose-800 mt-0.5 block">
                           {deviceStats?.minTmat !== null && deviceStats?.minTmat !== undefined
@@ -664,13 +664,13 @@ export default function TmatDataPage() {
                             : "-"}
                         </span>
                         <span className="text-[10px] font-bold text-slate-600 block mt-0.5">
-                          Air Terendah (Paling Dalam)
+                          Air paling dalam
                         </span>
                       </div>
 
                       <div className="p-3 bg-[#F4F0EA] border border-black rounded-lg">
                         <span className="text-[10px] font-black uppercase text-slate-700 block">
-                          Total Titik Jam
+                          Total titik jam
                         </span>
                         <span className="text-base font-black text-black mt-0.5 block">
                           {deviceStats?.totalRecords ?? 0} Jam
@@ -697,7 +697,7 @@ export default function TmatDataPage() {
                             "7D": "7 Hari",
                             "30D": "30 Hari",
                             YTD: `Tahun ${new Date().getFullYear()}`,
-                            CUSTOM: "Custom",
+                            CUSTOM: "Atur sendiri",
                           };
                           const isActive = preset === p;
                           return (
@@ -733,7 +733,7 @@ export default function TmatDataPage() {
                             }}
                             className="bg-transparent rounded px-1 text-xs font-bold text-black focus:bg-[#FFF385]"
                           />
-                          <span className="text-slate-600 font-bold text-xs">s/d</span>
+                          <span className="text-slate-600 font-bold text-xs">sampai</span>
                           <input
                             type="date"
                             aria-label="Tanggal akhir"
@@ -754,11 +754,11 @@ export default function TmatDataPage() {
                           onClick={handleExportExcel}
                           disabled={isExporting || hourlyData.length === 0}
                           className="px-3.5 py-1.5 border-2 border-black rounded-lg bg-[#00E599] hover:bg-emerald-300 text-black font-black text-xs uppercase shadow-[2px_2px_0px_0px_#000] active:enabled:translate-x-[1px] active:enabled:translate-y-[1px] active:enabled:shadow-none flex items-center gap-1.5 disabled:opacity-50 transition"
-                          title="Download rekaman per jam ke file Excel"
+                          title="Unduh rekaman per jam ke file Excel"
                         >
                           <Download className="h-3.5 w-3.5 text-black" />
                           <span className="hidden sm:inline">
-                            {isExporting ? "Exporting..." : "Export Excel"}
+                            {isExporting ? "Mengunduh..." : "Unduh Excel"}
                           </span>
                         </button>
                       </div>
@@ -767,10 +767,10 @@ export default function TmatDataPage() {
                     {chartError && (
                       <InlineAlert
                         variant="error"
-                        title="Gagal Memuat Grafik"
+                        title="Grafik gagal dimuat"
                         message={chartError}
                         action={{
-                          label: "Coba Lagi",
+                          label: "Coba lagi",
                           onClick: () => setChartRetryTick((t) => t + 1),
                         }}
                         onDismiss={() => setChartError(null)}
@@ -781,10 +781,10 @@ export default function TmatDataPage() {
                     <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 bg-[#FFF385]/60 border border-black rounded-lg px-3 py-1.5">
                       <span className="flex items-center gap-1.5 text-black">
                         <Maximize2 className="h-3.5 w-3.5 text-black" />
-                        <strong>Navigasi Zoom &amp; Pan:</strong> Geser handle slider di bawah grafik untuk memperbesar (zoom-in) rentang jam tertentu.
+                        <strong>Zoom dan geser grafik:</strong> Geser pegangan slider di bawah grafik untuk memperbesar rentang jam tertentu.
                       </span>
                       <span className="text-[10px] text-slate-700 hidden md:inline">
-                        {hourlyData.length} Titik Data Terbaca
+                        {hourlyData.length} titik data terbaca
                       </span>
                     </div>
 
@@ -799,7 +799,7 @@ export default function TmatDataPage() {
                       >
                         <span className="flex items-center gap-2">
                           <HelpCircle className="h-4 w-4 shrink-0 text-black" aria-hidden="true" />
-                          <span>Panduan Zonasi &amp; Polaritas TMAT</span>
+                          <span>Panduan zona dan arah angka TMAT</span>
                         </span>
                         <ChevronRight
                           className={`h-4 w-4 shrink-0 text-black transition-transform ${
@@ -816,14 +816,14 @@ export default function TmatDataPage() {
                         >
                           <div className="space-y-1">
                             <p className="text-black font-black uppercase text-[10px]">
-                              Cara Membaca Polaritas Kedalaman (Sumbu Y Terbalik):
+                              Cara membaca kedalaman (sumbu Y dibalik):
                             </p>
                             <ul className="list-disc pl-4 space-y-0.5 text-slate-800">
                               <li>
                                 <span className="font-black text-black">Garis acuan 0 cm</span> menandakan permukaan tanah gambut.
                               </li>
                               <li>
-                                <span className="font-black text-black">Nilai negatif (&lt; 0 cm)</span> berarti air meluap di atas permukaan tanah (kondisi banjir / tergenang di atas lahan).
+                                <span className="font-black text-black">Nilai negatif (&lt; 0 cm)</span> berarti air meluap di atas permukaan tanah (banjir atau tergenang di atas lahan).
                               </li>
                               <li>
                                 <span className="font-black text-black">Nilai positif (&gt; 0 cm)</span> berarti muka air berada di bawah permukaan tanah. Semakin besar angkanya, semakin dalam dan kering kondisi lahan.
@@ -833,7 +833,7 @@ export default function TmatDataPage() {
 
                           <div className="space-y-1">
                             <span className="text-black font-black uppercase text-[10px] block">
-                              Zona Ambang Batas TMAT:
+                              Zona ambang batas TMAT:
                             </span>
                             <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono font-black">
                               <span className="px-2 py-0.5 rounded border border-black bg-[#000000] text-white">
@@ -865,13 +865,13 @@ export default function TmatDataPage() {
                       {isChartLoading ? (
                         <div className="h-full flex flex-col items-center justify-center text-slate-700">
                           <RefreshCw className="h-7 w-7 animate-spin motion-reduce:animate-none mb-2 text-black" />
-                          <span className="text-xs font-bold">Memuat data time-series...</span>
+                          <span className="text-xs font-bold">Memuat data per jam...</span>
                         </div>
                       ) : hourlyData.length === 0 ? (
                         <div className="h-full flex flex-col items-center justify-center text-slate-600">
                           <AlertCircle className="h-8 w-8 mb-2 stroke-[1.5]" />
                           <span className="text-xs font-bold">
-                            Tidak ada rekaman telemetri pada rentang tanggal ini.
+                            Tidak ada rekaman telemetri pada rentang tanggal ini. Pilih rentang tanggal lain.
                           </span>
                         </div>
                       ) : (

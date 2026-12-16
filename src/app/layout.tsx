@@ -4,8 +4,8 @@ import Sidebar from "@/components/Sidebar";
 import SyncStatusBanner from "@/components/SyncStatusBanner";
 
 export const metadata: Metadata = {
-  title: "Rainfall IoT Dashboard",
-  description: "Monitor and analyze rainfall IoT telemetry data across companies, estates, and stations",
+  title: "Dasbor IoT curah hujan",
+  description: "Pantau dan analisis data telemetri curah hujan dari perusahaan, estate, dan stasiun.",
 };
 
 export default function RootLayout({

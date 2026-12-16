@@ -56,7 +56,7 @@ export async function exportDailyMatrixExcel(data: DailyMatrixExportData) {
 
   // 1. Title Rows
   ws.addRow(["CATATAN HARIAN CURAH HUJAN (MM)"]);
-  ws.addRow([`Periode: ${data.startDate} s/d ${data.endDate}`]);
+  ws.addRow([`Periode: ${data.startDate} sampai ${data.endDate}`]);
   ws.addRow([]); // Blank row
 
   const titleCell = ws.getCell("A1");
@@ -70,7 +70,7 @@ export async function exportDailyMatrixExcel(data: DailyMatrixExportData) {
   const totalColIndex = numDays + 3; // Col A=1 (Company), B=2 (Estate), C..=Dates, Total=numDays+3
 
   // Row 4: Bulan
-  const r4 = ["Company", "Estate"];
+  const r4 = ["Perusahaan", "Estate"];
   for (const mg of data.monthGroups) {
     r4.push(`${mg.monthName} ${mg.year}`);
     for (let i = 1; i < mg.colSpan; i++) {
@@ -304,7 +304,7 @@ export function buildDailyMatrixClipboardData(data: DailyMatrixExportData): {
   const tsvLines: string[] = [];
 
   // Row 1: Months
-  const r1 = ["Company", "Estate"];
+  const r1 = ["Perusahaan", "Estate"];
   for (const mg of data.monthGroups) {
     r1.push(`${mg.monthName} ${mg.year}`);
     for (let i = 1; i < mg.colSpan; i++) r1.push("");
@@ -352,7 +352,7 @@ export function buildDailyMatrixClipboardData(data: DailyMatrixExportData): {
   let html = `<table border="1" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:11px;">`;
   html += `<thead>`;
   html += `<tr style="background:#CBD5E1;font-weight:bold;text-align:center;">`;
-  html += `<th rowspan="3">Company</th><th rowspan="3">Estate</th>`;
+  html += `<th rowspan="3">Perusahaan</th><th rowspan="3">Estate</th>`;
   for (const mg of data.monthGroups) {
     html += `<th colspan="${mg.colSpan}">${mg.monthName} ${mg.year}</th>`;
   }
@@ -438,22 +438,22 @@ export async function exportWeeklyGisExcel(
     views: [{ showGridLines: true }],
   });
 
-  ws.addRow(["AGREGAT MINGGUAN CURAH HUJAN (GIS WEEK)"]);
-  ws.addRow([`Periode: ${startDate} s/d ${endDate}`]);
+  ws.addRow(["AGREGAT MINGGUAN CURAH HUJAN (MINGGU GIS)"]);
+  ws.addRow([`Periode: ${startDate} sampai ${endDate}`]);
   ws.addRow([]);
 
   const headers = [
     "Minggu GIS",
-    "Tanggal Mulai",
-    "Tanggal Selesai",
-    "Company Code",
-    "Company Name",
-    "Estate Code",
-    "Estate Alias",
-    "Stasiun ID",
-    "Total Curah Hujan (mm)",
-    "Hari Teramati",
-    "Hari Hujan",
+    "Tanggal mulai",
+    "Tanggal selesai",
+    "Kode perusahaan",
+    "Nama perusahaan",
+    "Kode estate",
+    "Alias estate",
+    "ID stasiun",
+    "Total curah hujan (mm)",
+    "Hari teramati",
+    "Hari hujan",
   ];
 
   const headerRow = ws.addRow(headers);
@@ -526,12 +526,12 @@ export function buildWeeklyGisClipboardData(records: WeeklyRecordItem[]): {
   const headers = [
     "Minggu GIS",
     "Periode",
-    "Company",
+    "Perusahaan",
     "Estate",
-    "Stasiun ID",
-    "Total Curah Hujan (mm)",
-    "Hari Teramati",
-    "Hari Hujan",
+    "ID stasiun",
+    "Total curah hujan (mm)",
+    "Hari teramati",
+    "Hari hujan",
   ];
 
   const tsvLines = [headers.join("\t")];
@@ -539,7 +539,7 @@ export function buildWeeklyGisClipboardData(records: WeeklyRecordItem[]): {
     tsvLines.push(
       [
         r.formattedName,
-        `${r.startDate} s/d ${r.endDate}`,
+        `${r.startDate} sampai ${r.endDate}`,
         r.companyCode,
         r.estCode,
         r.stationId,
@@ -554,7 +554,7 @@ export function buildWeeklyGisClipboardData(records: WeeklyRecordItem[]): {
   headers.forEach((h) => (html += `<th>${h}</th>`));
   html += `</tr></thead><tbody>`;
   records.forEach((r) => {
-    html += `<tr><td>${r.formattedName}</td><td>${r.startDate} s/d ${r.endDate}</td><td>${r.companyCode}</td><td>${r.estCode}</td><td>${r.stationId}</td><td style="text-align:right;">${r.rainfallMm}</td><td style="text-align:center;">${r.observedDays}</td><td style="text-align:center;">${r.rainyDays}</td></tr>`;
+    html += `<tr><td>${r.formattedName}</td><td>${r.startDate} sampai ${r.endDate}</td><td>${r.companyCode}</td><td>${r.estCode}</td><td>${r.stationId}</td><td style="text-align:right;">${r.rainfallMm}</td><td style="text-align:center;">${r.observedDays}</td><td style="text-align:center;">${r.rainyDays}</td></tr>`;
   });
   html += `</tbody></table>`;
 
@@ -589,11 +589,11 @@ export async function exportCompanyWeeklyExcel(data: CompanyWeeklyExportData) {
   });
 
   ws.addRow(["MATRIKS CURAH HUJAN MINGGUAN PERUSAHAAN"]);
-  ws.addRow([`Jumlah Minggu: ${data.weeks.length} Minggu Terakhir`]);
+  ws.addRow([`Jumlah minggu: ${data.weeks.length} minggu terakhir`]);
   ws.addRow([]);
 
   // Row 4: Week formatted names
-  const r4 = ["Company Code", "Company Name", "Jumlah Stasiun"];
+  const r4 = ["Kode perusahaan", "Nama perusahaan", "Jumlah stasiun"];
   for (const w of data.weeks) {
     r4.push(w.formattedName, "", "");
   }
@@ -602,7 +602,7 @@ export async function exportCompanyWeeklyExcel(data: CompanyWeeklyExportData) {
   // Row 5: Sub-headers (Total, Rata-rata, Hari Hujan)
   const r5 = ["", "", ""];
   for (let i = 0; i < data.weeks.length; i++) {
-    r5.push("Total (mm)", "Rata-rata (mm)", "Hari Hujan");
+    r5.push("Total (mm)", "Rata-rata (mm)", "Hari hujan");
   }
   ws.addRow(r5);
 
@@ -681,11 +681,11 @@ export function buildCompanyWeeklyClipboardData(data: CompanyWeeklyExportData): 
   html: string;
   tsv: string;
 } {
-  const r1 = ["Company Code", "Company Name", "Jumlah Stasiun"];
+  const r1 = ["Kode perusahaan", "Nama perusahaan", "Jumlah stasiun"];
   const r2 = ["", "", ""];
   for (const w of data.weeks) {
     r1.push(w.formattedName, "", "");
-    r2.push("Total (mm)", "Rata-rata (mm)", "Hari Hujan");
+    r2.push("Total (mm)", "Rata-rata (mm)", "Hari hujan");
   }
 
   const tsvLines = [r1.join("\t"), r2.join("\t")];
@@ -699,13 +699,13 @@ export function buildCompanyWeeklyClipboardData(data: CompanyWeeklyExportData): 
   });
 
   let html = `<table border="1" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:11px;"><thead><tr style="background:#FFE600;font-weight:bold;">`;
-  html += `<th rowspan="2">Company Code</th><th rowspan="2">Company Name</th><th rowspan="2">Jumlah Stasiun</th>`;
+  html += `<th rowspan="2">Kode perusahaan</th><th rowspan="2">Nama perusahaan</th><th rowspan="2">Jumlah stasiun</th>`;
   for (const w of data.weeks) {
     html += `<th colspan="3">${w.formattedName}</th>`;
   }
   html += `</tr><tr style="background:#F1F5F9;font-weight:bold;">`;
   for (let i = 0; i < data.weeks.length; i++) {
-    html += `<th>Total (mm)</th><th>Rata-rata (mm)</th><th>Hari Hujan</th>`;
+    html += `<th>Total (mm)</th><th>Rata-rata (mm)</th><th>Hari hujan</th>`;
   }
   html += `</tr></thead><tbody>`;
 
@@ -750,12 +750,12 @@ export async function exportStationWeeklyExcel(data: StationWeeklyExportData) {
     views: [{ showGridLines: true }],
   });
 
-  ws.addRow(["MATRIKS CURAH HUJAN MINGGUAN PER STASIUN / OMBROMETER"]);
-  ws.addRow([`Jumlah Minggu: ${data.weeks.length} Minggu Terakhir`]);
+  ws.addRow(["MATRIKS CURAH HUJAN MINGGUAN PER STASIUN"]);
+  ws.addRow([`Jumlah minggu: ${data.weeks.length} minggu terakhir`]);
   ws.addRow([]);
 
   // Row 4: Week formatted names
-  const r4 = ["Stasiun ID", "Company", "Estate", "Lokasi"];
+  const r4 = ["ID stasiun", "Perusahaan", "Estate", "Lokasi"];
   for (const w of data.weeks) {
     r4.push(w.formattedName, "");
   }
@@ -764,7 +764,7 @@ export async function exportStationWeeklyExcel(data: StationWeeklyExportData) {
   // Row 5: Sub-headers (Total mm, Hari Hujan)
   const r5 = ["", "", "", ""];
   for (let i = 0; i < data.weeks.length; i++) {
-    r5.push("Total (mm)", "Hari Hujan");
+    r5.push("Total (mm)", "Hari hujan");
   }
   ws.addRow(r5);
 
@@ -845,11 +845,11 @@ export function buildStationWeeklyClipboardData(data: StationWeeklyExportData): 
   html: string;
   tsv: string;
 } {
-  const r1 = ["Stasiun ID", "Company", "Estate", "Lokasi"];
+  const r1 = ["ID stasiun", "Perusahaan", "Estate", "Lokasi"];
   const r2 = ["", "", "", ""];
   for (const w of data.weeks) {
     r1.push(w.formattedName, "");
-    r2.push("Total (mm)", "Hari Hujan");
+    r2.push("Total (mm)", "Hari hujan");
   }
 
   const tsvLines = [r1.join("\t"), r2.join("\t")];
@@ -863,13 +863,13 @@ export function buildStationWeeklyClipboardData(data: StationWeeklyExportData): 
   });
 
   let html = `<table border="1" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:11px;"><thead><tr style="background:#FFE600;font-weight:bold;">`;
-  html += `<th rowspan="2">Stasiun ID</th><th rowspan="2">Company</th><th rowspan="2">Estate</th><th rowspan="2">Lokasi</th>`;
+  html += `<th rowspan="2">ID stasiun</th><th rowspan="2">Perusahaan</th><th rowspan="2">Estate</th><th rowspan="2">Lokasi</th>`;
   for (const w of data.weeks) {
     html += `<th colspan="2">${w.formattedName}</th>`;
   }
   html += `</tr><tr style="background:#F1F5F9;font-weight:bold;">`;
   for (let i = 0; i < data.weeks.length; i++) {
-    html += `<th>Total (mm)</th><th>Hari Hujan</th>`;
+    html += `<th>Total (mm)</th><th>Hari hujan</th>`;
   }
   html += `</tr></thead><tbody>`;
 

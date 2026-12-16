@@ -187,7 +187,7 @@ export default function IsohyetMap({
             },
           }).addTo(map);
 
-          boundaryLayer.bindTooltip(`Batas Wilayah: ${companyCode}`, {
+          boundaryLayer.bindTooltip(`Batas wilayah: ${companyCode}`, {
             sticky: true,
             className: "neobrutalism-tooltip",
           });
@@ -483,12 +483,12 @@ export default function IsohyetMap({
           title={
             validPoints.length === 0
               ? "Belum ada stasiun berkoordinat untuk difokuskan"
-              : "Fokuskan Peta ke Wilayah Kebun"
+              : "Arahkan peta ke wilayah kebun"
           }
           className="flex items-center gap-1.5 bg-white border-2 border-black px-3 py-1.5 rounded-lg shadow-[3px_3px_0px_0px_#000] text-xs font-black uppercase text-black hover:bg-[#FFE600] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:translate-x-0 disabled:hover:translate-y-0 disabled:hover:shadow-[3px_3px_0px_0px_#000]"
         >
           <Compass className="h-3.5 w-3.5" />
-          Fokus Wilayah
+          Fokus wilayah
         </button>
 
         {isComputingIsohyet && (
@@ -498,7 +498,7 @@ export default function IsohyetMap({
             className="flex items-center gap-2 bg-[#FFE600] border-2 border-black px-3.5 py-1.5 rounded-lg shadow-[3px_3px_0px_0px_#000] text-xs font-black uppercase text-black"
           >
             <RefreshCw className="h-4 w-4 animate-spin motion-reduce:animate-none text-black" />
-            Menghitung Interpolasi Isohyet (IDW)...
+            Menghitung kontur isohyet...
           </div>
         )}
       </div>
@@ -512,10 +512,10 @@ export default function IsohyetMap({
             </div>
             <div className="space-y-1">
               <h3 className="text-sm font-black uppercase text-black">
-                Belum Ada Koordinat Stasiun
+                Koordinat stasiun belum ada
               </h3>
               <p className="text-xs font-bold text-slate-700">
-                Tidak ada stasiun curah hujan berkoordinat lat/lng valid untuk {companyName || companyCode} pada tanggal {selectedDate}. Lengkapi koordinat stasiun agar peta dan kontur Isohyet dapat ditampilkan.
+                Belum ada stasiun curah hujan dengan koordinat lengkap untuk {companyName || companyCode} pada {selectedDate}. Isi koordinat stasiun supaya peta dan kontur bisa tampil.
               </p>
             </div>
             <div>
@@ -523,7 +523,7 @@ export default function IsohyetMap({
                 href="/setting/stations"
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg border-2 border-black bg-[#00E599] px-4 py-2 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
               >
-                Kelola Koordinat Stasiun
+                Atur koordinat stasiun
               </Link>
             </div>
           </div>
@@ -539,7 +539,7 @@ export default function IsohyetMap({
         >
           <span className="font-black uppercase tracking-tight text-black flex items-center gap-1.5">
             <Layers className="h-3.5 w-3.5 shrink-0" />
-            Legenda Curah Hujan (BMKG)
+            Legenda curah hujan (BMKG)
           </span>
           <button
             type="button"
@@ -576,7 +576,7 @@ export default function IsohyetMap({
             {boundaryGeojson && (
               <div className="pt-2 border-t border-slate-300 flex items-center gap-2 text-[10px] font-bold text-slate-700">
                 <span className="w-5 h-0.5 border-t-2 border-dashed border-black"></span>
-                <span>Batas Wilayah Perusahaan</span>
+                <span>Batas wilayah perusahaan</span>
               </div>
             )}
           </div>

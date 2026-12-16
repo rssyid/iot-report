@@ -68,7 +68,7 @@ export default function UploadBoundaryModal({
     if (!file) return;
 
     if (!file.name.toLowerCase().endsWith(".geojson") && !file.name.toLowerCase().endsWith(".json")) {
-      setError("File harus berekstensi .geojson atau .json");
+      setError("Pilih file berakhiran .geojson atau .json.");
       setSelectedFile(null);
       setParsedResult(null);
       if (fileInputRef.current) {
@@ -87,7 +87,7 @@ export default function UploadBoundaryModal({
         setParsedResult(result);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
-        setError(`Validasi GeoJSON gagal: ${msg}`);
+        setError(`File GeoJSON belum bisa dibaca (${msg}). Periksa isi file, lalu coba lagi.`);
         setSelectedFile(null);
         setParsedResult(null);
         if (fileInputRef.current) {
@@ -101,7 +101,7 @@ export default function UploadBoundaryModal({
   const handleUpload = async () => {
     if (!company || isLoading || successMsg) return;
     if (!parsedResult) {
-      setError("Pilih file GeoJSON terlebih dahulu");
+      setError("Pilih file GeoJSON dulu.");
       return;
     }
 
@@ -118,10 +118,10 @@ export default function UploadBoundaryModal({
 
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Gagal mengunggah batas GeoJSON");
+        throw new Error(data.error || "Batas GeoJSON belum bisa diunggah. Coba lagi.");
       }
 
-      setSuccessMsg(data.message || `Batas GeoJSON untuk ${company.company_code} berhasil disimpan!`);
+      setSuccessMsg(data.message || `Batas GeoJSON untuk ${company.company_code} sudah disimpan.`);
       if (closeTimerRef.current) {
         clearTimeout(closeTimerRef.current);
       }
@@ -148,10 +148,10 @@ export default function UploadBoundaryModal({
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || "Gagal menghapus batas GeoJSON");
+        throw new Error(data.error || "Batas GeoJSON belum bisa dihapus. Coba lagi.");
       }
 
-      setSuccessMsg("Batas GeoJSON berhasil dihapus.");
+      setSuccessMsg("Batas GeoJSON sudah dihapus.");
       setIsConfirmingDelete(false);
       if (closeTimerRef.current) {
         clearTimeout(closeTimerRef.current);
@@ -173,7 +173,7 @@ export default function UploadBoundaryModal({
     <NeoModal
       isOpen={isOpen && Boolean(company)}
       onClose={onClose}
-      title="Batas Wilayah GeoJSON"
+      title="Batas wilayah GeoJSON"
       icon={
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-black text-[#FFE600] font-black border-2 border-black shadow-[2px_2px_0px_0px_#000]">
           <Layers className="h-4 w-4" />
@@ -199,7 +199,7 @@ export default function UploadBoundaryModal({
             className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#00E599] px-5 py-2 text-xs font-black uppercase text-black shadow-[4px_4px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <UploadCloud className="h-4 w-4" />
-            {isLoading ? "Mengunggah..." : "Simpan Batas GeoJSON"}
+            {isLoading ? "Mengunggah..." : "Simpan batas GeoJSON"}
           </button>
         </div>
       }
@@ -209,7 +209,7 @@ export default function UploadBoundaryModal({
           {error && (
             <InlineAlert
               variant="error"
-              title="Error"
+              title="File tidak bisa dipakai"
               message={error}
               onDismiss={() => setError(null)}
             />
@@ -232,11 +232,11 @@ export default function UploadBoundaryModal({
             </div>
             {company.hasBoundary ? (
               <span className="text-[10px] font-black uppercase text-black bg-[#86EFAC] border border-black px-2 py-0.5 rounded shadow-[1px_1px_0px_0px_#000] shrink-0">
-                GeoJSON Aktif
+                GeoJSON aktif
               </span>
             ) : (
               <span className="text-[10px] font-black uppercase text-black bg-[#FED7AA] border border-black px-2 py-0.5 rounded shadow-[1px_1px_0px_0px_#000] shrink-0">
-                Belum Ada Batas
+                Belum ada batas
               </span>
             )}
           </div>
@@ -247,7 +247,7 @@ export default function UploadBoundaryModal({
               htmlFor={fileInputId}
               className="block text-xs font-black uppercase text-black mb-1.5"
             >
-              Pilih File Poligon Batas (.geojson / .json)
+              Pilih file batas (.geojson atau .json)
             </label>
             <div className="relative border-2 border-dashed border-black rounded-xl p-5 text-center bg-white hover:bg-[#FFFDF5] focus-within:bg-[#FFF385] focus-within:ring-2 focus-within:ring-black transition shadow-[3px_3px_0px_0px_#000]">
               <input
@@ -264,10 +264,10 @@ export default function UploadBoundaryModal({
                   <UploadCloud className="h-5 w-5 text-black" />
                 </div>
                 <div className="text-xs font-black uppercase text-black">
-                  {selectedFile ? selectedFile.name : "Klik atau seret file GeoJSON ke sini"}
+                  {selectedFile ? selectedFile.name : "Pilih atau seret file GeoJSON ke sini"}
                 </div>
                 <p className="text-[11px] text-slate-700 font-bold">
-                  Mendukung Polygon & MultiPolygon (WGS84 EPSG:4326 maupun Web Mercator EPSG:3857)
+                  Mendukung Polygon dan MultiPolygon (WGS84 EPSG:4326 atau Web Mercator EPSG:3857)
                 </p>
               </div>
             </div>
@@ -279,24 +279,24 @@ export default function UploadBoundaryModal({
               <div className="flex items-center justify-between text-xs font-black uppercase text-black">
                 <span className="flex items-center gap-1.5">
                   <FileCheck className="h-4 w-4 text-black" />
-                  GeoJSON Siap Diunggah
+                  GeoJSON siap diunggah
                 </span>
                 {parsedResult.isReprojected && (
                   <span className="bg-[#FFE600] border border-black px-2 py-0.5 rounded text-[10px] text-black flex items-center gap-1">
-                    <Sparkles className="h-3 w-3" /> Auto-WGS84
+                    <Sparkles className="h-3 w-3" /> Otomatis ke WGS84
                   </span>
                 )}
               </div>
 
               {parsedResult.isReprojected && (
                 <div className="rounded bg-[#FEF08A] border border-black p-2 text-[10px] font-bold text-slate-800">
-                  Koordinat terdeteksi dalam proyeksi meter (EPSG:3857). Sistem otomatis mengonversi ke derajat lintang & bujur (WGS84 / EPSG:4326) agar pas di peta Leaflet.
+                  Koordinat memakai satuan meter (EPSG:3857). Sistem otomatis mengubahnya ke lintang dan bujur (WGS84 / EPSG:4326) supaya cocok di peta.
                 </div>
               )}
 
               <div className="grid grid-cols-3 gap-2 text-[11px] font-bold">
                 <div className="bg-white p-2 rounded border border-black">
-                  <span className="text-slate-700 uppercase text-[11px] block">Jumlah Fitur</span>
+                  <span className="text-slate-700 uppercase text-[11px] block">Jumlah fitur</span>
                   <span className="font-black text-black">{parsedResult.featureCount}</span>
                 </div>
                 <div className="bg-white p-2 rounded border border-black">
@@ -306,7 +306,7 @@ export default function UploadBoundaryModal({
                   </span>
                 </div>
                 <div className="bg-white p-2 rounded border border-black">
-                  <span className="text-slate-700 uppercase text-[11px] block">Contoh Koordinat</span>
+                  <span className="text-slate-700 uppercase text-[11px] block">Contoh koordinat</span>
                   <span className="font-mono text-[10px] font-bold text-black truncate block">
                     {parsedResult.sampleCoordinate
                       ? `${parsedResult.sampleCoordinate[1].toFixed(4)}, ${parsedResult.sampleCoordinate[0].toFixed(4)}`
@@ -323,7 +323,7 @@ export default function UploadBoundaryModal({
               {isConfirmingDelete ? (
                 <>
                   <span className="text-[11px] font-bold text-black">
-                    Yakin hapus batas {company.company_code}?
+                    Hapus batas {company.company_code}? Batas wilayah ini akan hilang dari peta.
                   </span>
                   <div className="flex items-center gap-2 shrink-0">
                     <button
@@ -341,14 +341,14 @@ export default function UploadBoundaryModal({
                       className="inline-flex items-center gap-1 rounded-lg border-2 border-black bg-[#FFD1D1] px-2.5 py-1 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-red-300 transition active:shadow-none disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Trash2 className="h-3 w-3" />
-                      Ya, Hapus
+                      Hapus
                     </button>
                   </div>
                 </>
               ) : (
                 <>
                   <span className="text-[11px] font-bold text-slate-700">
-                    Hapus poligon batas yang aktif saat ini:
+                    Hapus batas yang aktif saat ini:
                   </span>
                   <button
                     type="button"
@@ -357,7 +357,7 @@ export default function UploadBoundaryModal({
                     className="inline-flex items-center gap-1 rounded-lg border-2 border-black bg-[#FFD1D1] px-2.5 py-1 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-red-300 transition active:shadow-none disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Trash2 className="h-3 w-3" />
-                    Hapus Batas
+                    Hapus batas
                   </button>
                 </>
               )}

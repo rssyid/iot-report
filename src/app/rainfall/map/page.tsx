@@ -32,10 +32,10 @@ const IsohyetMap = dynamic(() => import("@/components/IsohyetMap"), {
         <RefreshCw className="h-6 w-6 animate-spin text-black" />
       </div>
       <div className="text-sm font-black uppercase text-black">
-        Memuat Engine Peta Spasial Leaflet & GIS...
+        Memuat peta spasial...
       </div>
       <p className="text-xs text-slate-700 font-bold">
-        Mempersiapkan tile peta dan modul kalkulasi interpolasi kontur Isohyet.
+        Menyiapkan tampilan peta dan kontur curah hujan isohyet.
       </p>
     </div>
   ),
@@ -179,7 +179,7 @@ export default function RainfallMapPage() {
         async (r) => {
           const d = await r.json().catch(() => ({}));
           if (!r.ok) {
-            throw new Error(d?.error || `Gagal memuat data curah hujan peta (HTTP ${r.status}).`);
+            throw new Error(d?.error || `Data curah hujan peta belum bisa dimuat (kode ${r.status}).`);
           }
           return d.data || [];
         }
@@ -215,7 +215,7 @@ export default function RainfallMapPage() {
       setWindowDataMap(grouped);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      setError(`Gagal memuat data peta: ${msg}`);
+      setError(`Data peta belum bisa dimuat (${msg}). Coba lagi sebentar lagi.`);
     } finally {
       setIsLoading(false);
     }
@@ -298,8 +298,8 @@ export default function RainfallMapPage() {
     <div className="min-h-screen pb-16 text-black">
       {/* Top Navbar */}
       <PageHeader
-        title="Peta Isohyet Curah Hujan Harian"
-        subtitle="Visualisasi Spasial Kontur Interpolasi IDW & Masking Batas Wilayah Perusahaan"
+        title="Peta curah hujan harian"
+        subtitle="Lihat sebaran kontur isohyet dan batas wilayah perusahaan di peta"
         icon={<MapIcon className="h-6 w-6 stroke-[2.5]" />}
         iconBg="#93C5FD"
         actions={
@@ -319,8 +319,8 @@ export default function RainfallMapPage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
         {/* Controls & Filter Card */}
         <PanelCard
-          title="Filter & Kontrol Peta Isohyet"
-          subtitle="Pilih perusahaan, tipe peta basemap, dan layer spasial"
+          title="Filter dan kontrol peta"
+          subtitle="Pilih perusahaan, jenis peta dasar, dan lapisan yang ditampilkan"
           icon={<Sliders className="h-4 w-4 stroke-[2.5]" />}
           headerBg="#FFFDF5"
           className="!overflow-visible"
@@ -329,7 +329,7 @@ export default function RainfallMapPage() {
             {/* Company Selector */}
             <div>
               <SearchableSelect
-                label="Pilih Perusahaan"
+                label="Pilih perusahaan"
                 icon={Building2}
                 options={companyOptions}
                 value={selectedCompany}
@@ -337,7 +337,7 @@ export default function RainfallMapPage() {
                   setSelectedCompany(val);
                   setIsPlaying(false);
                 }}
-                allOptionLabel="Semua Perusahaan"
+                allOptionLabel="Semua perusahaan"
                 placeholder="Pilih perusahaan..."
               />
             </div>
@@ -349,7 +349,7 @@ export default function RainfallMapPage() {
                 className="text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5"
               >
                 <Layers className="h-3.5 w-3.5" />
-                Tipe Peta (Basemap)
+                Jenis peta dasar
               </div>
               <div className="grid grid-cols-3 gap-1.5">
                 <button
@@ -395,7 +395,7 @@ export default function RainfallMapPage() {
                 className="text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5"
               >
                 <Sliders className="h-3.5 w-3.5" />
-                Layer Spasial
+                Lapisan peta
               </div>
               <div className="flex flex-wrap gap-2 text-xs font-bold pt-0.5">
                 <label
@@ -409,7 +409,7 @@ export default function RainfallMapPage() {
                     onChange={(e) => setShowIsohyet(e.target.checked)}
                     className="accent-black rounded"
                   />
-                  <span>Kontur Isohyet</span>
+                  <span>Kontur isohyet</span>
                 </label>
                 <label
                   htmlFor={stationsCheckboxId}
@@ -435,7 +435,7 @@ export default function RainfallMapPage() {
                     onChange={(e) => setShowBoundary(e.target.checked)}
                     className="accent-black rounded"
                   />
-                  <span>Batas Kebun</span>
+                  <span>Batas kebun</span>
                 </label>
               </div>
             </div>
@@ -467,10 +467,10 @@ export default function RainfallMapPage() {
               <AlertTriangle className="h-5 w-5 shrink-0 text-black mt-0.5" />
               <div>
                 <span className="font-black uppercase text-xs text-black">
-                  Batas Poligon GeoJSON Belum Diunggah untuk {selectedCompany}
+                  Batas GeoJSON belum diunggah untuk {selectedCompany}
                 </span>
                 <p className="text-xs font-bold text-slate-800 mt-0.5">
-                  Visualisasi interpolasi Isohyet saat ini ditampilkan mencakup sebaran titik sensor. Agar kontur terpotong rapi mengikuti batas kebun konsesi, silakan unggah file GeoJSON di menu Setting.
+                  Kontur isohyet masih mengikuti sebaran titik sensor. Unggah batas kebun GeoJSON di Pengaturan supaya kontur terpotong rapi sesuai wilayah konsesi.
                 </p>
               </div>
             </div>
@@ -479,7 +479,7 @@ export default function RainfallMapPage() {
               className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-white px-4 py-2 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFE600] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all whitespace-nowrap self-start sm:self-center"
             >
               <ExternalLink className="h-3.5 w-3.5" />
-              Upload di Setting
+              Unggah di Pengaturan
             </Link>
           </div>
         )}
@@ -527,7 +527,7 @@ export default function RainfallMapPage() {
           <div className="rounded-xl bg-[#FBCFE8] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between gap-2 text-black">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-black uppercase tracking-wider">
-                Stasiun Berhujan
+                Stasiun berhujan
               </span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-black shrink-0">
                 <CheckCircle2 className="h-4 w-4 text-[#FBCFE8] stroke-[2.5]" />
@@ -546,7 +546,7 @@ export default function RainfallMapPage() {
           <div className="rounded-xl bg-[#FED7AA] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between gap-2 text-black">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-black uppercase tracking-wider">
-                Batas Spasial
+                Batas spasial
               </span>
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-black shrink-0">
                 <Layers className="h-4 w-4 text-[#FED7AA] stroke-[2.5]" />
@@ -555,30 +555,30 @@ export default function RainfallMapPage() {
             <div>
               <div className="text-lg font-black leading-tight text-black truncate">
                 {selectedCompany === "ALL" ? (
-                  "Semua Perusahaan"
+                  "Semua perusahaan"
                 ) : hasBoundaryUploaded ? (
                   <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="h-4 w-4 shrink-0" /> GeoJSON Aktif
+                    <CheckCircle2 className="h-4 w-4 shrink-0" /> GeoJSON aktif
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5">
-                    <AlertTriangle className="h-4 w-4 shrink-0" /> Belum Diunggah
+                    <AlertTriangle className="h-4 w-4 shrink-0" /> Belum diunggah
                   </span>
                 )}
               </div>
               <div className="text-[11px] font-bold text-slate-700 mt-0.5">
                 {selectedCompany === "ALL" ? (
-                  "Pilih PT untuk masking poligon"
+                  "Pilih perusahaan untuk melihat batas"
                 ) : hasBoundaryUploaded ? (
                   <Link href={boundarySettingHref} className="underline hover:text-black">
-                    Masking poligon aktif
+                    Batas wilayah aktif
                   </Link>
                 ) : (
                   <Link
                     href={boundarySettingHref}
                     className="inline-flex items-center gap-1 underline font-black text-black"
                   >
-                    Upload Batas <ExternalLink className="h-3 w-3" />
+                    Unggah batas <ExternalLink className="h-3 w-3" />
                   </Link>
                 )}
               </div>
@@ -592,7 +592,7 @@ export default function RainfallMapPage() {
             <InlineAlert
               variant="error"
               message={error}
-              action={{ label: "Coba Lagi", onClick: fetchWindowData }}
+              action={{ label: "Coba lagi", onClick: fetchWindowData }}
             />
           )}
 
@@ -612,7 +612,7 @@ export default function RainfallMapPage() {
 
         {/* Station Rain Table for Selected Date */}
         <PanelCard
-          title={`Daftar Stasiun & Nilai Pengamatan Curah Hujan (${selectedDate})`}
+          title={`Daftar stasiun dan curah hujan (${selectedDate})`}
           subtitle={`Total ${stations.length} stasiun${selectedCompany !== "ALL" ? ` di ${selectedCompany}` : ""}`}
           icon={<CloudRain className="h-4 w-4 stroke-[2.5]" />}
           headerBg="#FFFDF5"
@@ -623,11 +623,11 @@ export default function RainfallMapPage() {
                 <thead>
                   <tr className="border-b-2 border-black bg-[#FFE600] font-black uppercase text-black">
                     <th className="py-2.5 px-3 w-10 text-center">No</th>
-                    <th className="py-2.5 px-3">ID Stasiun</th>
+                    <th className="py-2.5 px-3">ID stasiun</th>
                     <th className="py-2.5 px-3">Estate</th>
-                    <th className="py-2.5 px-3">Lokasi Sensor</th>
-                    <th className="py-2.5 px-3">Koordinat (Lat, Long)</th>
-                    <th className="py-2.5 px-3 text-right">Curah Hujan (mm)</th>
+                    <th className="py-2.5 px-3">Lokasi sensor</th>
+                    <th className="py-2.5 px-3">Koordinat (lat, long)</th>
+                    <th className="py-2.5 px-3 text-right">Curah hujan (mm)</th>
                     <th className="py-2.5 px-3">Kategori BMKG</th>
                   </tr>
                 </thead>
@@ -637,11 +637,11 @@ export default function RainfallMapPage() {
                       <td colSpan={7} className="py-8 text-center text-slate-700 font-bold">
                         {isLoading
                           ? "Memuat data curah hujan..."
-                          : `Tidak ada data stasiun berkoordinat untuk ${
+                          : `Belum ada data stasiun berkoordinat untuk ${
                               selectedCompany === "ALL"
                                 ? "semua perusahaan"
                                 : `perusahaan ${selectedCompany}`
-                            } pada tanggal ${selectedDate}.`}
+                            } pada ${selectedDate}.`}
                       </td>
                     </tr>
                   ) : (

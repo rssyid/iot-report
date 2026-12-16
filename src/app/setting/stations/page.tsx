@@ -135,7 +135,7 @@ export default function SettingStationsPage() {
       ]);
       if (!cRes.ok || !sRes.ok) {
         const failedStatus = !cRes.ok ? cRes.status : sRes.status;
-        throw new Error(`Gagal memuat data stasiun curah hujan (HTTP ${failedStatus}).`);
+        throw new Error(`Data stasiun curah hujan belum bisa dimuat (kode ${failedStatus}). Coba lagi sebentar lagi.`);
       }
       const cJson = await cRes.json();
       const sJson = await sRes.json();
@@ -145,7 +145,7 @@ export default function SettingStationsPage() {
     } catch (err) {
       console.error("Error loading station data:", err);
       setFetchError(
-        err instanceof Error ? err.message : "Gagal memuat data stasiun curah hujan."
+        err instanceof Error ? err.message : "Data stasiun curah hujan belum bisa dimuat. Coba lagi sebentar lagi."
       );
     } finally {
       setIsStationsLoading(false);
@@ -246,7 +246,7 @@ export default function SettingStationsPage() {
 
     if (missingCols.length > 0) {
       return {
-        headerError: `Header CSV wajib menyertakan kolom: ${missingCols.join(", ")} (opsional: location).`,
+        headerError: `Baris pertama CSV harus punya kolom: ${missingCols.join(", ")} (kolom location opsional).`,
         totalDataRows: 0,
         validRows: [],
         invalidRows: [],
@@ -280,7 +280,7 @@ export default function SettingStationsPage() {
         invalidRows.push({
           lineNumber,
           stationId: rawStationId,
-          reason: `Station ID "${rawStationId}" tidak ditemukan di master stasiun.`,
+          reason: `ID stasiun "${rawStationId}" belum ada di daftar stasiun.`,
         });
         return;
       }
@@ -289,7 +289,7 @@ export default function SettingStationsPage() {
         invalidRows.push({
           lineNumber,
           stationId: rawStationId,
-          reason: "Latitude dan Longitude wajib diisi.",
+          reason: "Lintang dan bujur harus diisi.",
         });
         return;
       }
@@ -299,7 +299,7 @@ export default function SettingStationsPage() {
         invalidRows.push({
           lineNumber,
           stationId: rawStationId,
-          reason: `Latitude "${rawLat}" tidak valid (harus -90 s/d 90).`,
+          reason: `Lintang "${rawLat}" tidak sesuai (harus -90 hingga 90).`,
         });
         return;
       }
@@ -309,7 +309,7 @@ export default function SettingStationsPage() {
         invalidRows.push({
           lineNumber,
           stationId: rawStationId,
-          reason: `Longitude "${rawLng}" tidak valid (harus -180 s/d 180).`,
+          reason: `Bujur "${rawLng}" tidak sesuai (harus -180 hingga 180).`,
         });
         return;
       }
@@ -358,8 +358,8 @@ export default function SettingStationsPage() {
     } catch {
       setImportSummary({
         variant: "error",
-        title: "Gagal Membaca File",
-        message: "File CSV tidak dapat dibaca. Silakan coba lagi atau tempel teks CSV.",
+        title: "File tidak bisa dibaca",
+        message: "File CSV belum bisa dibaca. Coba pilih ulang atau tempel teks CSV di bawah.",
       });
     }
   };
@@ -367,7 +367,7 @@ export default function SettingStationsPage() {
   const handleCancelImport = () => {
     if (importAbortControllerRef.current) {
       importAbortControllerRef.current.abort();
-      setImportProgress("Menghentikan import...");
+      setImportProgress("Menghentikan impor...");
     }
   };
 
@@ -426,7 +426,7 @@ export default function SettingStationsPage() {
           break;
         }
         failedItems.push(
-          `${row.stationId} (${err instanceof Error ? err.message : "Network error"})`
+          `${row.stationId} (${err instanceof Error ? err.message : "Gangguan jaringan"})`
         );
       }
     }
@@ -445,28 +445,28 @@ export default function SettingStationsPage() {
     if (wasAborted || controller.signal.aborted) {
       setImportSummary({
         variant: "warning",
-        title: "Import CSV Dihentikan",
-        message: `Proses import dihentikan. ${successCount} stasiun berhasil diperbarui${
+        title: "Impor CSV dihentikan",
+        message: `Proses impor dihentikan. ${successCount} stasiun sudah diperbarui${
           failedItems.length > 0 ? `, ${failedItems.length} gagal` : ""
         }.`,
       });
     } else if (failedItems.length === 0) {
       setImportSummary({
         variant: "success",
-        title: "Import CSV Selesai",
-        message: `Berhasil memperbarui koordinat untuk ${successCount} stasiun.`,
+        title: "Impor CSV selesai",
+        message: `Koordinat untuk ${successCount} stasiun sudah diperbarui.`,
       });
     } else if (successCount > 0) {
       setImportSummary({
         variant: "warning",
-        title: "Import Selesai Sebagian",
-        message: `${successCount} stasiun berhasil, ${failedItems.length} gagal: ${failedItems.slice(0, 3).join("; ")}${failedItems.length > 3 ? "..." : ""}`,
+        title: "Sebagian data masuk",
+        message: `${successCount} stasiun masuk, ${failedItems.length} gagal: ${failedItems.slice(0, 3).join("; ")}${failedItems.length > 3 ? "..." : ""}`,
       });
     } else {
       setImportSummary({
         variant: "error",
-        title: "Import CSV Gagal",
-        message: `Semua ${failedItems.length} baris gagal disimpan: ${failedItems.slice(0, 3).join("; ")}${failedItems.length > 3 ? "..." : ""}`,
+        title: "Impor CSV gagal",
+        message: `Semua ${failedItems.length} baris belum bisa disimpan: ${failedItems.slice(0, 3).join("; ")}${failedItems.length > 3 ? "..." : ""}`,
       });
     }
   };
@@ -475,8 +475,8 @@ export default function SettingStationsPage() {
     <div className="min-h-screen pb-16 text-black">
       {/* Top Navbar */}
       <PageHeader
-        title="Koordinat Stasiun Curah Hujan"
-        subtitle="Input Latitude, Longitude & Lokasi Sensor untuk Visualisasi Spasial"
+        title="Koordinat stasiun curah hujan"
+        subtitle="Isi lintang, bujur, dan lokasi sensor supaya tampil di peta"
         icon={<MapPin className="h-5 w-5 stroke-[2.5]" />}
         iconBg="#FFE600"
         actions={
@@ -501,7 +501,7 @@ export default function SettingStationsPage() {
               className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-[#00E599] px-3 py-1.5 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:translate-x-[1px] hover:translate-y-[1px] active:shadow-none transition"
             >
               <Upload className="h-3.5 w-3.5 stroke-[2.5]" />
-              Import CSV
+              Impor CSV
             </button>
           </>
         }
@@ -515,9 +515,9 @@ export default function SettingStationsPage() {
         {fetchError && (
           <InlineAlert
             variant="error"
-            title="Gagal Memuat Data"
+            title="Data belum bisa dimuat"
             message={fetchError}
-            action={{ label: "Coba Lagi", onClick: loadData }}
+            action={{ label: "Coba lagi", onClick: loadData }}
             onDismiss={() => setFetchError(null)}
           />
         )}
@@ -528,27 +528,27 @@ export default function SettingStationsPage() {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b-2 border-black pb-5">
             <div>
               <span className="inline-block bg-[#E9D5FF] border-2 border-black text-black text-[11px] font-black uppercase px-2.5 py-1 rounded shadow-[2px_2px_0px_0px_#000] mb-2">
-                Geolokasi Sensor
+                Lokasi sensor
               </span>
               <h2 className="text-2xl font-black uppercase text-black tracking-tight flex items-center gap-2">
                 <MapPin className="h-6 w-6" />
-                Manajemen Koordinat Stasiun
+                Atur koordinat stasiun
               </h2>
               <p className="text-xs font-bold text-slate-700 max-w-xl mt-1">
-                Atur koordinat Latitude & Longitude tiap stasiun curah hujan untuk kesiapan visualisasi peta spasial pada menu <strong>Rainfall Map</strong>.
+                Isi lintang dan bujur tiap stasiun curah hujan supaya titiknya muncul di <strong>Peta curah hujan</strong>.
               </p>
             </div>
 
             {/* Quick GPS Status Counter */}
             <div className="flex items-center gap-2">
               <div className="rounded-xl border-2 border-black bg-[#86EFAC] px-4 py-2 text-center shadow-[3px_3px_0px_0px_#000]">
-                <div className="text-[10px] font-black uppercase">Sudah Berkoordinat</div>
+                <div className="text-[10px] font-black uppercase">Sudah ada koordinat</div>
                 <div className="text-lg font-black text-black">
                   {mappedCount} / {stations.length}
                 </div>
               </div>
               <div className="rounded-xl border-2 border-black bg-[#FFD1D1] px-4 py-2 text-center shadow-[3px_3px_0px_0px_#000]">
-                <div className="text-[10px] font-black uppercase">Belum Diatur</div>
+                <div className="text-[10px] font-black uppercase">Belum diatur</div>
                 <div className="text-lg font-black text-black">
                   {stations.length - mappedCount}
                 </div>
@@ -579,7 +579,7 @@ export default function SettingStationsPage() {
                 onChange={(e) => setSelectedCompanyFilter(e.target.value)}
                 className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385] transition cursor-pointer"
               >
-                <option value="ALL">Semua Perusahaan ({companies.length})</option>
+                <option value="ALL">Semua perusahaan ({companies.length})</option>
                 {companies.map((c) => (
                   <option key={c.company_code} value={c.company_code}>
                     {c.company_code} - {c.company_name}
@@ -596,9 +596,9 @@ export default function SettingStationsPage() {
                 onChange={(e) => setStatusFilter(e.target.value as "ALL" | "MAPPED" | "UNMAPPED")}
                 className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385] transition cursor-pointer"
               >
-                <option value="ALL">Semua Status Koordinat ({stations.length})</option>
-                <option value="MAPPED">Hanya Yang Berkoordinat ({mappedCount})</option>
-                <option value="UNMAPPED">Belum Ada Koordinat ({stations.length - mappedCount})</option>
+                <option value="ALL">Semua status koordinat ({stations.length})</option>
+                <option value="MAPPED">Sudah punya koordinat ({mappedCount})</option>
+                <option value="UNMAPPED">Belum ada koordinat ({stations.length - mappedCount})</option>
               </select>
             </div>
           </div>
@@ -610,11 +610,11 @@ export default function SettingStationsPage() {
                 <thead>
                   <tr className="border-b-[3px] border-black bg-[#FFE600] font-black uppercase text-black">
                     <th className="py-3 px-4 w-12 text-center">No</th>
-                    <th className="py-3 px-4">Stasiun ID</th>
+                    <th className="py-3 px-4">ID stasiun</th>
                     <th className="py-3 px-4">Perusahaan</th>
                     <th className="py-3 px-4">Estate</th>
-                    <th className="py-3 px-4">Lokasi Sensor</th>
-                    <th className="py-3 px-4">Koordinat GPS (Lat, Long)</th>
+                    <th className="py-3 px-4">Lokasi sensor</th>
+                    <th className="py-3 px-4">Koordinat GPS (lat, long)</th>
                     <th className="py-3 px-4 text-center w-32">Aksi</th>
                   </tr>
                 </thead>
@@ -631,7 +631,7 @@ export default function SettingStationsPage() {
                   ) : filteredStations.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="py-10 text-center text-slate-600 font-bold">
-                        Tidak ada stasiun yang cocok dengan kriteria pencarian.
+                        Belum ada stasiun yang cocok. Coba ubah kata pencarian atau filter.
                       </td>
                     </tr>
                   ) : (
@@ -698,19 +698,19 @@ export default function SettingStationsPage() {
                             ) : (
                               <span className="inline-flex items-center gap-1 rounded-md bg-[#FED7AA] border-2 border-black px-2 py-0.5 text-[10px] font-black text-black uppercase shadow-[1.5px_1.5px_0px_0px_#000]">
                                 <AlertCircle className="h-3 w-3" />
-                                Belum Diatur
+                                Belum diatur
                               </span>
                             )}
                           </td>
                           <td className="py-3 px-4 text-center">
                             <button
                               type="button"
-                              aria-label={`Edit koordinat stasiun ${st.stationId}`}
+                              aria-label={`Ubah koordinat stasiun ${st.stationId}`}
                               onClick={() => handleEditClick(st)}
                               className="inline-flex items-center gap-1 rounded-lg border-2 border-black bg-white px-2.5 py-1 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFE600] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition"
                             >
                               <Edit3 className="h-3 w-3" />
-                              Edit
+                              Ubah
                             </button>
                           </td>
                         </tr>
@@ -749,7 +749,7 @@ export default function SettingStationsPage() {
       <NeoModal
         isOpen={isCsvModalOpen}
         onClose={closeCsvModal}
-        title="Import Koordinat Stasiun (CSV)"
+        title="Impor koordinat stasiun (CSV)"
         icon={<Upload className="h-5 w-5 stroke-[2.5]" />}
         headerBg="#FFE600"
         maxWidth="xl"
@@ -786,7 +786,7 @@ export default function SettingStationsPage() {
                 <Upload className="h-3.5 w-3.5 stroke-[2.5]" />
                 {isImportingCsv
                   ? "Mengimpor..."
-                  : `Import ${parsedCsv.validRows.length} Stasiun`}
+                  : `Impor ${parsedCsv.validRows.length} stasiun`}
               </button>
             </div>
           </div>
@@ -812,7 +812,7 @@ export default function SettingStationsPage() {
           {/* File Upload */}
           <div className="space-y-1.5">
             <label className="block text-xs font-black uppercase text-black">
-              Upload File .CSV
+              Unggah file CSV
             </label>
             <input
               ref={csvFileInputRef}
@@ -829,7 +829,7 @@ export default function SettingStationsPage() {
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <label className="block text-xs font-black uppercase text-black">
-                Atau Tempel Teks CSV
+                Atau tempel teks CSV
               </label>
               <span className="text-[10px] font-bold text-slate-700 font-mono">
                 station_id,latitude,longitude[,location]
@@ -857,7 +857,7 @@ export default function SettingStationsPage() {
               {parsedCsv.headerError ? (
                 <InlineAlert
                   variant="error"
-                  title="Header CSV Tidak Valid"
+                  title="Header CSV belum sesuai"
                   message={parsedCsv.headerError}
                 />
               ) : (
@@ -865,7 +865,7 @@ export default function SettingStationsPage() {
                   <div className="grid grid-cols-3 gap-2">
                     <div className="rounded-lg border-2 border-black bg-[#F4F0EA] px-3 py-2 text-center">
                       <div className="text-[10px] font-black uppercase text-slate-700">
-                        Total Baris
+                        Total baris
                       </div>
                       <div className="text-base font-black font-mono text-black">
                         {parsedCsv.totalDataRows}
@@ -873,7 +873,7 @@ export default function SettingStationsPage() {
                     </div>
                     <div className="rounded-lg border-2 border-black bg-[#86EFAC] px-3 py-2 text-center">
                       <div className="text-[10px] font-black uppercase text-black">
-                        Valid Siap Import
+                        Siap diimpor
                       </div>
                       <div className="text-base font-black font-mono text-black">
                         {parsedCsv.validRows.length}
@@ -881,7 +881,7 @@ export default function SettingStationsPage() {
                     </div>
                     <div className="rounded-lg border-2 border-black bg-[#FFD1D1] px-3 py-2 text-center">
                       <div className="text-[10px] font-black uppercase text-black">
-                        Tidak Valid
+                        Perlu diperbaiki
                       </div>
                       <div className="text-base font-black font-mono text-black">
                         {parsedCsv.invalidRows.length}
@@ -892,7 +892,7 @@ export default function SettingStationsPage() {
                   {parsedCsv.invalidRows.length > 0 && (
                     <div className="rounded-lg border-2 border-black bg-[#FFD1D1]/60 p-3 space-y-1 max-h-36 overflow-y-auto">
                       <div className="text-[11px] font-black uppercase text-black">
-                        Baris Bermasalah ({parsedCsv.invalidRows.length}):
+                        Baris bermasalah ({parsedCsv.invalidRows.length}):
                       </div>
                       <ul className="space-y-1 text-[11px] font-bold text-black">
                         {parsedCsv.invalidRows.map((row) => (

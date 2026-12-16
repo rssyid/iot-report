@@ -10,7 +10,7 @@ export async function PATCH(
   try {
     const { id } = params;
     if (!id) {
-      return NextResponse.json({ error: "Station ID is required" }, { status: 400 });
+      return NextResponse.json({ error: "ID stasiun harus diisi." }, { status: 400 });
     }
 
     const body = await request.json();
@@ -23,7 +23,7 @@ export async function PATCH(
       const latNum = Number(latitude);
       if (isNaN(latNum) || latNum < -90 || latNum > 90) {
         return NextResponse.json(
-          { error: "Latitude harus berupa angka antara -90 dan 90" },
+          { error: "Lintang harus berupa angka antara -90 hingga 90." },
           { status: 400 }
         );
       }
@@ -34,7 +34,7 @@ export async function PATCH(
       const lngNum = Number(longitude);
       if (isNaN(lngNum) || lngNum < -180 || lngNum > 180) {
         return NextResponse.json(
-          { error: "Longitude harus berupa angka antara -180 dan 180" },
+          { error: "Bujur harus berupa angka antara -180 hingga 180." },
           { status: 400 }
         );
       }
@@ -62,14 +62,14 @@ export async function PATCH(
 
     if (!rows || rows.length === 0) {
       return NextResponse.json(
-        { error: "Stasiun tidak ditemukan" },
+        { error: "Stasiun tidak ditemukan." },
         { status: 404 }
       );
     }
 
     return NextResponse.json({
       success: true,
-      message: "Koordinat stasiun berhasil diperbarui",
+      message: "Koordinat stasiun sudah diperbarui.",
       data: rows[0],
     });
   } catch (error: unknown) {

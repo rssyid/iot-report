@@ -14,13 +14,13 @@ export default function ApiDocsPage() {
     <div className="flex flex-col min-h-screen">
       {/* Header */}
       <PageHeader
-        title="API DOCS"
-        subtitle="Referensi REST API IoT Telemetry Portal (Mode Baca Saja / Read-Only Spec)"
+        title="Dokumentasi API"
+        subtitle="Daftar endpoint REST API IoT Portal dalam mode baca saja"
         icon={<Code2 className="h-5 w-5 stroke-[2.5]" />}
         iconBg="#C7D2FE"
         actions={
           <span className="rounded border-2 border-black bg-[#FFF385] px-2.5 py-1 text-xs font-black uppercase text-black">
-            Read-Only Spec
+            Baca saja
           </span>
         }
       />

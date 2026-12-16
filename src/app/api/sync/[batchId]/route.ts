@@ -25,7 +25,7 @@ export async function GET(
     `;
 
     if (batches.length === 0) {
-      return NextResponse.json({ error: "Batch not found" }, { status: 404 });
+      return NextResponse.json({ error: "Batch sinkronisasi tidak ditemukan." }, { status: 404 });
     }
 
     const requests = await sql`
