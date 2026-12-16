@@ -1,25 +1,102 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   MapPin,
   Search,
-  Filter,
   ExternalLink,
   Edit3,
   AlertCircle,
   RefreshCw,
+  Upload,
 } from "lucide-react";
 import EditStationModal, { StationItem } from "@/components/EditStationModal";
 import SettingNavTabs from "@/components/SettingNavTabs";
 import PageHeader from "@/components/ui/PageHeader";
 import PanelCard from "@/components/ui/PanelCard";
 import InlineAlert from "@/components/ui/InlineAlert";
+import NeoModal from "@/components/ui/NeoModal";
 
 type CompanyOption = {
   company_code: string;
   company_name: string;
 };
+
+interface ParsedCsvValidRow {
+  lineNumber: number;
+  station: StationItem;
+  stationId: string;
+  latitude: number;
+  longitude: number;
+  location?: string;
+}
+
+interface ParsedCsvInvalidRow {
+  lineNumber: number;
+  stationId: string;
+  reason: string;
+}
+
+interface CsvParseResult {
+  headerError: string | null;
+  totalDataRows: number;
+  validRows: ParsedCsvValidRow[];
+  invalidRows: ParsedCsvInvalidRow[];
+}
+
+function parseCsvRows(rawText: string): string[][] {
+  const text = rawText.replace(/^\uFEFF/, "");
+  const rows: string[][] = [];
+  let currentRow: string[] = [];
+  let currentField = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          currentField += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        currentField += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      currentRow.push(currentField.trim());
+      currentField = "";
+    } else if (ch === "\r" || ch === "\n") {
+      if (ch === "\r" && text[i + 1] === "\n") {
+        i++;
+      }
+      currentRow.push(currentField.trim());
+      if (currentRow.some((cell) => cell !== "")) {
+        rows.push(currentRow);
+      }
+      currentRow = [];
+      currentField = "";
+    } else {
+      currentField += ch;
+    }
+  }
+
+  if (currentField !== "" || currentRow.length > 0) {
+    currentRow.push(currentField.trim());
+    if (currentRow.some((cell) => cell !== "")) {
+      rows.push(currentRow);
+    }
+  }
+
+  return rows;
+}
 
 export default function SettingStationsPage() {
   const [companies, setCompanies] = useState<CompanyOption[]>([]);
@@ -33,6 +110,18 @@ export default function SettingStationsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCompanyFilter, setSelectedCompanyFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "MAPPED" | "UNMAPPED">("ALL");
+
+  // CSV Bulk Import state
+  const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
+  const [csvText, setCsvText] = useState("");
+  const [isImportingCsv, setIsImportingCsv] = useState(false);
+  const [importProgress, setImportProgress] = useState<string | null>(null);
+  const [importSummary, setImportSummary] = useState<{
+    variant: "success" | "warning" | "error";
+    title: string;
+    message: string;
+  } | null>(null);
+  const csvFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadData = async () => {
     setIsStationsLoading(true);
@@ -112,6 +201,230 @@ export default function SettingStationsPage() {
     );
   };
 
+  const stationLookup = useMemo(() => {
+    const exact = new Map<string, StationItem>();
+    const lower = new Map<string, StationItem>();
+    for (const st of stations) {
+      const key = st.stationId.trim();
+      exact.set(key, st);
+      lower.set(key.toLowerCase(), st);
+    }
+    return { exact, lower };
+  }, [stations]);
+
+  const parsedCsv = useMemo<CsvParseResult>(() => {
+    if (!csvText.trim()) {
+      return { headerError: null, totalDataRows: 0, validRows: [], invalidRows: [] };
+    }
+
+    const rows = parseCsvRows(csvText);
+    if (rows.length === 0) {
+      return { headerError: null, totalDataRows: 0, validRows: [], invalidRows: [] };
+    }
+
+    const headers = rows[0].map((h) => h.trim().toLowerCase());
+    const stationIdIdx = headers.findIndex(
+      (h) => h === "station_id" || h === "stationid"
+    );
+    const latIdx = headers.findIndex((h) => h === "lat" || h === "latitude");
+    const lngIdx = headers.findIndex(
+      (h) => h === "lng" || h === "lon" || h === "longitude"
+    );
+    const locationIdx = headers.findIndex((h) => h === "location");
+
+    const missingCols: string[] = [];
+    if (stationIdIdx === -1) missingCols.push("station_id");
+    if (latIdx === -1) missingCols.push("latitude");
+    if (lngIdx === -1) missingCols.push("longitude");
+
+    if (missingCols.length > 0) {
+      return {
+        headerError: `Header CSV wajib menyertakan kolom: ${missingCols.join(", ")} (opsional: location).`,
+        totalDataRows: 0,
+        validRows: [],
+        invalidRows: [],
+      };
+    }
+
+    const dataRows = rows.slice(1);
+    const validRows: ParsedCsvValidRow[] = [];
+    const invalidRows: ParsedCsvInvalidRow[] = [];
+
+    dataRows.forEach((cols, idx) => {
+      const lineNumber = idx + 2;
+      const rawStationId = (cols[stationIdIdx] ?? "").trim();
+      const rawLat = (cols[latIdx] ?? "").trim();
+      const rawLng = (cols[lngIdx] ?? "").trim();
+      const rawLocation = locationIdx !== -1 ? (cols[locationIdx] ?? "").trim() : undefined;
+
+      if (!rawStationId) {
+        invalidRows.push({
+          lineNumber,
+          stationId: "-",
+          reason: "Kolom station_id kosong.",
+        });
+        return;
+      }
+
+      const matched =
+        stationLookup.exact.get(rawStationId) ||
+        stationLookup.lower.get(rawStationId.toLowerCase());
+      if (!matched) {
+        invalidRows.push({
+          lineNumber,
+          stationId: rawStationId,
+          reason: `Station ID "${rawStationId}" tidak ditemukan di master stasiun.`,
+        });
+        return;
+      }
+
+      if (rawLat === "" || rawLng === "") {
+        invalidRows.push({
+          lineNumber,
+          stationId: rawStationId,
+          reason: "Latitude dan Longitude wajib diisi.",
+        });
+        return;
+      }
+
+      const latNum = Number(rawLat);
+      if (!Number.isFinite(latNum) || latNum < -90 || latNum > 90) {
+        invalidRows.push({
+          lineNumber,
+          stationId: rawStationId,
+          reason: `Latitude "${rawLat}" tidak valid (harus -90 s/d 90).`,
+        });
+        return;
+      }
+
+      const lngNum = Number(rawLng);
+      if (!Number.isFinite(lngNum) || lngNum < -180 || lngNum > 180) {
+        invalidRows.push({
+          lineNumber,
+          stationId: rawStationId,
+          reason: `Longitude "${rawLng}" tidak valid (harus -180 s/d 180).`,
+        });
+        return;
+      }
+
+      validRows.push({
+        lineNumber,
+        station: matched,
+        stationId: matched.stationId,
+        latitude: latNum,
+        longitude: lngNum,
+        location: rawLocation && rawLocation !== "" ? rawLocation : undefined,
+      });
+    });
+
+    return {
+      headerError: null,
+      totalDataRows: dataRows.length,
+      validRows,
+      invalidRows,
+    };
+  }, [csvText, stationLookup]);
+
+  const openCsvModal = () => {
+    setCsvText("");
+    setImportProgress(null);
+    setImportSummary(null);
+    if (csvFileInputRef.current) {
+      csvFileInputRef.current.value = "";
+    }
+    setIsCsvModalOpen(true);
+  };
+
+  const closeCsvModal = () => {
+    if (isImportingCsv) return;
+    setIsCsvModalOpen(false);
+  };
+
+  const handleCsvFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportSummary(null);
+    setImportProgress(null);
+    try {
+      const content = await file.text();
+      setCsvText(content);
+    } catch {
+      setImportSummary({
+        variant: "error",
+        title: "Gagal Membaca File",
+        message: "File CSV tidak dapat dibaca. Silakan coba lagi atau tempel teks CSV.",
+      });
+    }
+  };
+
+  const handleBulkImport = async () => {
+    if (parsedCsv.validRows.length === 0 || isImportingCsv) return;
+
+    setIsImportingCsv(true);
+    setImportSummary(null);
+    const rowsToImport = parsedCsv.validRows;
+    let successCount = 0;
+    const failedItems: string[] = [];
+
+    for (let i = 0; i < rowsToImport.length; i++) {
+      const row = rowsToImport[i];
+      setImportProgress(
+        `Mengimpor ${i + 1} / ${rowsToImport.length}: ${row.stationId}...`
+      );
+      try {
+        const payload: { latitude: number; longitude: number; location?: string } = {
+          latitude: row.latitude,
+          longitude: row.longitude,
+        };
+        if (row.location !== undefined) {
+          payload.location = row.location;
+        }
+
+        const res = await fetch(`/api/stations/${row.station.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          failedItems.push(
+            `${row.stationId} (${json.error || `HTTP ${res.status}`})`
+          );
+        } else {
+          successCount++;
+        }
+      } catch (err) {
+        failedItems.push(
+          `${row.stationId} (${err instanceof Error ? err.message : "Network error"})`
+        );
+      }
+    }
+
+    setImportProgress(null);
+    await loadData();
+    setIsImportingCsv(false);
+
+    if (failedItems.length === 0) {
+      setImportSummary({
+        variant: "success",
+        title: "Import CSV Selesai",
+        message: `Berhasil memperbarui koordinat untuk ${successCount} stasiun.`,
+      });
+    } else if (successCount > 0) {
+      setImportSummary({
+        variant: "warning",
+        title: "Import Selesai Sebagian",
+        message: `${successCount} stasiun berhasil, ${failedItems.length} gagal: ${failedItems.slice(0, 3).join("; ")}${failedItems.length > 3 ? "..." : ""}`,
+      });
+    } else {
+      setImportSummary({
+        variant: "error",
+        title: "Import CSV Gagal",
+        message: `Semua ${failedItems.length} baris gagal disimpan: ${failedItems.slice(0, 3).join("; ")}${failedItems.length > 3 ? "..." : ""}`,
+      });
+    }
+  };
+
   return (
     <div className="min-h-screen pb-16 text-black">
       {/* Top Navbar */}
@@ -120,6 +433,32 @@ export default function SettingStationsPage() {
         subtitle="Input Latitude, Longitude & Lokasi Sensor untuk Visualisasi Spasial"
         icon={<MapPin className="h-5 w-5 stroke-[2.5]" />}
         iconBg="#FFE600"
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={loadData}
+              disabled={isStationsLoading}
+              aria-label="Segarkan data stasiun curah hujan"
+              className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-white px-3 py-1.5 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFE600] hover:translate-x-[1px] hover:translate-y-[1px] active:shadow-none transition disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${
+                  isStationsLoading ? "animate-spin motion-reduce:animate-none" : ""
+                }`}
+              />
+              Segarkan
+            </button>
+            <button
+              type="button"
+              onClick={openCsvModal}
+              className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-[#00E599] px-3 py-1.5 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:translate-x-[1px] hover:translate-y-[1px] active:shadow-none transition"
+            >
+              <Upload className="h-3.5 w-3.5 stroke-[2.5]" />
+              Import CSV
+            </button>
+          </>
+        }
       />
 
       {/* Main Content */}
@@ -178,6 +517,7 @@ export default function SettingStationsPage() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600" />
               <input
                 type="text"
+                aria-label="Cari stasiun curah hujan"
                 placeholder="Cari ID stasiun, estate, perusahaan..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -188,6 +528,7 @@ export default function SettingStationsPage() {
             {/* Company Filter Dropdown */}
             <div>
               <select
+                aria-label="Filter perusahaan stasiun"
                 value={selectedCompanyFilter}
                 onChange={(e) => setSelectedCompanyFilter(e.target.value)}
                 className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385] transition cursor-pointer"
@@ -204,8 +545,9 @@ export default function SettingStationsPage() {
             {/* Status Filter */}
             <div>
               <select
+                aria-label="Filter status koordinat stasiun"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as any)}
+                onChange={(e) => setStatusFilter(e.target.value as "ALL" | "MAPPED" | "UNMAPPED")}
                 className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385] transition cursor-pointer"
               >
                 <option value="ALL">Semua Status Koordinat ({stations.length})</option>
@@ -235,7 +577,7 @@ export default function SettingStationsPage() {
                     <tr>
                       <td colSpan={7} className="py-12 text-center text-slate-600">
                         <div className="inline-flex items-center gap-2 font-black uppercase text-xs">
-                          <RefreshCw className="h-4 w-4 animate-spin text-black" />
+                          <RefreshCw className="h-4 w-4 animate-spin motion-reduce:animate-none text-black" />
                           Memuat data stasiun curah hujan...
                         </div>
                       </td>
@@ -316,6 +658,8 @@ export default function SettingStationsPage() {
                           </td>
                           <td className="py-3 px-4 text-center">
                             <button
+                              type="button"
+                              aria-label={`Edit koordinat stasiun ${st.stationId}`}
                               onClick={() => handleEditClick(st)}
                               className="inline-flex items-center gap-1 rounded-lg border-2 border-black bg-white px-2.5 py-1 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFE600] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition"
                             >
@@ -354,6 +698,162 @@ export default function SettingStationsPage() {
         onSuccess={handleStationUpdated}
         station={editingStation}
       />
+
+      {/* Bulk CSV Import Modal */}
+      <NeoModal
+        isOpen={isCsvModalOpen}
+        onClose={closeCsvModal}
+        title="Import Koordinat Stasiun (CSV)"
+        icon={<Upload className="h-5 w-5 stroke-[2.5]" />}
+        headerBg="#FFE600"
+        maxWidth="xl"
+        disableClose={isImportingCsv}
+        footer={
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[11px] font-bold text-slate-700">
+              {importProgress || "Format: station_id,latitude,longitude[,location]"}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={closeCsvModal}
+                disabled={isImportingCsv}
+                className="rounded-lg border-2 border-black bg-white px-4 py-2 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFE600] active:enabled:translate-x-[1px] active:enabled:translate-y-[1px] active:enabled:shadow-none disabled:opacity-50 transition"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleBulkImport()}
+                disabled={isImportingCsv || parsedCsv.validRows.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-[#00E599] px-4 py-2 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:brightness-95 active:enabled:translate-x-[1px] active:enabled:translate-y-[1px] active:enabled:shadow-none disabled:opacity-50 transition"
+              >
+                <Upload className="h-3.5 w-3.5 stroke-[2.5]" />
+                {isImportingCsv
+                  ? "Mengimpor..."
+                  : `Import ${parsedCsv.validRows.length} Stasiun`}
+              </button>
+            </div>
+          </div>
+        }
+      >
+        <div className="space-y-4 text-xs">
+          {importSummary && (
+            <InlineAlert
+              variant={importSummary.variant}
+              title={importSummary.title}
+              message={importSummary.message}
+              onDismiss={() => setImportSummary(null)}
+            />
+          )}
+
+          {importProgress && (
+            <div className="rounded-lg border-2 border-black bg-[#FFF385] px-3 py-2 font-black text-black flex items-center gap-2">
+              <RefreshCw className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none shrink-0" />
+              <span>{importProgress}</span>
+            </div>
+          )}
+
+          {/* File Upload */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-black uppercase text-black">
+              Upload File .CSV
+            </label>
+            <input
+              ref={csvFileInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              aria-label="Pilih file CSV koordinat stasiun"
+              disabled={isImportingCsv}
+              onChange={(e) => void handleCsvFileChange(e)}
+              className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black file:mr-3 file:rounded file:border-2 file:border-black file:bg-[#FFE600] file:px-2.5 file:py-1 file:text-[11px] file:font-black file:uppercase file:text-black cursor-pointer disabled:opacity-50"
+            />
+          </div>
+
+          {/* Paste CSV Text */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-xs font-black uppercase text-black">
+                Atau Tempel Teks CSV
+              </label>
+              <span className="text-[10px] font-bold text-slate-700 font-mono">
+                station_id,latitude,longitude[,location]
+              </span>
+            </div>
+            <textarea
+              rows={6}
+              aria-label="Tempel teks CSV koordinat stasiun"
+              disabled={isImportingCsv}
+              value={csvText}
+              onChange={(e) => {
+                setCsvText(e.target.value);
+                setImportSummary(null);
+              }}
+              placeholder={
+                "station_id,latitude,longitude,location\nST001,-0.3128456,103.1458921,Afdeling 01"
+              }
+              className="w-full rounded-lg border-2 border-black bg-white p-3 font-mono text-xs font-bold text-black shadow-[2px_2px_0px_0px_#000] focus:bg-[#FFF385] disabled:opacity-50"
+            />
+          </div>
+
+          {/* Preview Validation */}
+          {csvText.trim() !== "" && (
+            <div className="space-y-2.5">
+              {parsedCsv.headerError ? (
+                <InlineAlert
+                  variant="error"
+                  title="Header CSV Tidak Valid"
+                  message={parsedCsv.headerError}
+                />
+              ) : (
+                <>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="rounded-lg border-2 border-black bg-[#F4F0EA] px-3 py-2 text-center">
+                      <div className="text-[10px] font-black uppercase text-slate-700">
+                        Total Baris
+                      </div>
+                      <div className="text-base font-black font-mono text-black">
+                        {parsedCsv.totalDataRows}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border-2 border-black bg-[#86EFAC] px-3 py-2 text-center">
+                      <div className="text-[10px] font-black uppercase text-black">
+                        Valid Siap Import
+                      </div>
+                      <div className="text-base font-black font-mono text-black">
+                        {parsedCsv.validRows.length}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border-2 border-black bg-[#FFD1D1] px-3 py-2 text-center">
+                      <div className="text-[10px] font-black uppercase text-black">
+                        Tidak Valid
+                      </div>
+                      <div className="text-base font-black font-mono text-black">
+                        {parsedCsv.invalidRows.length}
+                      </div>
+                    </div>
+                  </div>
+
+                  {parsedCsv.invalidRows.length > 0 && (
+                    <div className="rounded-lg border-2 border-black bg-[#FFD1D1]/60 p-3 space-y-1 max-h-36 overflow-y-auto">
+                      <div className="text-[11px] font-black uppercase text-black">
+                        Baris Bermasalah ({parsedCsv.invalidRows.length}):
+                      </div>
+                      <ul className="space-y-1 text-[11px] font-bold text-black">
+                        {parsedCsv.invalidRows.map((row) => (
+                          <li key={`${row.lineNumber}-${row.stationId}`} className="font-mono">
+                            Baris {row.lineNumber} ({row.stationId}): {row.reason}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      </NeoModal>
     </div>
   );
 }

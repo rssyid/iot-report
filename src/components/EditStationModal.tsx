@@ -316,40 +316,45 @@ export default function EditStationModal({
           </div>
 
           {/* Helper Tools Bar */}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <button
-              type="button"
-              disabled={isLoading || isDetectingGps}
-              onClick={handleGetCurrentLocation}
-              className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-[#93C5FD] px-3 py-1.5 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] transition active:shadow-none disabled:opacity-50"
-            >
-              <Navigation className={`h-3.5 w-3.5 ${isDetectingGps ? "animate-spin" : ""}`} />
-              {isDetectingGps ? "Mencari GPS..." : "Deteksi Lokasi GPS"}
-            </button>
-
-            {hasCoordinates && (
-              <a
-                href={`https://www.google.com/maps?q=${latitude},${longitude}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-[#FED7AA] px-3 py-1.5 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] transition active:shadow-none"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                Cek di Google Maps
-              </a>
-            )}
-
-            {(latitude || longitude) && (
+          <div className="space-y-1.5 pt-1">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                disabled={isLoading}
-                onClick={handleClearCoordinates}
-                className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-white text-red-700 hover:text-black px-3 py-1.5 text-[11px] font-black uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFD1D1] transition active:shadow-none disabled:opacity-50 ml-auto"
+                disabled={isLoading || isDetectingGps}
+                onClick={handleGetCurrentLocation}
+                className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-[#93C5FD] px-3 py-1.5 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] transition active:shadow-none disabled:opacity-50"
               >
-                <Trash2 className="h-3.5 w-3.5" />
-                Kosongkan
+                <Navigation className={`h-3.5 w-3.5 ${isDetectingGps ? "animate-spin motion-reduce:animate-none" : ""}`} />
+                {isDetectingGps ? "Mencari GPS..." : "Deteksi Lokasi GPS"}
               </button>
-            )}
+
+              {hasCoordinates && (
+                <a
+                  href={`https://www.google.com/maps?q=${latitude},${longitude}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-[#FED7AA] px-3 py-1.5 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] transition active:shadow-none"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Cek di Google Maps
+                </a>
+              )}
+
+              {(latitude || longitude) && (
+                <button
+                  type="button"
+                  disabled={isLoading}
+                  onClick={handleClearCoordinates}
+                  className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-white text-red-700 hover:text-black px-3 py-1.5 text-[11px] font-black uppercase shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFD1D1] transition active:shadow-none disabled:opacity-50 ml-auto"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Kosongkan
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] font-semibold text-slate-700">
+              Gunakan hanya saat berada di lokasi stasiun
+            </p>
           </div>
         </form>
       ) : null}

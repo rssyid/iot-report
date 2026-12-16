@@ -40,6 +40,16 @@ type CompanyMatrixItem = {
   weeklyStats: Record<string, CompanyWeeklyStat>;
 };
 
+const decimalFormatter = new Intl.NumberFormat("id-ID", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+const avgFormatter = new Intl.NumberFormat("id-ID", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
 export default function CompanyWeeklyMatrix() {
   const [selectedWeeksOption, setSelectedWeeksOption] = useState<4 | 8 | 12>(4);
   const [weeks, setWeeks] = useState<WeekInfo[]>([]);
@@ -169,10 +179,11 @@ export default function CompanyWeeklyMatrix() {
             type="button"
             onClick={() => fetchMatrixData(selectedWeeksOption)}
             disabled={isLoading}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-black bg-white text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFE600] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition disabled:opacity-50"
-            title="Muat ulang matriks"
+            className="flex items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-white px-3.5 py-2 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFE600] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition disabled:opacity-50"
+            title="Segarkan matriks"
           >
-            <RefreshCw className={`h-4 w-4 stroke-[2.5] ${isLoading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-4 w-4 stroke-[2.5] ${isLoading ? "animate-spin motion-reduce:animate-none" : ""}`} />
+            Segarkan
           </button>
         </div>
       </div>
@@ -213,7 +224,7 @@ export default function CompanyWeeklyMatrix() {
                   >
                     <div className="flex flex-col items-center gap-1">
                       {wk.isThisWeek && (
-                        <span className="inline-block bg-[#FFE600] border border-black px-2 py-0.5 rounded text-[9px] font-black uppercase shadow-[1px_1px_0px_0px_#000] mb-0.5">
+                        <span className="inline-block bg-[#FFE600] border border-black px-2 py-0.5 rounded text-[11px] font-black uppercase shadow-[1px_1px_0px_0px_#000] mb-0.5">
                           THIS WEEK
                         </span>
                       )}
@@ -237,7 +248,7 @@ export default function CompanyWeeklyMatrix() {
                     className="py-16 text-center text-slate-600 font-black uppercase"
                   >
                     <div className="inline-flex items-center gap-2">
-                      <RefreshCw className="h-5 w-5 animate-spin text-black" />
+                      <RefreshCw className="h-5 w-5 animate-spin motion-reduce:animate-none text-black" />
                       Memuat matriks mingguan seluruh perusahaan...
                     </div>
                   </td>
@@ -296,13 +307,13 @@ export default function CompanyWeeklyMatrix() {
                             {/* Total Rainfall */}
                             <div className="flex items-center gap-1 font-black text-sm text-black">
                               <Droplets className="h-3.5 w-3.5 text-blue-600 shrink-0" />
-                              <span>{stat.totalMm.toFixed(1)}</span>
+                              <span>{decimalFormatter.format(stat.totalMm)}</span>
                               <span className="text-[10px] font-bold text-slate-700">mm</span>
                             </div>
 
                             {/* Average per Station */}
                             <div className="text-[11px] font-bold text-slate-700 bg-white/70 border border-black/30 rounded px-1.5 py-0.5 w-full text-center">
-                              &Oslash; <span className="font-black text-black">{stat.avgMm.toFixed(2)}</span> mm/stn
+                              &Oslash; <span className="font-black text-black">{avgFormatter.format(stat.avgMm)}</span> mm/stn
                             </div>
 
                             {/* Rainy Days Badge */}

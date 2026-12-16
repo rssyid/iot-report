@@ -91,11 +91,12 @@ export default function TmatDataPage() {
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE">("ACTIVE");
 
   // Chart Date Range & Data states
+  const todayStr = format(new Date(), "yyyy-MM-dd");
   const [preset, setPreset] = useState<RangePreset>("30D");
   const [startDate, setStartDate] = useState(
     format(subDays(new Date(), 30), "yyyy-MM-dd")
   );
-  const [endDate, setEndDate] = useState(format(new Date(), "yyyy-MM-dd"));
+  const [endDate, setEndDate] = useState(todayStr);
 
   const [hourlyData, setHourlyData] = useState<HourlyRecord[]>([]);
   const [deviceStats, setDeviceStats] = useState<DeviceStats | null>(null);
@@ -139,6 +140,12 @@ export default function TmatDataPage() {
   useEffect(() => {
     if (!selectedDevice) return;
 
+    if (!startDate || !endDate || startDate > endDate) {
+      setChartError("Tanggal mulai tidak boleh melebihi tanggal akhir.");
+      setIsChartLoading(false);
+      return;
+    }
+
     let isMounted = true;
     const fetchChartData = async () => {
       setIsChartLoading(true);
@@ -178,21 +185,22 @@ export default function TmatDataPage() {
   // Handle Preset changes
   const applyPreset = (newPreset: RangePreset) => {
     setPreset(newPreset);
+    setChartError(null);
     const today = new Date();
-    const todayStr = format(today, "yyyy-MM-dd");
+    const currentTodayStr = format(today, "yyyy-MM-dd");
 
     if (newPreset === "24H") {
       setStartDate(format(subDays(today, 1), "yyyy-MM-dd"));
-      setEndDate(todayStr);
+      setEndDate(currentTodayStr);
     } else if (newPreset === "7D") {
       setStartDate(format(subDays(today, 7), "yyyy-MM-dd"));
-      setEndDate(todayStr);
+      setEndDate(currentTodayStr);
     } else if (newPreset === "30D") {
       setStartDate(format(subDays(today, 30), "yyyy-MM-dd"));
-      setEndDate(todayStr);
+      setEndDate(currentTodayStr);
     } else if (newPreset === "YTD") {
-      setStartDate(format(new Date(today.getFullYear(), 0, 1), "yyyy-MM-dd"));
-      setEndDate(todayStr);
+      setStartDate(`${today.getFullYear()}-01-01`);
+      setEndDate(currentTodayStr);
     }
   };
 
@@ -367,8 +375,8 @@ export default function TmatDataPage() {
             disabled={isDevicesLoading}
             className="px-3.5 py-2 border-2 border-black rounded-xl bg-white hover:bg-[#FFE600] font-black text-xs uppercase text-black shadow-[2.5px_2.5px_0px_0px_#000] active:enabled:translate-x-[1px] active:enabled:translate-y-[1px] active:enabled:shadow-none flex items-center gap-2 disabled:opacity-50 transition"
           >
-            <RefreshCw className={`h-4 w-4 ${isDevicesLoading ? "animate-spin" : ""}`} />
-            <span>Refresh Data</span>
+            <RefreshCw className={`h-4 w-4 ${isDevicesLoading ? "animate-spin motion-reduce:animate-none" : ""}`} />
+            <span>Segarkan</span>
           </button>
         }
       />
@@ -472,7 +480,7 @@ export default function TmatDataPage() {
             <div className="overflow-y-auto max-h-[720px] divide-y divide-black/15 p-2 space-y-1">
               {isDevicesLoading ? (
                 <div className="py-12 text-center text-slate-700">
-                  <RefreshCw className="h-5 w-5 animate-spin mx-auto mb-2 text-black" />
+                  <RefreshCw className="h-5 w-5 animate-spin motion-reduce:animate-none mx-auto mb-2 text-black" />
                   <span className="text-xs font-bold">Memuat perangkat...</span>
                 </div>
               ) : filteredDevices.length === 0 ? (
@@ -494,8 +502,8 @@ export default function TmatDataPage() {
                       }`}
                     >
                       {/* Top Row: Company & Estate Badges */}
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span
                             className={`px-1.5 py-0.5 rounded font-black text-[10px] border ${
                               isSelected
@@ -514,12 +522,23 @@ export default function TmatDataPage() {
                         </div>
 
                         {/* Status indicator */}
-                        <span
-                          className={`inline-block w-2.5 h-2.5 rounded-full border border-black ${
-                            dev.active ? "bg-emerald-500" : "bg-slate-300"
-                          }`}
-                          title={dev.active ? "Aktif" : "Nonaktif"}
-                        />
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            className={`inline-block w-2.5 h-2.5 rounded-full border border-black ${
+                              dev.active ? "bg-emerald-500" : "bg-slate-300"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span
+                            className={`border border-black rounded px-1.5 py-0.5 text-[10px] font-black uppercase ${
+                              dev.active
+                                ? "bg-[#86EFAC] text-black"
+                                : "bg-slate-200 text-slate-800"
+                            }`}
+                          >
+                            {dev.active ? "AKTIF" : "NONAKTIF"}
+                          </span>
+                        </div>
                       </div>
 
                       {/* Middle: Device Name */}
@@ -671,7 +690,7 @@ export default function TmatDataPage() {
                             "24H": "24 Jam",
                             "7D": "7 Hari",
                             "30D": "30 Hari",
-                            YTD: "Tahun 2026",
+                            YTD: `Tahun ${new Date().getFullYear()}`,
                             CUSTOM: "Custom",
                           };
                           const isActive = preset === p;
@@ -698,6 +717,9 @@ export default function TmatDataPage() {
                           <Calendar className="h-3.5 w-3.5 text-slate-700" />
                           <input
                             type="date"
+                            aria-label="Tanggal mulai"
+                            min="2025-01-01"
+                            max={endDate}
                             value={startDate}
                             onChange={(e) => {
                               setStartDate(e.target.value);
@@ -708,6 +730,9 @@ export default function TmatDataPage() {
                           <span className="text-slate-600 font-bold text-xs">s/d</span>
                           <input
                             type="date"
+                            aria-label="Tanggal akhir"
+                            min={startDate}
+                            max={todayStr}
                             value={endDate}
                             onChange={(e) => {
                               setEndDate(e.target.value);
@@ -761,7 +786,7 @@ export default function TmatDataPage() {
                     <div className="w-full h-[420px] pt-2">
                       {isChartLoading ? (
                         <div className="h-full flex flex-col items-center justify-center text-slate-700">
-                          <RefreshCw className="h-7 w-7 animate-spin mb-2 text-black" />
+                          <RefreshCw className="h-7 w-7 animate-spin motion-reduce:animate-none mb-2 text-black" />
                           <span className="text-xs font-bold">Memuat data time-series...</span>
                         </div>
                       ) : hourlyData.length === 0 ? (

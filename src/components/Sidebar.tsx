@@ -43,8 +43,8 @@ const navigationConfig: MenuItem[] = [
     icon: CloudRain,
     color: "#93C5FD", // blue
     subMenus: [
-      { title: "Rainfall data", href: "/rainfall/data", icon: Database },
-      { title: "Rainfall map", href: "/rainfall/map", icon: Map },
+      { title: "Rainfall Data", href: "/rainfall/data", icon: Database },
+      { title: "Rainfall Map", href: "/rainfall/map", icon: Map },
     ],
   },
   {
@@ -52,7 +52,7 @@ const navigationConfig: MenuItem[] = [
     icon: Waves,
     color: "#86EFAC", // green
     subMenus: [
-      { title: "TMAT data", href: "/tmat/data", icon: Database },
+      { title: "TMAT Data", href: "/tmat/data", icon: Database },
       { title: "TMAT Map", href: "/tmat/map", icon: Map },
     ],
   },
@@ -138,6 +138,29 @@ const statusBadgeConfig: Record<
   },
 };
 
+function isSubPathActive(pathname: string, href: string): boolean {
+  if (href === "/rainfall/data") {
+    return (
+      pathname === "/" ||
+      pathname === "/rainfall" ||
+      pathname === "/rainfall/data"
+    );
+  }
+  return pathname.startsWith(href);
+}
+
+function getActiveSectionsForPath(pathname: string): Record<string, boolean> {
+  const sections: Record<string, boolean> = {};
+  for (const item of navigationConfig) {
+    if (item.subMenus) {
+      sections[item.title] = item.subMenus.some((sub) =>
+        isSubPathActive(pathname, sub.href)
+      );
+    }
+  }
+  return sections;
+}
+
 export default function Sidebar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -193,44 +216,61 @@ export default function Sidebar() {
     isMountedRef.current = true;
     void fetchStatus();
     const interval = setInterval(() => {
-      void fetchStatus();
+      if (document.visibilityState !== "hidden") {
+        void fetchStatus();
+      }
     }, 15000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void fetchStatus();
+      }
+    };
 
     const handleSyncComplete = () => {
       void fetchStatus();
     };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("iot:sync-complete", handleSyncComplete);
 
     return () => {
       isMountedRef.current = false;
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("iot:sync-complete", handleSyncComplete);
     };
   }, [fetchStatus]);
 
   // Auto-expand sections that contain active route
-  const isSubActive = (href: string) => {
-    if (href === "/rainfall/data") {
-      return (
-        pathname === "/" ||
-        pathname === "/rainfall" ||
-        pathname === "/rainfall/data"
-      );
-    }
-    return pathname.startsWith(href);
-  };
+  const isSubActive = (href: string) => isSubPathActive(pathname, href);
 
   const isMenuSectionActive = (item: MenuItem) => {
     if (item.href) return pathname.startsWith(item.href);
     return item.subMenus?.some((sub) => isSubActive(sub.href)) ?? false;
   };
 
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
-    Rainfall: true,
-    TMAT: true,
-    Report: true,
-    Setting: true,
-  });
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(() =>
+    getActiveSectionsForPath(pathname)
+  );
+
+  useEffect(() => {
+    setOpenSections((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const item of navigationConfig) {
+        if (
+          item.subMenus &&
+          item.subMenus.some((sub) => isSubPathActive(pathname, sub.href))
+        ) {
+          if (!next[item.title]) {
+            next[item.title] = true;
+            changed = true;
+          }
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [pathname]);
 
   const toggleSection = (title: string) => {
     setOpenSections((prev) => ({
@@ -299,12 +339,12 @@ export default function Sidebar() {
           </div>
 
           {/* Navigation Menu */}
-          <nav className="p-4 space-y-3 flex-1">
+          <nav aria-label="Navigasi utama" className="p-4 space-y-3 flex-1">
             {navigationConfig.map((item) => {
               const isSectionActive = isMenuSectionActive(item);
               const isOpen = openSections[item.title] ?? false;
 
-              // Standalone item (e.g. Setting)
+              // Standalone item (e.g. API Docs)
               if (item.href) {
                 const active = pathname.startsWith(item.href);
                 const IconComponent = item.icon;
@@ -312,6 +352,7 @@ export default function Sidebar() {
                   <Link
                     key={item.title}
                     href={item.href}
+                    aria-current={active ? "page" : undefined}
                     onClick={() => setMobileOpen(false)}
                     className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border-2 border-black text-xs font-black uppercase tracking-wider transition ${
                       active
@@ -339,6 +380,8 @@ export default function Sidebar() {
                 >
                   {/* Menu Main Button */}
                   <button
+                    type="button"
+                    aria-expanded={isOpen}
                     onClick={() => toggleSection(item.title)}
                     className={`w-full flex items-center justify-between px-3 py-2.5 text-xs font-black uppercase tracking-wider transition ${
                       isSectionActive ? "bg-[#FFF385]" : "hover:bg-slate-50"
@@ -370,6 +413,7 @@ export default function Sidebar() {
                           <Link
                             key={sub.title}
                             href={sub.href}
+                            aria-current={active ? "page" : undefined}
                             onClick={() => setMobileOpen(false)}
                             className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-bold transition border-2 ${
                               active
@@ -391,14 +435,17 @@ export default function Sidebar() {
 
           {/* Footer Info Box */}
           <div className="p-3.5 border-t-[3px] border-black bg-[#F4F0EA]">
-            <div className="rounded-xl border-2 border-black bg-[#E9D5FF] p-2.5 text-xs font-black shadow-[3px_3px_0px_0px_#000] space-y-2">
+            <div
+              aria-live="polite"
+              className="rounded-xl border-2 border-black bg-[#E9D5FF] p-2.5 text-xs font-black shadow-[3px_3px_0px_0px_#000] space-y-2"
+            >
               <div className="flex items-center justify-between uppercase text-black border-b border-black/15 pb-1">
                 <div className="flex items-center gap-1.5">
                   <Sparkles className="h-3.5 w-3.5 text-black" />
                   Status Sistem
                 </div>
                 <span
-                  className={`${statusBadgeConfig[statusState].className} border border-black px-1.5 py-0.5 rounded text-[9px] font-black tracking-wider`}
+                  className={`${statusBadgeConfig[statusState].className} border border-black px-1.5 py-0.5 rounded text-[11px] font-black tracking-wider`}
                 >
                   {statusBadgeConfig[statusState].label}
                 </span>

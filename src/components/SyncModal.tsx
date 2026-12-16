@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useId } from "react";
+import React, { useState, useMemo, useId, useRef, useEffect } from "react";
 import { format, differenceInDays, parseISO } from "date-fns";
 import {
   RefreshCw,
@@ -8,6 +8,7 @@ import {
   Building2,
   Sliders,
   Sparkles,
+  ChevronDown,
 } from "lucide-react";
 import NeoModal from "@/components/ui/NeoModal";
 import InlineAlert from "@/components/ui/InlineAlert";
@@ -40,27 +41,31 @@ export default function SyncModal({
   const [startDate, setStartDate] = useState(defaultStartStr);
   const [endDate, setEndDate] = useState(todayStr);
   const [selectedCompanies, setSelectedCompanies] = useState<string[]>(
-    companies.length > 0 ? [companies[0].company_code] : ["PT.JJP"]
+    companies.length > 0 ? [companies[0].company_code] : []
   );
   const [arsiran, setArsiran] = useState(7);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const initializedRef = useRef(false);
   const startId = useId();
   const endId = useId();
   const arsiranId = useId();
 
   // Reset inline error whenever modal opens
-  React.useEffect(() => {
+  useEffect(() => {
     if (isOpen) {
       setError(null);
+      setShowAdvanced(false);
     }
   }, [isOpen]);
 
-  // Auto-select first company if none selected
-  React.useEffect(() => {
-    if (companies.length > 0 && selectedCompanies.length === 0) {
+  // Auto-select first company only once when companies first arrive
+  useEffect(() => {
+    if (!initializedRef.current && companies.length > 0) {
+      initializedRef.current = true;
       setSelectedCompanies([companies[0].company_code]);
     }
-  }, [companies, selectedCompanies.length]);
+  }, [companies]);
 
   // Estimate requests
   const estimatedRequests = useMemo(() => {
@@ -260,27 +265,50 @@ export default function SyncModal({
           </div>
         </div>
 
-        {/* Arsiran */}
-        <div>
-          <label
-            htmlFor={arsiranId}
-            className="text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5"
+        {/* Arsiran (Opsi Lanjutan) */}
+        <div className="rounded-lg border-2 border-black bg-white shadow-[3px_3px_0px_0px_#000] overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((prev) => !prev)}
+            aria-expanded={showAdvanced}
+            className="w-full flex items-center justify-between px-3 py-2.5 text-xs font-black uppercase text-black hover:bg-slate-50 transition"
           >
-            <Sliders className="h-3.5 w-3.5" />
-            Parameter Arsiran
-          </label>
-          <input
-            id={arsiranId}
-            type="number"
-            value={arsiran}
-            min={1}
-            max={30}
-            onChange={(e) => {
-              setArsiran(Number(e.target.value) || 7);
-              setError(null);
-            }}
-            className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385] transition"
-          />
+            <span className="flex items-center gap-1.5">
+              <Sliders className="h-3.5 w-3.5" />
+              Opsi Lanjutan
+            </span>
+            <ChevronDown
+              className={`h-4 w-4 text-black stroke-[2.5] transition-transform duration-200 ${
+                showAdvanced ? "rotate-180" : ""
+              }`}
+            />
+          </button>
+
+          {showAdvanced && (
+            <div className="border-t-2 border-black bg-[#FBF8F3] p-3 space-y-2">
+              <label
+                htmlFor={arsiranId}
+                className="text-xs font-black uppercase text-black block"
+              >
+                Parameter Arsiran
+              </label>
+              <input
+                id={arsiranId}
+                type="number"
+                value={arsiran}
+                min={1}
+                max={30}
+                onChange={(e) => {
+                  setArsiran(Number(e.target.value) || 7);
+                  setError(null);
+                }}
+                className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[2px_2px_0px_0px_#000] focus:bg-[#FFF385] transition"
+              />
+              <p className="text-[11px] font-semibold text-slate-700">
+                Kerapatan arsiran curah hujan (default 7, rentang 1-30). Biarkan default jika tidak diperlukan.
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Company Selection */}

@@ -13,6 +13,8 @@ import {
   RefreshCw,
   Info,
   Compass,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 
 import {
@@ -70,6 +72,7 @@ export default function IsohyetMap({
   stationsRef.current = stations;
 
   const [isComputingIsohyet, setIsComputingIsohyet] = useState(false);
+  const [isLegendOpen, setIsLegendOpen] = useState(true);
   const [isohyetStats, setIsohyetStats] = useState<{
     bandsCount: number;
     interpolatedPoints: number;
@@ -404,7 +407,7 @@ export default function IsohyetMap({
       // Popup Neobrutalism
       const popupHtml = `
         <div style="font-family: inherit; font-size: 12px; color: #000; min-width: 200px; padding: 2px;">
-          <div style="font-weight: 900; text-transform: uppercase; font-size: 13px; border-bottom: 2px solid #000; padding-bottom: 4px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center;">
+          <div style="font-weight: 900; text-transform: uppercase; font-size: 14px; border-bottom: 2px solid #000; padding-bottom: 4px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center;">
             <span>${st.stationId}</span>
             <span style="background: ${cat.color}; color: ${cat.text}; padding: 1px 6px; border: 1.5px solid #000; border-radius: 4px; font-size: 10px;">${st.rainfallMm.toFixed(1)} mm</span>
           </div>
@@ -460,17 +463,10 @@ export default function IsohyetMap({
       {/* Map Target Div */}
       <div ref={mapContainerRef} className="w-full h-full z-0" />
 
-      {/* Floating Status & Calculation Loader */}
-      {isComputingIsohyet && (
-        <div className="absolute top-4 left-4 z-20 flex items-center gap-2 bg-[#FFE600] border-2 border-black px-3.5 py-1.5 rounded-lg shadow-[3px_3px_0px_0px_#000] text-xs font-black uppercase text-black">
-          <RefreshCw className="h-4 w-4 animate-spin text-black" />
-          Menghitung Interpolasi Isohyet (IDW)...
-        </div>
-      )}
-
-      {/* Floating Quick Map Controls (Top Left) */}
-      <div className="absolute top-4 left-4 z-10 flex flex-col gap-2">
+      {/* Floating Quick Map Controls & Calculation Loader (Top Left) */}
+      <div className="absolute top-4 left-4 z-[400] flex flex-col items-start gap-2">
         <button
+          type="button"
           onClick={handleResetZoom}
           title="Fokuskan Peta ke Wilayah Kebun"
           className="flex items-center gap-1.5 bg-white border-2 border-black px-3 py-1.5 rounded-lg shadow-[3px_3px_0px_0px_#000] text-xs font-black uppercase text-black hover:bg-[#FFE600] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition"
@@ -478,36 +474,68 @@ export default function IsohyetMap({
           <Compass className="h-3.5 w-3.5" />
           Fokus Wilayah
         </button>
+
+        {isComputingIsohyet && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center gap-2 bg-[#FFE600] border-2 border-black px-3.5 py-1.5 rounded-lg shadow-[3px_3px_0px_0px_#000] text-xs font-black uppercase text-black"
+          >
+            <RefreshCw className="h-4 w-4 animate-spin motion-reduce:animate-none text-black" />
+            Menghitung Interpolasi Isohyet (IDW)...
+          </div>
+        )}
       </div>
 
       {/* Floating Neobrutalism BMKG Isohyet Legend (Bottom Right) */}
-      <div className="absolute bottom-4 right-4 z-10 w-64 bg-[#FFFDF5] border-2 border-black rounded-xl p-3.5 shadow-[4px_4px_0px_0px_#000] space-y-2 text-xs">
-        <div className="flex items-center justify-between border-b-2 border-black pb-1.5">
+      <div className="absolute bottom-4 right-4 z-[400] w-64 bg-[#FFFDF5] border-2 border-black rounded-xl p-3.5 shadow-[4px_4px_0px_0px_#000] text-xs">
+        <div
+          className={`flex items-center justify-between gap-2 ${
+            isLegendOpen ? "border-b-2 border-black pb-1.5 mb-2" : ""
+          }`}
+        >
           <span className="font-black uppercase tracking-tight text-black flex items-center gap-1.5">
-            <Layers className="h-3.5 w-3.5" />
+            <Layers className="h-3.5 w-3.5 shrink-0" />
             Legenda Curah Hujan (BMKG)
           </span>
+          <button
+            type="button"
+            onClick={() => setIsLegendOpen((prev) => !prev)}
+            aria-expanded={isLegendOpen}
+            aria-label="Tampilkan atau sembunyikan legenda BMKG"
+            className="flex items-center justify-center h-6 w-6 rounded border border-black bg-white hover:bg-[#FFE600] text-black transition shrink-0"
+          >
+            {isLegendOpen ? (
+              <ChevronDown className="h-3.5 w-3.5 stroke-[2.5]" />
+            ) : (
+              <ChevronUp className="h-3.5 w-3.5 stroke-[2.5]" />
+            )}
+          </button>
         </div>
 
-        <div className="space-y-1.5">
-          {BMKG_LEVELS.map((lvl, i) => (
-            <div key={i} className="flex items-center justify-between text-[11px] font-bold">
-              <div className="flex items-center gap-2">
-                <span
-                  className="h-3.5 w-3.5 rounded border border-black shrink-0 shadow-[1px_1px_0px_0px_#000]"
-                  style={{ backgroundColor: lvl.color }}
-                />
-                <span className="text-black font-black">{lvl.label}</span>
-              </div>
-              <span className="text-[10px] text-slate-600 font-bold">{lvl.desc}</span>
+        {isLegendOpen && (
+          <div className="space-y-2">
+            <div className="space-y-1.5">
+              {BMKG_LEVELS.map((lvl, i) => (
+                <div key={i} className="flex items-center justify-between text-[11px] font-bold">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="h-3.5 w-3.5 rounded border border-black shrink-0 shadow-[1px_1px_0px_0px_#000]"
+                      style={{ backgroundColor: lvl.color }}
+                    />
+                    <span className="text-black font-black">{lvl.label}</span>
+                  </div>
+                  <span className="text-[10px] text-slate-600 font-bold">{lvl.desc}</span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
 
-        {boundaryGeojson && (
-          <div className="pt-2 border-t border-slate-300 flex items-center gap-2 text-[10px] font-bold text-slate-700">
-            <span className="w-5 h-0.5 border-t-2 border-dashed border-black"></span>
-            <span>Batas Wilayah Perusahaan</span>
+            {boundaryGeojson && (
+              <div className="pt-2 border-t border-slate-300 flex items-center gap-2 text-[10px] font-bold text-slate-700">
+                <span className="w-5 h-0.5 border-t-2 border-dashed border-black"></span>
+                <span>Batas Wilayah Perusahaan</span>
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -197,12 +197,57 @@ export default function SettingTmatDevicesPage() {
     setIsAddModalOpen(true);
   };
 
+  // Validate optional paired coordinates (-90..90, -180..180)
+  const validateCoordinates = (
+    latRaw: string,
+    lngRaw: string
+  ): { ok: true; lat: string | null; lng: string | null } | { ok: false; error: string } => {
+    const latTrim = latRaw.trim();
+    const lngTrim = lngRaw.trim();
+
+    if ((latTrim !== "" && lngTrim === "") || (latTrim === "" && lngTrim !== "")) {
+      return {
+        ok: false,
+        error: "Harap isi kedua nilai Latitude dan Longitude secara lengkap, atau kosongkan keduanya.",
+      };
+    }
+
+    if (latTrim === "" && lngTrim === "") {
+      return { ok: true, lat: null, lng: null };
+    }
+
+    const parsedLat = Number(latTrim);
+    if (!Number.isFinite(parsedLat) || parsedLat < -90 || parsedLat > 90) {
+      return {
+        ok: false,
+        error: "Latitude harus berupa angka antara -90 dan 90.",
+      };
+    }
+
+    const parsedLng = Number(lngTrim);
+    if (!Number.isFinite(parsedLng) || parsedLng < -180 || parsedLng > 180) {
+      return {
+        ok: false,
+        error: "Longitude harus berupa angka antara -180 dan 180.",
+      };
+    }
+
+    return { ok: true, lat: String(parsedLat), lng: String(parsedLng) };
+  };
+
   // Save Edit
   const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingDevice) return;
-    setIsSaving(true);
     setModalError(null);
+
+    const coordCheck = validateCoordinates(formLatitude, formLongitude);
+    if (!coordCheck.ok) {
+      setModalError(coordCheck.error);
+      return;
+    }
+
+    setIsSaving(true);
 
     try {
       const res = await fetch(`/api/tmat/devices/${editingDevice.id}`, {
@@ -214,8 +259,8 @@ export default function SettingTmatDevicesPage() {
           deviceName: formDeviceName,
           estate: formEstate,
           block: formBlock,
-          latitude: formLatitude || null,
-          longitude: formLongitude || null,
+          latitude: coordCheck.lat,
+          longitude: coordCheck.lng,
           active: formActive,
         }),
       });
@@ -239,8 +284,15 @@ export default function SettingTmatDevicesPage() {
   // Save Add
   const handleSaveAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSaving(true);
     setModalError(null);
+
+    const coordCheck = validateCoordinates(formLatitude, formLongitude);
+    if (!coordCheck.ok) {
+      setModalError(coordCheck.error);
+      return;
+    }
+
+    setIsSaving(true);
 
     try {
       const res = await fetch("/api/tmat/devices", {
@@ -252,8 +304,8 @@ export default function SettingTmatDevicesPage() {
           deviceName: formDeviceName,
           estate: formEstate,
           block: formBlock,
-          latitude: formLatitude || null,
-          longitude: formLongitude || null,
+          latitude: coordCheck.lat,
+          longitude: coordCheck.lng,
           active: formActive,
         }),
       });
@@ -303,7 +355,11 @@ export default function SettingTmatDevicesPage() {
       {/* Top Navbar */}
       <PageHeader
         title="Pengaturan Master Device TMAT"
-        subtitle="Kelola 94 sensor Tinggi Muka Air Tanah (Holykell), atur status aktif/nonaktif, koordinat, dan metadata kebun."
+        subtitle={
+          devices.length > 0
+            ? `Kelola ${devices.length} sensor Tinggi Muka Air Tanah (Holykell), atur status aktif/nonaktif, koordinat, dan metadata kebun.`
+            : "Kelola sensor Tinggi Muka Air Tanah (Holykell), atur status aktif/nonaktif, koordinat, dan metadata kebun."
+        }
         icon={<Radio className="h-5 w-5 stroke-[2.5]" />}
         iconBg="#86EFAC"
       />
@@ -374,6 +430,7 @@ export default function SettingTmatDevicesPage() {
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-600" />
                 <input
                   type="text"
+                  aria-label="Cari perangkat TMAT"
                   placeholder="Cari device name, ID, estate, atau blok..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -385,6 +442,7 @@ export default function SettingTmatDevicesPage() {
               <div className="flex items-center gap-1.5">
                 <Filter className="h-4 w-4 text-slate-600" />
                 <select
+                  aria-label="Filter perusahaan TMAT"
                   value={companyFilter}
                   onChange={(e) => setCompanyFilter(e.target.value)}
                   className="border-2 border-black rounded-lg bg-white px-3 py-2 text-xs font-black uppercase text-black focus:bg-[#FFF385] shadow-[2px_2px_0px_0px_#000]"
@@ -400,6 +458,7 @@ export default function SettingTmatDevicesPage() {
 
               {/* Status Filter */}
               <select
+                aria-label="Filter status aktif perangkat TMAT"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as "ALL" | "ACTIVE" | "INACTIVE")}
                 className="border-2 border-black rounded-lg bg-white px-3 py-2 text-xs font-black uppercase text-black focus:bg-[#FFF385] shadow-[2px_2px_0px_0px_#000]"
@@ -416,11 +475,14 @@ export default function SettingTmatDevicesPage() {
                 type="button"
                 onClick={loadDevices}
                 disabled={isLoading}
+                aria-label="Segarkan daftar device TMAT"
                 className="px-3 py-2 border-2 border-black rounded-lg bg-white hover:bg-[#FFE600] font-black text-xs uppercase text-black shadow-[2px_2px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] flex items-center gap-1.5 transition disabled:opacity-50"
-                title="Refresh Data"
+                title="Segarkan Data"
               >
-                <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
-                <span className="hidden sm:inline">Refresh</span>
+                <RefreshCw
+                  className={`h-4 w-4 ${isLoading ? "animate-spin motion-reduce:animate-none" : ""}`}
+                />
+                <span className="hidden sm:inline">Segarkan</span>
               </button>
 
               <button
@@ -457,7 +519,7 @@ export default function SettingTmatDevicesPage() {
                   {isLoading ? (
                     <tr>
                       <td colSpan={9} className="py-12 text-center text-slate-600">
-                        <RefreshCw className="h-6 w-6 animate-spin mx-auto mb-2 text-black" />
+                        <RefreshCw className="h-6 w-6 animate-spin motion-reduce:animate-none mx-auto mb-2 text-black" />
                         Memuat daftar sensor TMAT...
                       </td>
                     </tr>
@@ -481,7 +543,7 @@ export default function SettingTmatDevicesPage() {
                             type="button"
                             role="switch"
                             aria-checked={dev.active}
-                            aria-label={`${dev.active ? "Nonaktifkan" : "Aktifkan"} perangkat ${dev.deviceName}`}
+                            aria-label={`Status aktif ${dev.deviceName}`}
                             onClick={() => handleToggleActive(dev)}
                             title={dev.active ? "Klik untuk Nonaktifkan" : "Klik untuk Aktifkan"}
                             className={`relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded border-2 border-black transition-colors duration-200 ease-in-out ${

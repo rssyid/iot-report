@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { RefreshCw, MapPin, Layers, Sliders, Settings, Radio } from "lucide-react";
+import { RefreshCw, MapPin, Layers, Sliders, Radio } from "lucide-react";
 
 const SETTING_TABS = [
   {
@@ -42,7 +42,7 @@ export default function SettingNavTabs() {
   const pathname = usePathname();
 
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b-2 border-black pb-4">
+    <div className="lg:hidden flex flex-wrap items-center gap-2 border-b-2 border-black pb-4">
       {SETTING_TABS.map((tab) => {
         const isActive = pathname === tab.href;
         const Icon = tab.icon;
@@ -51,6 +51,7 @@ export default function SettingNavTabs() {
           <Link
             key={tab.href}
             href={tab.href}
+            aria-current={isActive ? "page" : undefined}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border-2 border-black text-xs font-black uppercase tracking-tight transition ${
               isActive
                 ? "bg-[#FFE600] text-black shadow-[3px_3px_0px_0px_#000] translate-x-[-1px] translate-y-[-1px]"

@@ -295,17 +295,17 @@ export default function UploadBoundaryModal({
 
               <div className="grid grid-cols-3 gap-2 text-[11px] font-bold">
                 <div className="bg-white p-2 rounded border border-black">
-                  <span className="text-slate-700 uppercase text-[9px] block">Jumlah Fitur</span>
+                  <span className="text-slate-700 uppercase text-[11px] block">Jumlah Fitur</span>
                   <span className="font-black text-black">{parsedResult.featureCount}</span>
                 </div>
                 <div className="bg-white p-2 rounded border border-black">
-                  <span className="text-slate-700 uppercase text-[9px] block">Geometri</span>
+                  <span className="text-slate-700 uppercase text-[11px] block">Geometri</span>
                   <span className="font-black text-black">
                     {parsedResult.geometryTypes.join(", ") || "Polygon"}
                   </span>
                 </div>
                 <div className="bg-white p-2 rounded border border-black">
-                  <span className="text-slate-700 uppercase text-[9px] block">Contoh Koordinat</span>
+                  <span className="text-slate-700 uppercase text-[11px] block">Contoh Koordinat</span>
                   <span className="font-mono text-[10px] font-bold text-black truncate block">
                     {parsedResult.sampleCoordinate
                       ? `${parsedResult.sampleCoordinate[1].toFixed(4)}, ${parsedResult.sampleCoordinate[0].toFixed(4)}`

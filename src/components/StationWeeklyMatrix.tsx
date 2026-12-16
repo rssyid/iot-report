@@ -304,13 +304,15 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
             />
 
             <button
+              type="button"
               onClick={() =>
                 fetchMatrixData(selectedWeeksOption, selectedCompany, selectedEstate)
               }
               disabled={isLoading}
+              title="Segarkan matriks"
               className="flex items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-white px-3.5 py-2 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFE600] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition disabled:opacity-50"
             >
-              <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin motion-reduce:animate-none" : ""}`} />
               Segarkan
             </button>
           </div>
@@ -377,7 +379,7 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
                   >
                     <div className="flex flex-col items-center">
                       {w.isThisWeek && (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mb-1 rounded bg-black text-[#FFE600] text-[9px] font-black uppercase tracking-widest shadow-[1px_1px_0px_0px_#000]">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 mb-1 rounded bg-black text-[#FFE600] text-[11px] font-black uppercase tracking-widest shadow-[1px_1px_0px_0px_#000]">
                           <Sparkles className="h-2.5 w-2.5" />
                           This Week
                         </span>
@@ -402,7 +404,7 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
                     className="p-12 text-center text-xs font-black uppercase text-black"
                   >
                     <div className="inline-flex flex-col items-center gap-2">
-                      <RefreshCw className="h-6 w-6 animate-spin" />
+                      <RefreshCw className="h-6 w-6 animate-spin motion-reduce:animate-none" />
                       <span>Sedang memuat data matriks stasiun...</span>
                     </div>
                   </td>

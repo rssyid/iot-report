@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { format, subDays } from "date-fns";
 import {
   CloudRain,
@@ -117,6 +117,20 @@ const numberFormatter = new Intl.NumberFormat("id-ID", {
   maximumFractionDigits: 2,
 });
 
+const VALID_TABS = ["daily", "weekly", "company-weekly", "station-weekly"] as const;
+type DashboardTab = (typeof VALID_TABS)[number];
+
+function isValidIsoDate(val: string | null): val is string {
+  if (!val || !/^\d{4}-\d{2}-\d{2}$/.test(val)) return false;
+  const [y, m, d] = val.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
 export default function Dashboard() {
   const todayStr = useMemo(() => format(new Date(), "yyyy-MM-dd"), []);
   const yesterdayDate = useMemo(() => subDays(new Date(), 1), []);
@@ -134,9 +148,91 @@ export default function Dashboard() {
   const [selectedStation, setSelectedStation] = useState<string>("ALL");
 
   // Tab State
-  const [activeTab, setActiveTab] = useState<
-    "daily" | "weekly" | "company-weekly" | "station-weekly"
-  >("daily");
+  const [activeTab, setActiveTab] = useState<DashboardTab>("daily");
+
+  const isUrlReadyRef = useRef(false);
+
+  // Hydrate filters and tab from URL query params on mount
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+
+    const rawTab = params.get("tab");
+    if (rawTab && (VALID_TABS as readonly string[]).includes(rawTab)) {
+      setActiveTab(rawTab as DashboardTab);
+    }
+
+    const rawStart = params.get("startDate");
+    const rawEnd = params.get("endDate");
+    const validStart = isValidIsoDate(rawStart) && rawStart >= "2025-01-01" && rawStart <= todayStr ? rawStart : null;
+    const validEnd = isValidIsoDate(rawEnd) && rawEnd >= "2025-01-01" && rawEnd <= todayStr ? rawEnd : null;
+
+    if (validStart && validEnd) {
+      if (validStart <= validEnd) {
+        setStartDate(validStart);
+        setEndDate(validEnd);
+      }
+    } else if (validStart && validStart <= yesterdayStr) {
+      setStartDate(validStart);
+    } else if (validEnd && validEnd >= defaultStartStr) {
+      setEndDate(validEnd);
+    }
+
+    const rawCompany = params.get("company")?.trim();
+    if (rawCompany && rawCompany !== "ALL") {
+      setSelectedCompany(rawCompany);
+    }
+
+    const rawEstate = params.get("estate")?.trim();
+    if (rawEstate && rawEstate !== "ALL") {
+      setSelectedEstate(rawEstate);
+    }
+
+    const rawStation = params.get("station")?.trim();
+    if (rawStation && rawStation !== "ALL") {
+      setSelectedStation(rawStation);
+    }
+
+    return () => {
+      isUrlReadyRef.current = false;
+    };
+  }, [defaultStartStr, todayStr, yesterdayStr]);
+
+  // Sync filters and tab back to URL without page reload
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!isUrlReadyRef.current) {
+      isUrlReadyRef.current = true;
+      return;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    params.set("tab", activeTab);
+    params.set("startDate", startDate);
+    params.set("endDate", endDate);
+
+    if (selectedCompany !== "ALL") {
+      params.set("company", selectedCompany);
+    } else {
+      params.delete("company");
+    }
+
+    if (selectedEstate !== "ALL") {
+      params.set("estate", selectedEstate);
+    } else {
+      params.delete("estate");
+    }
+
+    if (selectedStation !== "ALL") {
+      params.set("station", selectedStation);
+    } else {
+      params.delete("station");
+    }
+
+    const qs = params.toString();
+    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
+    window.history.replaceState(null, "", nextUrl);
+  }, [activeTab, startDate, endDate, selectedCompany, selectedEstate, selectedStation]);
 
   // Modal State
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
@@ -159,12 +255,13 @@ export default function Dashboard() {
   const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
-  // Check if yesterday's observation is missing in database
+  // Check if yesterday's observation is missing in database (only when range reaches yesterday or later)
   const isYesterdayDataMissing = useMemo(() => {
     if (isLoading || fetchError) return false;
+    if (endDate < yesterdayStr) return false;
     if (!summary.latestObservedDate) return true;
     return summary.latestObservedDate < yesterdayStr;
-  }, [isLoading, fetchError, summary.latestObservedDate, yesterdayStr]);
+  }, [isLoading, fetchError, endDate, summary.latestObservedDate, yesterdayStr]);
   const [tableSearch, setTableSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 15;
@@ -406,12 +503,13 @@ export default function Dashboard() {
         iconBg="#FFE600"
         actions={
           <button
+            type="button"
             onClick={() => fetchData()}
             disabled={isLoading}
             className="inline-flex items-center gap-1.5 rounded-xl bg-white border-2 border-black px-3.5 py-2 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none transition disabled:opacity-50"
             title="Segarkan data saat ini"
           >
-            <RefreshCw className={`h-3.5 w-3.5 stroke-[2.5] ${isLoading ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-3.5 w-3.5 stroke-[2.5] ${isLoading ? "animate-spin motion-reduce:animate-none" : ""}`} />
             <span className="hidden sm:inline">Segarkan</span>
           </button>
         }
@@ -673,8 +771,15 @@ export default function Dashboard() {
 
         {/* Tab Selection Segments */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="inline-flex p-1.5 rounded-xl border-[3px] border-black bg-white shadow-[4px_4px_0px_0px_#000] flex-wrap gap-1 sm:gap-0">
+          <div
+            role="tablist"
+            aria-label="Tampilan data curah hujan"
+            className="inline-flex p-1.5 rounded-xl border-[3px] border-black bg-white shadow-[4px_4px_0px_0px_#000] flex-wrap gap-1 sm:gap-0"
+          >
             <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "daily"}
               onClick={() => setActiveTab("daily")}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-black uppercase transition ${
                 activeTab === "daily"
@@ -686,6 +791,9 @@ export default function Dashboard() {
               Tab Catatan Harian
             </button>
             <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "weekly"}
               onClick={() => setActiveTab("weekly")}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-black uppercase transition ${
                 activeTab === "weekly"
@@ -697,6 +805,9 @@ export default function Dashboard() {
               Tab Mingguan GIS
             </button>
             <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "company-weekly"}
               onClick={() => setActiveTab("company-weekly")}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-black uppercase transition ${
                 activeTab === "company-weekly"
@@ -708,6 +819,9 @@ export default function Dashboard() {
               Tab Mingguan Company
             </button>
             <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "station-weekly"}
               onClick={() => setActiveTab("station-weekly")}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-black uppercase transition ${
                 activeTab === "station-weekly"
@@ -758,7 +872,7 @@ export default function Dashboard() {
               <div className="h-80 w-full pt-2">
                 {isLoading ? (
                   <div className="h-full w-full flex items-center justify-center text-xs font-black uppercase">
-                    <RefreshCw className="h-6 w-6 animate-spin text-black mb-2 mr-2" />
+                    <RefreshCw className="h-6 w-6 animate-spin motion-reduce:animate-none text-black mb-2 mr-2" />
                     Memuat grafik...
                   </div>
                 ) : activeTab === "daily" ? (
@@ -830,7 +944,7 @@ export default function Dashboard() {
                           borderRadius: "8px",
                           border: "2px solid #000",
                           boxShadow: "3px 3px 0px 0px #000",
-                          backgroundColor: "#00E599",
+                          backgroundColor: "#FFE600",
                           fontWeight: 900,
                           fontSize: "12px",
                           color: "#000",
@@ -868,12 +982,12 @@ export default function Dashboard() {
                 actions={
                   <div className="flex items-center gap-3 flex-wrap">
                     <ExportCopyButtons
-                      onExportExcel={() => exportWeeklyGisExcel(weeklyData, startDate, endDate)}
+                      onExportExcel={() => exportWeeklyGisExcel(filteredWeeklyTable, startDate, endDate)}
                       onCopyTable={async () => {
-                        const { html, tsv } = buildWeeklyGisClipboardData(weeklyData);
+                        const { html, tsv } = buildWeeklyGisClipboardData(filteredWeeklyTable);
                         return await copyTableToClipboard(html, tsv);
                       }}
-                      disabled={weeklyData.length === 0}
+                      disabled={filteredWeeklyTable.length === 0}
                     />
 
                     <div className="relative w-full sm:w-64">
@@ -969,6 +1083,8 @@ export default function Dashboard() {
                   </div>
                   <div className="flex items-center gap-2">
                     <button
+                      type="button"
+                      aria-label="Halaman sebelumnya"
                       disabled={currentPage <= 1}
                       onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                       className="flex items-center justify-center h-8 w-8 rounded-lg border-2 border-black bg-white hover:bg-[#FFE600] disabled:opacity-40 disabled:hover:bg-white shadow-[2px_2px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition disabled:cursor-not-allowed"
@@ -976,6 +1092,8 @@ export default function Dashboard() {
                       <ChevronLeft className="h-4 w-4 stroke-[2.5]" />
                     </button>
                     <button
+                      type="button"
+                      aria-label="Halaman berikutnya"
                       disabled={currentPage >= totalPages}
                       onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                       className="flex items-center justify-center h-8 w-8 rounded-lg border-2 border-black bg-white hover:bg-[#FFE600] disabled:opacity-40 disabled:hover:bg-white shadow-[2px_2px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition disabled:cursor-not-allowed"

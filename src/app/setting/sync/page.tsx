@@ -71,10 +71,12 @@ export default function SettingSyncPage() {
   const [tmatStats, setTmatStats] = useState<{
     totalHourly: number;
     devicesCount: number;
+    companiesCount: number;
     latestDate: string;
   }>({
     totalHourly: 0,
     devicesCount: 0,
+    companiesCount: 0,
     latestDate: "-",
   });
 
@@ -132,20 +134,29 @@ export default function SettingSyncPage() {
           latestDate: sJson.latestObservedDate ?? prev.latestDate,
         }));
       }
-      if (tJson.data) {
+      let tmatCompanyCount = 0;
+      if (Array.isArray(tJson.data)) {
+        const companySet = new Set(
+          (tJson.data as Array<{ companyCode?: string }>)
+            .map((d) => d.companyCode)
+            .filter((code): code is string => Boolean(code))
+        );
+        tmatCompanyCount = companySet.size;
         setTmatStats((prev) => ({
           ...prev,
           devicesCount: tJson.data.length,
+          companiesCount: tmatCompanyCount,
         }));
       }
       if (bJson.summary) {
-        setTmatStats({
+        setTmatStats((prev) => ({
           totalHourly: bJson.summary.totalHourlyRecords,
           devicesCount: bJson.summary.activeDevicesCount,
+          companiesCount: tmatCompanyCount || prev.companiesCount,
           latestDate: bJson.summary.latestDate
             ? `${bJson.summary.latestDate} ${String(bJson.summary.latestHour ?? 0).padStart(2, "0")}:00`
             : "-",
-        });
+        }));
       }
       if (bJson.data && Array.isArray(bJson.data)) {
         setTmatBatches(bJson.data);
@@ -225,13 +236,14 @@ export default function SettingSyncPage() {
         .then((json) => {
           if (json.data) setTmatBatches(json.data);
           if (json.summary) {
-            setTmatStats({
+            setTmatStats((prev) => ({
+              ...prev,
               totalHourly: json.summary.totalHourlyRecords,
               devicesCount: json.summary.activeDevicesCount,
               latestDate: json.summary.latestDate
                 ? `${json.summary.latestDate} ${String(json.summary.latestHour ?? 0).padStart(2, "0")}:00`
                 : "-",
-            });
+            }));
           }
         })
         .catch(console.error);
@@ -333,7 +345,7 @@ export default function SettingSyncPage() {
             <div className="p-4 bg-amber-50 border-2 border-black rounded-xl shadow-[3px_3px_0px_0px_#000] space-y-2">
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-2 font-black text-xs uppercase text-amber-950">
-                  <RefreshCw className="h-4 w-4 animate-spin text-amber-800" />
+                  <RefreshCw className="h-4 w-4 animate-spin motion-reduce:animate-none text-amber-800" />
                   Proses Sinkronisasi Curah Hujan Sedang Berjalan...
                 </span>
                 <span className="text-xs font-black font-mono">
@@ -393,7 +405,9 @@ export default function SettingSyncPage() {
               <div className="text-xl font-black text-black mt-1">
                 {stats.companiesCount}
               </div>
-              <div className="text-[10px] font-bold text-slate-600">34 Estate terdaftar</div>
+              <div className="text-[10px] font-bold text-slate-600">
+                {stats.stations > 0 ? `${stats.stations} Stasiun terdaftar` : "Perusahaan terdaftar"}
+              </div>
             </div>
 
             <div className="rounded-xl border-2 border-black bg-white p-3.5 shadow-[3px_3px_0px_0px_#000]">
@@ -416,13 +430,17 @@ export default function SettingSyncPage() {
                 Riwayat Sinkronisasi Curah Hujan (Ombrometer)
               </h3>
               <button
+                type="button"
                 onClick={loadInfo}
                 disabled={isRefreshing}
+                aria-label="Segarkan riwayat sinkronisasi curah hujan"
                 className="px-2.5 py-1 border-2 border-black rounded-lg bg-white hover:bg-slate-100 text-[11px] font-bold shadow-[1.5px_1.5px_0px_0px_#000] flex items-center gap-1 active:translate-x-[0.5px] active:translate-y-[0.5px] disabled:opacity-50"
-                title="Refresh Status & Riwayat"
+                title="Segarkan Status & Riwayat"
               >
-                <RefreshCw className={`h-3 w-3 ${isRefreshing ? "animate-spin" : ""}`} />
-                Refresh Riwayat
+                <RefreshCw
+                  className={`h-3 w-3 ${isRefreshing ? "animate-spin motion-reduce:animate-none" : ""}`}
+                />
+                Segarkan
               </button>
             </div>
 
@@ -467,7 +485,7 @@ export default function SettingSyncPage() {
                             <td className="py-2.5 px-3">
                               {isRunning && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#FFE600] text-black font-black text-[10px]">
-                                  <RefreshCw className="h-3 w-3 animate-spin" />
+                                  <RefreshCw className="h-3 w-3 animate-spin motion-reduce:animate-none" />
                                   Running
                                 </span>
                               )}
@@ -478,8 +496,8 @@ export default function SettingSyncPage() {
                                 </span>
                               )}
                               {isPartial && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-amber-200 text-amber-950 font-black text-[10px]">
-                                  <AlertCircle className="h-3 w-3 text-amber-800" />
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#FEF08A] text-black font-black text-[10px]">
+                                  <AlertCircle className="h-3 w-3 text-black" />
                                   Partial
                                 </span>
                               )}
@@ -531,7 +549,11 @@ export default function SettingSyncPage() {
                 Sinkronisasi Data TMAT (Tinggi Muka Air Tanah)
               </h2>
               <p className="text-xs font-bold text-slate-700 max-w-xl mt-1">
-                Tarik data fluktuasi air per jam dari endpoint <code>GetMonthlyTMATHolykell</code> untuk 94 sensor aktif. Otomatis menarik dari tanggal & jam terakhir hingga saat ini.
+                Tarik data fluktuasi air per jam dari endpoint <code>GetMonthlyTMATHolykell</code>{" "}
+                {tmatStats.devicesCount > 0
+                  ? `untuk ${tmatStats.devicesCount} sensor aktif`
+                  : "untuk seluruh sensor aktif"}
+                . Otomatis menarik dari tanggal &amp; jam terakhir hingga saat ini.
               </p>
             </div>
 
@@ -551,13 +573,15 @@ export default function SettingSyncPage() {
             <div className="p-4 bg-amber-50 border-2 border-black rounded-xl shadow-[3px_3px_0px_0px_#000] space-y-2">
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-2 font-black text-xs uppercase text-amber-950">
-                  <RefreshCw className="h-4 w-4 animate-spin text-amber-800" />
+                  <RefreshCw className="h-4 w-4 animate-spin motion-reduce:animate-none text-amber-800" />
                   Proses Sinkronisasi TMAT Sedang Berjalan...
                 </span>
                 <span className="text-xs font-black font-mono">
                   {runningBatch
                     ? `${runningBatch.successCount} / ${runningBatch.deviceCount} Device (${runningBatch.deviceCount > 0 ? Math.round((runningBatch.successCount / runningBatch.deviceCount) * 100) : 0}%)`
-                    : "Menyinkronkan 94 sensor..."}
+                    : tmatStats.devicesCount > 0
+                      ? `Menyinkronkan ${tmatStats.devicesCount} sensor...`
+                      : "Menyinkronkan sensor..."}
                 </span>
               </div>
               <div className="w-full bg-slate-200 border border-black rounded-full h-3 overflow-hidden">
@@ -609,9 +633,13 @@ export default function SettingSyncPage() {
                 Cakupan PT
               </div>
               <div className="text-xl font-black text-black mt-1">
-                10 PT
+                {tmatStats.companiesCount > 0 ? `${tmatStats.companiesCount} PT` : "-"}
               </div>
-              <div className="text-[10px] font-bold text-slate-600">BAS, GAN, JJP, THIP, dll</div>
+              <div className="text-[10px] font-bold text-slate-600">
+                {tmatStats.companiesCount > 0
+                  ? "Perusahaan dengan sensor TMAT"
+                  : "Memuat cakupan perusahaan"}
+              </div>
             </div>
 
             <div className="rounded-xl border-2 border-black bg-white p-3.5 shadow-[3px_3px_0px_0px_#000]">
@@ -634,12 +662,17 @@ export default function SettingSyncPage() {
                 Riwayat Sinkronisasi TMAT
               </h3>
               <button
+                type="button"
                 onClick={loadInfo}
-                className="px-2.5 py-1 border-2 border-black rounded-lg bg-white hover:bg-slate-100 text-[11px] font-bold shadow-[1.5px_1.5px_0px_0px_#000] flex items-center gap-1 active:translate-x-[0.5px] active:translate-y-[0.5px]"
-                title="Refresh Status & Riwayat"
+                disabled={isRefreshing}
+                aria-label="Segarkan riwayat sinkronisasi TMAT"
+                className="px-2.5 py-1 border-2 border-black rounded-lg bg-white hover:bg-slate-100 text-[11px] font-bold shadow-[1.5px_1.5px_0px_0px_#000] flex items-center gap-1 active:translate-x-[0.5px] active:translate-y-[0.5px] disabled:opacity-50"
+                title="Segarkan Status & Riwayat"
               >
-                <RefreshCw className="h-3 w-3" />
-                Refresh Riwayat
+                <RefreshCw
+                  className={`h-3 w-3 ${isRefreshing ? "animate-spin motion-reduce:animate-none" : ""}`}
+                />
+                Segarkan
               </button>
             </div>
 
@@ -684,7 +717,7 @@ export default function SettingSyncPage() {
                             <td className="py-2.5 px-3">
                               {isRunning && (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#FFE600] text-black font-black text-[10px]">
-                                  <RefreshCw className="h-3 w-3 animate-spin" />
+                                  <RefreshCw className="h-3 w-3 animate-spin motion-reduce:animate-none" />
                                   Running
                                 </span>
                               )}
@@ -695,8 +728,8 @@ export default function SettingSyncPage() {
                                 </span>
                               )}
                               {isPartial && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-amber-200 text-amber-950 font-black text-[10px]">
-                                  <AlertCircle className="h-3 w-3 text-amber-800" />
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#FEF08A] text-black font-black text-[10px]">
+                                  <AlertCircle className="h-3 w-3 text-black" />
                                   Partial
                                 </span>
                               )}

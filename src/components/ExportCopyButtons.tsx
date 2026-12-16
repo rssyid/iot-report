@@ -116,7 +116,7 @@ export default function ExportCopyButtons({
         title="Unduh file Microsoft Excel (.xlsx) dengan format rapi"
       >
         {isExporting ? (
-          <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+          <RefreshCw className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
         ) : (
           <Download className="h-3.5 w-3.5" aria-hidden="true" />
         )}
@@ -134,9 +134,13 @@ export default function ExportCopyButtons({
         </span>
       )}
 
-      {/* Polite screen reader announcement for clipboard copy */}
+      {/* Polite screen reader announcement for clipboard copy / export */}
       <span className="sr-only" aria-live="polite">
-        {isCopied ? "Tabel berhasil disalin ke clipboard" : ""}
+        {isCopied
+          ? "Tabel berhasil disalin ke clipboard"
+          : isExporting
+          ? "Sedang mengunduh file Excel"
+          : ""}
       </span>
     </div>
   );

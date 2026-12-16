@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useId, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
+import { format } from "date-fns";
 import { RefreshCw, Radio } from "lucide-react";
 import NeoModal from "@/components/ui/NeoModal";
 import InlineAlert from "@/components/ui/InlineAlert";
@@ -17,12 +18,14 @@ export default function TmatSyncModal({
   onSuccess,
 }: TmatSyncModalProps) {
   const [syncMode, setSyncMode] = useState<"AUTO" | "CUSTOM">("AUTO");
-  const [startDate, setStartDate] = useState(() => {
+  const todayStr = useMemo(() => format(new Date(), "yyyy-MM-dd"), []);
+  const defaultStartStr = useMemo(() => {
     const d = new Date();
     d.setDate(1);
-    return d.toISOString().split("T")[0];
-  });
-  const [endDate, setEndDate] = useState(() => new Date().toISOString().split("T")[0]);
+    return format(d, "yyyy-MM-dd");
+  }, []);
+  const [startDate, setStartDate] = useState(defaultStartStr);
+  const [endDate, setEndDate] = useState(todayStr);
   const [error, setError] = useState<string | null>(null);
   const startId = useId();
   const endId = useId();
@@ -142,7 +145,7 @@ export default function TmatSyncModal({
     >
       <div className="space-y-4">
         <p className="text-xs font-bold text-slate-700">
-          Pilih metode penarikan data dari Web Service Holykell untuk 94 sensor TMAT aktif:
+          Pilih metode penarikan data dari Web Service Holykell untuk sensor TMAT aktif:
         </p>
 
         {/* Mode Switch */}
@@ -206,6 +209,8 @@ export default function TmatSyncModal({
                   id={startId}
                   type="date"
                   value={startDate}
+                  min="2025-01-01"
+                  max={endDate}
                   onChange={(e) => {
                     setStartDate(e.target.value);
                     setError(null);
@@ -224,6 +229,8 @@ export default function TmatSyncModal({
                   id={endId}
                   type="date"
                   value={endDate}
+                  min={startDate}
+                  max={todayStr}
                   onChange={(e) => {
                     setEndDate(e.target.value);
                     setError(null);

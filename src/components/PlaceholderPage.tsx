@@ -35,7 +35,7 @@ export default function PlaceholderPage({
         </div>
 
         <div className="py-6 flex justify-center">
-          <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-[#FFE600] border-[3px] border-black shadow-[5px_5px_0px_0px_#000] animate-bounce">
+          <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-[#FFE600] border-[3px] border-black shadow-[5px_5px_0px_0px_#000]">
             <Construction className="h-10 w-10 text-black stroke-[2.5]" />
           </div>
         </div>

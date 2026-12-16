@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useCallback, useEffect } from "react";
 import { format, parseISO, isValid } from "date-fns";
 import { id } from "date-fns/locale";
 import {
@@ -81,21 +81,54 @@ export default function DateTimelineSlider({
     }
   }, [dateList]);
 
-  const handleStepBack = () => {
+  const handleStepBack = useCallback(() => {
     if (currentIndex > 0) {
       onChangeIndex(currentIndex - 1);
     } else if (isLooping && dateList.length > 0) {
       onChangeIndex(dateList.length - 1);
     }
-  };
+  }, [currentIndex, dateList.length, isLooping, onChangeIndex]);
 
-  const handleStepForward = () => {
+  const handleStepForward = useCallback(() => {
     if (currentIndex < dateList.length - 1) {
       onChangeIndex(currentIndex + 1);
     } else if (isLooping && dateList.length > 0) {
       onChangeIndex(0);
     }
-  };
+  }, [currentIndex, dateList.length, isLooping, onChangeIndex]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target) {
+        const tag = target.tagName;
+        if (
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          target.isContentEditable
+        ) {
+          return;
+        }
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.code === "Space" || e.key === " ") {
+        if (isLoadingData || dateList.length <= 1) return;
+        e.preventDefault();
+        onTogglePlay();
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        handleStepBack();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        handleStepForward();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isLoadingData, dateList.length, onTogglePlay, handleStepBack, handleStepForward]);
 
   const handleJumpToLatest = () => {
     if (latestAvailableDate) {
@@ -141,6 +174,7 @@ export default function DateTimelineSlider({
             type="button"
             onClick={handleStepBack}
             disabled={currentIndex <= 0 && !isLooping}
+            aria-label="Hari sebelumnya"
             title="Mundur 1 Hari (H-1)"
             className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-black bg-white text-black font-black shadow-[2px_2px_0px_0px_#000] hover:bg-slate-100 hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition disabled:opacity-40"
           >
@@ -152,6 +186,7 @@ export default function DateTimelineSlider({
             type="button"
             onClick={handleStepForward}
             disabled={currentIndex >= dateList.length - 1 && !isLooping}
+            aria-label="Hari berikutnya"
             title="Maju 1 Hari (H+1)"
             className="flex h-10 w-10 items-center justify-center rounded-xl border-2 border-black bg-white text-black font-black shadow-[2px_2px_0px_0px_#000] hover:bg-slate-100 hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition disabled:opacity-40"
           >
@@ -229,6 +264,7 @@ export default function DateTimelineSlider({
                   onSelectDate(e.target.value);
                 }
               }}
+              aria-label="Pilih tanggal peta"
               title="Pilih tanggal langsung dari kalender"
               className="rounded-xl border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[2px_2px_0px_0px_#000] focus:outline-none focus:bg-[#FFF385] transition cursor-pointer"
             />
@@ -255,6 +291,7 @@ export default function DateTimelineSlider({
             max={Math.max(0, dateList.length - 1)}
             value={currentIndex}
             onChange={(e) => onChangeIndex(Number(e.target.value))}
+            aria-label="Timeline tanggal curah hujan"
             className="w-full h-3 rounded-lg border-2 border-black bg-white appearance-none cursor-pointer shadow-[2px_2px_0px_0px_#000] accent-[#FFE600]"
             style={{
               background: `linear-gradient(to right, #00E599 0%, #FFE600 ${
@@ -278,7 +315,7 @@ export default function DateTimelineSlider({
           </span>
 
           {isPlaying && (
-            <span className="inline-flex items-center gap-1.5 bg-[#FFE600] border border-black px-2 py-0.5 rounded text-[10px] font-black animate-pulse shadow-[1px_1px_0px_0px_#000]">
+            <span className="inline-flex items-center gap-1.5 bg-[#FFE600] border border-black px-2 py-0.5 rounded text-[10px] font-black shadow-[1px_1px_0px_0px_#000]">
               <Sparkles className="h-3 w-3" /> Auto-Play ({speed / 1000}s/hari)
             </span>
           )}

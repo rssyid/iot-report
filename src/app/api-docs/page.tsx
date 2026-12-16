@@ -4,37 +4,26 @@ import dynamic from "next/dynamic";
 import { openApiSpec } from "./openapi";
 import "swagger-ui-react/swagger-ui.css";
 import { Code2 } from "lucide-react";
+import PageHeader from "@/components/ui/PageHeader";
 
 // Swagger UI hanya bisa di client-side karena bergantung pada window/document
 const SwaggerUI = dynamic(() => import("swagger-ui-react"), { ssr: false });
 
 export default function ApiDocsPage() {
   return (
-    <div className="flex flex-col min-h-screen bg-[#FFFDF5]">
+    <div className="flex flex-col min-h-screen">
       {/* Header */}
-      <div className="sticky top-0 z-10 bg-[#FFE600] border-b-[3px] border-black px-6 py-4 shadow-[0px_4px_0px_0px_#000]">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-black border-2 border-black shadow-[3px_3px_0px_0px_#000]">
-            <Code2 className="h-5 w-5 text-[#FFE600] stroke-[2.5]" />
-          </div>
-          <div>
-            <h1 className="font-black text-xl uppercase tracking-tight text-black leading-none">
-              API Documentation
-            </h1>
-            <p className="text-[11px] font-bold text-slate-900 uppercase tracking-widest mt-0.5">
-              IoT Telemetry Portal | REST API Reference
-            </p>
-          </div>
-          <div className="ml-auto flex items-center gap-2">
-            <span className="bg-black text-[#FFE600] text-[11px] font-black px-3 py-1 rounded-lg border-2 border-black shadow-[2px_2px_0px_0px_#333] uppercase tracking-wider">
-              OpenAPI 3.0
-            </span>
-            <span className="bg-[#86EFAC] text-black text-[11px] font-black px-3 py-1 rounded-lg border-2 border-black shadow-[2px_2px_0px_0px_#333] uppercase tracking-wider">
-              v1.0
-            </span>
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        title="API DOCS"
+        subtitle="Referensi REST API IoT Telemetry Portal (Mode Baca Saja / Read-Only Spec)"
+        icon={<Code2 className="h-5 w-5 stroke-[2.5]" />}
+        iconBg="#C7D2FE"
+        actions={
+          <span className="rounded border-2 border-black bg-[#FFF385] px-2.5 py-1 text-xs font-black uppercase text-black">
+            Read-Only Spec
+          </span>
+        }
+      />
 
       {/* Swagger UI Container */}
       <div className="flex-1 px-0">
@@ -70,7 +59,7 @@ export default function ApiDocsPage() {
 
           .swagger-ui .info .description p {
             font-size: 14px !important;
-            color: #333 !important;
+            color: #334155 !important;
           }
 
           /* Tag section headers */
@@ -86,14 +75,14 @@ export default function ApiDocsPage() {
           }
 
           .swagger-ui .opblock-tag:hover {
-            background: #FFF9C4 !important;
+            background: #FFF385 !important;
           }
 
           /* Operation blocks */
           .swagger-ui .opblock {
             margin: 8px 24px !important;
             border: 2px solid #000 !important;
-            border-radius: 10px !important;
+            border-radius: 12px !important;
             box-shadow: 3px 3px 0px 0px #000 !important;
             overflow: hidden !important;
           }
@@ -166,9 +155,9 @@ export default function ApiDocsPage() {
 
           /* Summary path */
           .swagger-ui .opblock-summary-path {
-            font-size: 13px !important;
+            font-size: 14px !important;
             font-weight: 700 !important;
-            font-family: "Courier New", monospace !important;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
             color: #000 !important;
           }
 
@@ -205,7 +194,7 @@ export default function ApiDocsPage() {
           }
 
           .swagger-ui .btn.execute:hover {
-            background: #FFD600 !important;
+            background: #FFE600 !important;
           }
 
           /* Try-it-out button */
@@ -228,9 +217,9 @@ export default function ApiDocsPage() {
           }
 
           .swagger-ui .parameter__name {
-            font-size: 13px !important;
+            font-size: 12px !important;
             font-weight: 700 !important;
-            font-family: "Courier New", monospace !important;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
           }
 
           .swagger-ui .parameter__type {
@@ -248,12 +237,12 @@ export default function ApiDocsPage() {
 
           /* Response codes */
           .swagger-ui .responses-inner h4 {
-            font-size: 13px !important;
+            font-size: 14px !important;
             font-weight: 800 !important;
           }
 
           .swagger-ui .response-col_status {
-            font-size: 13px !important;
+            font-size: 12px !important;
             font-weight: 900 !important;
           }
 
@@ -266,7 +255,7 @@ export default function ApiDocsPage() {
 
           .swagger-ui .microlight {
             font-size: 12px !important;
-            font-family: "Courier New", monospace !important;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
           }
 
           /* Input fields */
@@ -276,7 +265,7 @@ export default function ApiDocsPage() {
           .swagger-ui textarea {
             border: 2px solid #000 !important;
             border-radius: 6px !important;
-            font-size: 13px !important;
+            font-size: 12px !important;
             padding: 6px 10px !important;
             box-shadow: 2px 2px 0px 0px #000 !important;
           }
@@ -294,7 +283,7 @@ export default function ApiDocsPage() {
           .swagger-ui section.models {
             margin: 0 24px 24px !important;
             border: 2px solid #000 !important;
-            border-radius: 10px !important;
+            border-radius: 12px !important;
             box-shadow: 3px 3px 0px 0px #000 !important;
             overflow: hidden !important;
           }
@@ -310,7 +299,7 @@ export default function ApiDocsPage() {
 
           /* Servers / base URL selector */
           .swagger-ui .scheme-container {
-            background: #FFF9C4 !important;
+            background: #FFF385 !important;
             border: 2px solid #000 !important;
             border-radius: 8px !important;
             margin: 0 24px 16px !important;
