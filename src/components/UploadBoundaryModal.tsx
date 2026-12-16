@@ -61,6 +61,7 @@ export default function UploadBoundaryModal({
   }, [isOpen, company?.company_code]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isLoading || successMsg) return;
     setError(null);
     setSuccessMsg(null);
     const file = e.target.files?.[0];
@@ -98,7 +99,7 @@ export default function UploadBoundaryModal({
   };
 
   const handleUpload = async () => {
-    if (!company) return;
+    if (!company || isLoading || successMsg) return;
     if (!parsedResult) {
       setError("Pilih file GeoJSON terlebih dahulu");
       return;
@@ -138,7 +139,7 @@ export default function UploadBoundaryModal({
   };
 
   const handleDeleteBoundary = async () => {
-    if (!company) return;
+    if (!company || isLoading || successMsg) return;
     setIsLoading(true);
     setError(null);
     try {
@@ -194,7 +195,7 @@ export default function UploadBoundaryModal({
           <button
             type="button"
             onClick={handleUpload}
-            disabled={isLoading || !parsedResult}
+            disabled={isLoading || Boolean(successMsg) || !parsedResult}
             className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#00E599] px-5 py-2 text-xs font-black uppercase text-black shadow-[4px_4px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <UploadCloud className="h-4 w-4" />
@@ -255,7 +256,7 @@ export default function UploadBoundaryModal({
                 type="file"
                 accept=".geojson,.json,application/geo+json,application/json"
                 onChange={handleFileChange}
-                disabled={isLoading}
+                disabled={isLoading || Boolean(successMsg)}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
               />
               <div className="flex flex-col items-center justify-center gap-2">
@@ -336,8 +337,8 @@ export default function UploadBoundaryModal({
                     <button
                       type="button"
                       onClick={handleDeleteBoundary}
-                      disabled={isLoading}
-                      className="inline-flex items-center gap-1 rounded-lg border-2 border-black bg-[#FFD1D1] px-2.5 py-1 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-red-300 transition active:shadow-none disabled:opacity-50"
+                      disabled={isLoading || Boolean(successMsg)}
+                      className="inline-flex items-center gap-1 rounded-lg border-2 border-black bg-[#FFD1D1] px-2.5 py-1 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-red-300 transition active:shadow-none disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Trash2 className="h-3 w-3" />
                       Ya, Hapus
@@ -352,8 +353,8 @@ export default function UploadBoundaryModal({
                   <button
                     type="button"
                     onClick={() => setIsConfirmingDelete(true)}
-                    disabled={isLoading}
-                    className="inline-flex items-center gap-1 rounded-lg border-2 border-black bg-[#FFD1D1] px-2.5 py-1 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-red-300 transition active:shadow-none disabled:opacity-50"
+                    disabled={isLoading || Boolean(successMsg)}
+                    className="inline-flex items-center gap-1 rounded-lg border-2 border-black bg-[#FFD1D1] px-2.5 py-1 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-red-300 transition active:shadow-none disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Trash2 className="h-3 w-3" />
                     Hapus Batas

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef, useId } from "react";
 import { format, subDays } from "date-fns";
 import {
   CloudRain,
@@ -20,6 +20,7 @@ import {
   Filter,
   BarChart3,
   AlertTriangle,
+  HelpCircle,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -62,6 +63,15 @@ type CompanyItem = {
   estate_count: number;
   station_count: number;
   estates: EstateItem[];
+};
+
+type StationCatalogItem = {
+  id: string;
+  stationId: string;
+  companyCode: string | null;
+  estCode: string | null;
+  location: string | null;
+  active: boolean;
 };
 
 type DailyRecord = {
@@ -131,7 +141,22 @@ function isValidIsoDate(val: string | null): val is string {
   );
 }
 
+function deriveWeeksFromDates(start: string, end: string): 4 | 8 | 12 {
+  const diffDays =
+    Math.round(
+      (new Date(`${end}T00:00:00Z`).getTime() -
+        new Date(`${start}T00:00:00Z`).getTime()) /
+        86400000
+    ) + 1;
+  if (diffDays > 65) return 12;
+  if (diffDays > 35) return 8;
+  return 4;
+}
+
 export default function Dashboard() {
+  const startDateId = useId();
+  const endDateId = useId();
+
   const todayStr = useMemo(() => format(new Date(), "yyyy-MM-dd"), []);
   const yesterdayDate = useMemo(() => subDays(new Date(), 1), []);
   const yesterdayStr = useMemo(() => format(yesterdayDate, "yyyy-MM-dd"), [yesterdayDate]);
@@ -146,6 +171,7 @@ export default function Dashboard() {
   const [selectedCompany, setSelectedCompany] = useState<string>("ALL");
   const [selectedEstate, setSelectedEstate] = useState<string>("ALL");
   const [selectedStation, setSelectedStation] = useState<string>("ALL");
+  const [weeklySpan, setWeeklySpan] = useState<4 | 8 | 12>(4);
 
   // Tab State
   const [activeTab, setActiveTab] = useState<DashboardTab>("daily");
@@ -193,6 +219,13 @@ export default function Dashboard() {
       setSelectedStation(rawStation);
     }
 
+    const rawWeeks = params.get("weeks");
+    if (rawWeeks === "4" || rawWeeks === "8" || rawWeeks === "12") {
+      setWeeklySpan(Number(rawWeeks) as 4 | 8 | 12);
+    } else if (validStart && validEnd && validStart <= validEnd) {
+      setWeeklySpan(deriveWeeksFromDates(validStart, validEnd));
+    }
+
     return () => {
       isUrlReadyRef.current = false;
     };
@@ -210,6 +243,7 @@ export default function Dashboard() {
     params.set("tab", activeTab);
     params.set("startDate", startDate);
     params.set("endDate", endDate);
+    params.set("weeks", String(weeklySpan));
 
     if (selectedCompany !== "ALL") {
       params.set("company", selectedCompany);
@@ -232,13 +266,15 @@ export default function Dashboard() {
     const qs = params.toString();
     const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
     window.history.replaceState(null, "", nextUrl);
-  }, [activeTab, startDate, endDate, selectedCompany, selectedEstate, selectedStation]);
+  }, [activeTab, startDate, endDate, selectedCompany, selectedEstate, selectedStation, weeklySpan]);
 
   // Modal State
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
 
   // Data States
   const [companies, setCompanies] = useState<CompanyItem[]>([]);
+  const [stationsCatalog, setStationsCatalog] = useState<StationCatalogItem[]>([]);
+  const [syncVersion, setSyncVersion] = useState(0);
   const [dailyData, setDailyData] = useState<DailyRecord[]>([]);
   const [weeklyData, setWeeklyData] = useState<WeeklyRecord[]>([]);
   const [summary, setSummary] = useState<SummaryKPI>({
@@ -264,22 +300,33 @@ export default function Dashboard() {
   }, [isLoading, fetchError, endDate, summary.latestObservedDate, yesterdayStr]);
   const [tableSearch, setTableSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const [showObservedHelp, setShowObservedHelp] = useState(false);
+  const observedHelpId = useId();
   const pageSize = 15;
 
-  // Fetch Companies on mount
+  // Fetch Companies and Station Catalog once on mount
   useEffect(() => {
-    async function loadCompanies() {
+    async function loadReferenceCatalog() {
       try {
-        const res = await fetch("/api/companies");
-        const json = await res.json();
-        if (json.data) {
-          setCompanies(json.data);
+        const [compRes, stnRes] = await Promise.all([
+          fetch("/api/companies"),
+          fetch("/api/stations"),
+        ]);
+        const [compJson, stnJson] = await Promise.all([
+          compRes.json().catch(() => ({})),
+          stnRes.json().catch(() => ({})),
+        ]);
+        if (compJson?.data) {
+          setCompanies(compJson.data);
+        }
+        if (stnJson?.data) {
+          setStationsCatalog(stnJson.data);
         }
       } catch (err) {
-        console.error("Failed to load companies:", err);
+        console.error("Failed to load companies/stations:", err);
       }
     }
-    loadCompanies();
+    loadReferenceCatalog();
   }, []);
 
   // Filtered estates for current company selection (sorted by displayOrder)
@@ -296,44 +343,72 @@ export default function Dashboard() {
     );
   }, [companies, selectedCompany]);
 
-  // Available station IDs
-  const availableStations = useMemo(() => {
+  const companyOptions = useMemo(() => {
+    return [...companies]
+      .sort((a, b) => a.company_code.localeCompare(b.company_code))
+      .map((c) => ({
+        value: c.company_code,
+        label: c.company_code,
+        subLabel: c.company_name || undefined,
+      }));
+  }, [companies]);
+
+  const estateOptions = useMemo(() => {
+    const seen = new Map<string, EstateItem>();
+    for (const est of availableEstates) {
+      if (!est.estCode) continue;
+      if (!seen.has(est.estCode)) {
+        seen.set(est.estCode, est);
+      }
+    }
+    return Array.from(seen.values()).map((est) => ({
+      value: est.estCode,
+      label: est.estAlias || est.estComplete || est.estCode,
+      subLabel: est.estComplete && est.estAlias && est.estComplete !== est.estAlias ? est.estComplete : undefined,
+      badge: est.estCode,
+    }));
+  }, [availableEstates]);
+
+  // Available stations from unfiltered station catalog (filtered only by company & estate, never by selectedStation)
+  const stationOptions = useMemo(() => {
+    if (stationsCatalog.length > 0) {
+      const seen = new Map<string, StationCatalogItem>();
+      for (const st of stationsCatalog) {
+        if (!st.stationId) continue;
+        if (selectedCompany !== "ALL" && st.companyCode !== selectedCompany) continue;
+        if (selectedEstate !== "ALL" && st.estCode !== selectedEstate) continue;
+        if (!seen.has(st.stationId)) {
+          seen.set(st.stationId, st);
+        }
+      }
+      return Array.from(seen.values())
+        .sort((a, b) => a.stationId.localeCompare(b.stationId))
+        .map((st) => ({
+          value: st.stationId,
+          label: st.stationId,
+          subLabel: st.location || undefined,
+          badge: st.estCode || st.companyCode || undefined,
+        }));
+    }
+
     const set = new Set<string>();
     dailyData.forEach((d) => {
       if (d.stationId) set.add(d.stationId);
     });
-    return Array.from(set).sort();
-  }, [dailyData]);
-
-  // Options for SearchableSelect
-  const companyOptions = useMemo(() => {
-    return companies.map((c) => ({
-      value: c.company_code,
-      label: c.company_code,
-      subLabel: c.company_name,
-      badge: `${c.estate_count} Est`,
-    }));
-  }, [companies]);
-
-  const estateOptions = useMemo(() => {
-    return availableEstates.map((est) => ({
-      value: est.estCode,
-      label: `${est.estCode}${est.estAlias ? ` (${est.estAlias})` : ""}`,
-      subLabel: est.estComplete,
-      badge: est.displayOrder ? `#${est.displayOrder}` : undefined,
-    }));
-  }, [availableEstates]);
-
-  const stationOptions = useMemo(() => {
-    return availableStations.map((st) => ({
-      value: st,
-      label: st,
-    }));
-  }, [availableStations]);
+    return Array.from(set)
+      .sort()
+      .map((st) => ({
+        value: st,
+        label: st,
+      }));
+  }, [stationsCatalog, selectedCompany, selectedEstate, dailyData]);
 
   // Load KPI Summary, Daily Data, and Weekly Data
-  const fetchData = useCallback(async () => {
-    setIsLoading(true);
+  const fetchData = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = options?.silent ?? false;
+    if (!silent) {
+      setIsLoading(true);
+    }
     setFetchError(null);
     try {
       const params = new URLSearchParams();
@@ -381,13 +456,30 @@ export default function Dashboard() {
       const msg = err instanceof Error ? err.message : String(err);
       setFetchError(`Gagal memuat data curah hujan: ${msg}`);
     } finally {
-      setIsLoading(false);
-      setCurrentPage(1);
+      if (!silent) {
+        setIsLoading(false);
+        setCurrentPage(1);
+      }
     }
   }, [startDate, endDate, selectedCompany, selectedEstate, selectedStation]);
 
   useEffect(() => {
     fetchData();
+  }, [fetchData]);
+
+  // Listen to background sync completion for silent/clean refresh
+  useEffect(() => {
+    const handleSyncComplete = (e: Event) => {
+      const detail = (e as CustomEvent<{ type?: string }>).detail;
+      if (detail?.type && detail.type !== "rainfall") return;
+      fetchData({ silent: true });
+      setSyncVersion((v) => v + 1);
+    };
+
+    window.addEventListener("iot:sync-complete", handleSyncComplete);
+    return () => {
+      window.removeEventListener("iot:sync-complete", handleSyncComplete);
+    };
   }, [fetchData]);
 
   // Chart Data Preparation: Daily aggregate per date
@@ -498,7 +590,7 @@ export default function Dashboard() {
       {/* Neobrutalism Top Navbar */}
       <PageHeader
         title="Rainfall Data"
-        subtitle="Curah Hujan Mingguan"
+        subtitle="Pemantauan Curah Hujan Harian & Mingguan"
         icon={<CloudRain className="h-6 w-6 stroke-[2.5]" />}
         iconBg="#FFE600"
         actions={
@@ -572,6 +664,7 @@ export default function Dashboard() {
                       setSelectedCompany("ALL");
                       setSelectedEstate("ALL");
                       setSelectedStation("ALL");
+                      setWeeklySpan(4);
                     }}
                     className="text-xs font-black uppercase px-2.5 py-1 rounded-md border border-black bg-white hover:bg-[#FFD1D1] transition"
                   >
@@ -583,32 +676,52 @@ export default function Dashboard() {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                 {/* Start Date */}
                 <div>
-                  <label className="block text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5">
+                  <label
+                    htmlFor={startDateId}
+                    className="block text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5"
+                  >
                     <Calendar className="h-3.5 w-3.5" />
                     Mulai
                   </label>
                   <input
+                    id={startDateId}
                     type="date"
                     value={startDate}
                     min="2025-01-01"
                     max={endDate}
-                    onChange={(e) => setStartDate(e.target.value)}
+                    onChange={(e) => {
+                      const nextStart = e.target.value;
+                      setStartDate(nextStart);
+                      if (nextStart && endDate && nextStart <= endDate) {
+                        setWeeklySpan(deriveWeeksFromDates(nextStart, endDate));
+                      }
+                    }}
                     className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385]"
                   />
                 </div>
 
                 {/* End Date */}
                 <div>
-                  <label className="block text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5">
+                  <label
+                    htmlFor={endDateId}
+                    className="block text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5"
+                  >
                     <Calendar className="h-3.5 w-3.5" />
                     Sampai
                   </label>
                   <input
+                    id={endDateId}
                     type="date"
                     value={endDate}
                     min={startDate}
                     max={todayStr}
-                    onChange={(e) => setEndDate(e.target.value)}
+                    onChange={(e) => {
+                      const nextEnd = e.target.value;
+                      setEndDate(nextEnd);
+                      if (startDate && nextEnd && startDate <= nextEnd) {
+                        setWeeklySpan(deriveWeeksFromDates(startDate, nextEnd));
+                      }
+                    }}
                     className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:bg-[#FFF385]"
                   />
                 </div>
@@ -780,7 +893,10 @@ export default function Dashboard() {
               type="button"
               role="tab"
               aria-selected={activeTab === "daily"}
-              onClick={() => setActiveTab("daily")}
+              onClick={() => {
+                setActiveTab("daily");
+                setCurrentPage(1);
+              }}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-black uppercase transition ${
                 activeTab === "daily"
                   ? "bg-[#FFE600] border-2 border-black text-black shadow-[2px_2px_0px_0px_#000]"
@@ -794,7 +910,10 @@ export default function Dashboard() {
               type="button"
               role="tab"
               aria-selected={activeTab === "weekly"}
-              onClick={() => setActiveTab("weekly")}
+              onClick={() => {
+                setActiveTab("weekly");
+                setCurrentPage(1);
+              }}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-black uppercase transition ${
                 activeTab === "weekly"
                   ? "bg-[#FFE600] border-2 border-black text-black shadow-[2px_2px_0px_0px_#000]"
@@ -808,7 +927,10 @@ export default function Dashboard() {
               type="button"
               role="tab"
               aria-selected={activeTab === "company-weekly"}
-              onClick={() => setActiveTab("company-weekly")}
+              onClick={() => {
+                setActiveTab("company-weekly");
+                setCurrentPage(1);
+              }}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-black uppercase transition ${
                 activeTab === "company-weekly"
                   ? "bg-[#FFE600] border-2 border-black text-black shadow-[2px_2px_0px_0px_#000]"
@@ -822,7 +944,10 @@ export default function Dashboard() {
               type="button"
               role="tab"
               aria-selected={activeTab === "station-weekly"}
-              onClick={() => setActiveTab("station-weekly")}
+              onClick={() => {
+                setActiveTab("station-weekly");
+                setCurrentPage(1);
+              }}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-black uppercase transition ${
                 activeTab === "station-weekly"
                   ? "bg-[#FFE600] border-2 border-black text-black shadow-[2px_2px_0px_0px_#000]"
@@ -844,9 +969,36 @@ export default function Dashboard() {
         </div>
 
         {activeTab === "company-weekly" ? (
-          <CompanyWeeklyMatrix />
+          <CompanyWeeklyMatrix
+            company={selectedCompany}
+            estate={selectedEstate}
+            weeks={weeklySpan}
+            onCompanyChange={(val) => {
+              setSelectedCompany(val);
+              setSelectedEstate("ALL");
+              setSelectedStation("ALL");
+            }}
+            onWeeksChange={setWeeklySpan}
+            refreshKey={syncVersion}
+          />
         ) : activeTab === "station-weekly" ? (
-          <StationWeeklyMatrix companies={companies} />
+          <StationWeeklyMatrix
+            companies={companies}
+            company={selectedCompany}
+            estate={selectedEstate}
+            weeks={weeklySpan}
+            onCompanyChange={(val) => {
+              setSelectedCompany(val);
+              setSelectedEstate("ALL");
+              setSelectedStation("ALL");
+            }}
+            onEstateChange={(val) => {
+              setSelectedEstate(val);
+              setSelectedStation("ALL");
+            }}
+            onWeeksChange={setWeeklySpan}
+            refreshKey={syncVersion}
+          />
         ) : (
           <>
             {/* Neobrutalism Chart Box */}
@@ -972,10 +1124,12 @@ export default function Dashboard() {
                 selectedCompany={selectedCompany}
                 selectedEstate={selectedEstate}
                 selectedStation={selectedStation}
+                refreshKey={syncVersion}
               />
             ) : !fetchError ? (
               <PanelCard
                 title="Tabel Agregat Mingguan (GIS Week)"
+                subtitle="Observed = jumlah hari dengan catatan sensor tersedia dalam 1 minggu GIS"
                 icon={<Layers className="h-4 w-4" />}
                 headerBg="#F4F0EA"
                 noPadding
@@ -994,6 +1148,7 @@ export default function Dashboard() {
                       <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-black" />
                       <input
                         type="text"
+                        aria-label="Cari stasiun, estate, atau kode"
                         placeholder="Cari stasiun, estate, kode..."
                         value={tableSearch}
                         onChange={(e) => {
@@ -1006,6 +1161,14 @@ export default function Dashboard() {
                   </div>
                 }
               >
+                {showObservedHelp && (
+                  <div
+                    id={observedHelpId}
+                    className="mx-4 mt-3 mb-2 rounded-lg border-2 border-black bg-[#FFF385] px-3 py-2 text-[11px] font-bold text-black shadow-[2px_2px_0px_0px_#000]"
+                  >
+                    <strong>Observed:</strong> Jumlah hari dalam minggu GIS bersangkutan yang memiliki data observasi sensor curah hujan tersimpan (maksimal 7 hari).
+                  </div>
+                )}
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
@@ -1016,7 +1179,25 @@ export default function Dashboard() {
                         <th className="py-3 px-4 border-r border-black/20">Estate</th>
                         <th className="py-3 px-4 border-r border-black/20">Stasiun ID</th>
                         <th className="py-3 px-4 text-right border-r border-black/20">Total Curah Hujan</th>
-                        <th className="py-3 px-4 text-center border-r border-black/20">Observed</th>
+                        <th
+                          className="py-3 px-4 text-center border-r border-black/20"
+                          title="Jumlah hari dengan catatan curah hujan tersedia pada minggu GIS ini (maks. 7 hari)"
+                        >
+                          <span className="inline-flex items-center justify-center gap-1">
+                            <span>Observed</span>
+                            <button
+                              type="button"
+                              onClick={() => setShowObservedHelp((prev) => !prev)}
+                              aria-expanded={showObservedHelp}
+                              aria-controls={observedHelpId}
+                              aria-label="Keterangan Observed: jumlah hari dengan catatan sensor tersedia dalam 1 minggu GIS"
+                              title="Klik untuk melihat keterangan kolom Observed"
+                              className="inline-flex items-center justify-center rounded border border-black bg-white/80 p-0.5 text-black hover:bg-white transition"
+                            >
+                              <HelpCircle className="h-3 w-3" aria-hidden="true" />
+                            </button>
+                          </span>
+                        </th>
                         <th className="py-3 px-4 text-center">Hari Hujan</th>
                       </tr>
                     </thead>
@@ -1028,8 +1209,8 @@ export default function Dashboard() {
                           </td>
                         </tr>
                       ) : (
-                        paginatedWeekly.map((row, idx) => (
-                          <tr key={idx} className="hover:bg-[#FFFDEB] transition">
+                        paginatedWeekly.map((row) => (
+                          <tr key={`${row.gisWeekId}-${row.stationId}`} className="hover:bg-[#FFFDEB] transition">
                             <td className="py-3 px-4 font-black border-r border-black/10">
                               <span className="bg-[#E9D5FF] border border-black px-2 py-0.5 rounded">
                                 {row.formattedName}
@@ -1112,9 +1293,7 @@ export default function Dashboard() {
       <SyncModal
         isOpen={isSyncModalOpen}
         onClose={() => setIsSyncModalOpen(false)}
-        onSuccess={() => {
-          fetchData();
-        }}
+        onSuccess={() => {}}
         companies={companies}
       />
     </div>

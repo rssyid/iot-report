@@ -28,6 +28,7 @@ export default function SettingBoundariesPage() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [selectedBoundaryCompany, setSelectedBoundaryCompany] = useState<CompanyItem | null>(null);
   const [isBoundaryModalOpen, setIsBoundaryModalOpen] = useState(false);
+  const [companyFilter, setCompanyFilter] = useState<string | null>(null);
 
   const loadCompanies = async () => {
     setIsLoading(true);
@@ -57,8 +58,28 @@ export default function SettingBoundariesPage() {
   };
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const companyParam = params.get("company")?.trim();
+    if (companyParam && companyParam.toUpperCase() !== "ALL") {
+      setCompanyFilter(companyParam);
+    }
     loadCompanies();
   }, []);
+
+  const handleResetCompanyFilter = () => {
+    setCompanyFilter(null);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("company");
+      window.history.replaceState({}, "", url.pathname + url.search);
+    }
+  };
+
+  const displayedCompanies = companyFilter
+    ? companies.filter(
+        (c) => c.company_code.toLowerCase() === companyFilter.toLowerCase()
+      )
+    : companies;
 
   const mappedCount = companies.filter((c) => c.hasBoundary).length;
 
@@ -140,7 +161,7 @@ export default function SettingBoundariesPage() {
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="rounded-xl border-2 border-black bg-[#99F6D5] px-4 py-2 text-center shadow-[3px_3px_0px_0px_#000]">
+              <div className="rounded-xl border-2 border-black bg-[#86EFAC] px-4 py-2 text-center shadow-[3px_3px_0px_0px_#000]">
                 <div className="text-[10px] font-black uppercase">Sudah Ada Batas</div>
                 <div className="text-lg font-black text-black">
                   {mappedCount} / {companies.length}
@@ -154,6 +175,25 @@ export default function SettingBoundariesPage() {
               </div>
             </div>
           </div>
+
+          {/* Active ?company= deep-link filter banner */}
+          {companyFilter && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-black bg-[#FFF385] px-4 py-3 shadow-[3px_3px_0px_0px_#000]">
+              <div className="text-xs font-black text-black">
+                Menampilkan batas wilayah untuk perusahaan:{" "}
+                <span className="font-mono bg-white border border-black px-2 py-0.5 rounded">
+                  {companyFilter}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleResetCompanyFilter}
+                className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-white px-3 py-1.5 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFD1D1] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
+              >
+                Tampilkan Semua
+              </button>
+            </div>
+          )}
 
           {/* Companies Boundary Table */}
           <div className="rounded-xl border-[3px] border-black bg-white overflow-hidden shadow-[4px_4px_0px_0px_#000]">
@@ -178,9 +218,22 @@ export default function SettingBoundariesPage() {
                         </div>
                       </td>
                     </tr>
+                  ) : displayedCompanies.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-10 text-center text-slate-700 font-bold">
+                        Perusahaan <span className="font-mono font-black">{companyFilter}</span> tidak ditemukan.
+                      </td>
+                    </tr>
                   ) : (
-                    companies.map((c, idx) => (
-                      <tr key={c.company_code} className="hover:bg-[#FFFDF5] transition duration-150">
+                    displayedCompanies.map((c, idx) => (
+                      <tr
+                        key={c.company_code}
+                        className={
+                          companyFilter
+                            ? "bg-[#FFF385]/50 hover:bg-[#FFF385]/70 transition duration-150"
+                            : "hover:bg-[#FFFDF5] transition duration-150"
+                        }
+                      >
                         <td className="py-3 px-4 text-center font-mono text-[11px] text-slate-600">
                           {idx + 1}
                         </td>
@@ -226,7 +279,9 @@ export default function SettingBoundariesPage() {
             {/* Table Footer Summary */}
             <div className="flex items-center justify-between border-t-2 border-black bg-[#F4F0EA] px-4 py-2.5 text-[11px] font-black uppercase text-slate-700">
               <div>
-                Total {companies.length} Perusahaan Terdaftar
+                {companyFilter
+                  ? `Menampilkan ${displayedCompanies.length} dari ${companies.length} Perusahaan Terdaftar`
+                  : `Total ${companies.length} Perusahaan Terdaftar`}
               </div>
               <div>
                 {mappedCount} Memiliki Batas Poligon ({companies.length > 0 ? Math.round((mappedCount / companies.length) * 100) : 0}%)

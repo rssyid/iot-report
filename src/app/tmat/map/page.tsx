@@ -237,7 +237,7 @@ export default function TmatMapPage() {
             className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-white px-3 py-1.5 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:bg-[#FFE600] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none transition disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
-            Refresh
+            Segarkan
           </button>
         }
       />
@@ -342,7 +342,18 @@ export default function TmatMapPage() {
                 <Compass className="h-3.5 w-3.5" />
                 Batas Wilayah
               </div>
-              <label className="flex items-center justify-between gap-2 w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] cursor-pointer">
+              <label
+                title={
+                  selectedCompany === "ALL"
+                    ? "Pilih satu perusahaan terlebih dahulu untuk menampilkan batas wilayah"
+                    : "Tampilkan atau sembunyikan batas poligon kebun"
+                }
+                className={`flex items-center justify-between gap-2 w-full rounded-lg border-2 border-black px-3 py-2 text-xs font-bold shadow-[3px_3px_0px_0px_#000] transition ${
+                  selectedCompany === "ALL"
+                    ? "bg-[#F4F0EA] text-slate-700 opacity-70 cursor-not-allowed"
+                    : "bg-white text-black cursor-pointer hover:bg-[#FFFDF5]"
+                }`}
+              >
                 <span>
                   {selectedCompany === "ALL"
                     ? "Pilih PT untuk Batas"
@@ -351,8 +362,14 @@ export default function TmatMapPage() {
                 <input
                   type="checkbox"
                   checked={showBoundary}
+                  disabled={selectedCompany === "ALL"}
                   onChange={(e) => setShowBoundary(e.target.checked)}
-                  className="accent-black h-4 w-4 rounded cursor-pointer"
+                  title={
+                    selectedCompany === "ALL"
+                      ? "Pilih satu perusahaan terlebih dahulu untuk menampilkan batas wilayah"
+                      : "Tampilkan atau sembunyikan batas poligon kebun"
+                  }
+                  className="accent-black h-4 w-4 rounded cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                 />
               </label>
             </div>

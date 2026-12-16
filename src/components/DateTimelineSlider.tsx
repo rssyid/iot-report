@@ -99,14 +99,13 @@ export default function DateTimelineSlider({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target) {
-        const tag = target.tagName;
+      const target = e.target;
+      if (target instanceof Element) {
         if (
-          tag === "INPUT" ||
-          tag === "TEXTAREA" ||
-          tag === "SELECT" ||
-          target.isContentEditable
+          (target instanceof HTMLElement && target.isContentEditable) ||
+          target.closest(
+            'button, a, summary, input, textarea, select, [contenteditable="true"], [role], .leaflet-container'
+          )
         ) {
           return;
         }
@@ -219,11 +218,12 @@ export default function DateTimelineSlider({
           <button
             type="button"
             onClick={onToggleLoop}
+            aria-pressed={isLooping}
             title={isLooping ? "Ulang otomatis aktif" : "Ulang otomatis non-aktif"}
             className={`flex items-center gap-1.5 px-2.5 py-2 rounded-xl border-2 border-black text-[11px] font-black uppercase transition shadow-[2px_2px_0px_0px_#000] ${
               isLooping
                 ? "bg-[#E9D5FF] text-black"
-                : "bg-white text-slate-400 hover:text-black"
+                : "bg-white text-slate-700 hover:text-black"
             }`}
           >
             <RotateCcw className="h-3.5 w-3.5 stroke-[2.5]" />
@@ -240,7 +240,7 @@ export default function DateTimelineSlider({
               <div className="text-xs font-black text-black capitalize">
                 {activeDateFormatted}
               </div>
-              <div className="text-[10px] font-bold text-slate-500 flex items-center gap-1.5">
+              <div className="text-[10px] font-bold text-slate-700 flex items-center gap-1.5">
                 <span>
                   Hari {currentIndex + 1} dari {dateList.length}
                 </span>
@@ -266,7 +266,7 @@ export default function DateTimelineSlider({
               }}
               aria-label="Pilih tanggal peta"
               title="Pilih tanggal langsung dari kalender"
-              className="rounded-xl border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[2px_2px_0px_0px_#000] focus:outline-none focus:bg-[#FFF385] transition cursor-pointer"
+              className="rounded-xl border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[2px_2px_0px_0px_#000] focus:bg-[#FFF385] transition cursor-pointer"
             />
 
             {/* Quick jump to Latest Date */}

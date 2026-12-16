@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, useId } from "react";
 import {
   FileText,
   Save,
@@ -21,7 +21,6 @@ import {
   Eye,
   EyeOff,
   Columns,
-  Pencil,
 } from "lucide-react";
 import ExcelJS from "exceljs";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -139,6 +138,9 @@ export default function ReportIotPage() {
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const addFormId = useId();
+  const editFormId = useId();
   const [pendingAction, setPendingAction] = useState<
     | { type: "company"; value: string }
     | { type: "weeks"; value: number }
@@ -204,7 +206,7 @@ export default function ReportIotPage() {
   }, [availableDevices]);
 
   const handleOpenEditModal = (b: ReportBlockItem) => {
-    setActionError(null);
+    setModalError(null);
     setEditingBlock(b);
     setEditWilayah(b.wilayah);
     setEditEstate(b.estate);
@@ -221,7 +223,7 @@ export default function ReportIotPage() {
     e.preventDefault();
     if (!editingBlock) return;
     setIsUpdatingBlock(true);
-    setActionError(null);
+    setModalError(null);
 
     const targetId = editingBlock.id;
     const currentBlock = blocks.find((b) => b.id === targetId) ?? editingBlock;
@@ -281,7 +283,7 @@ export default function ReportIotPage() {
       setSaveSuccessMsg(`Konfigurasi blok ${editEstate} ${editBlock} berhasil diperbarui. Nilai telemetri mingguan telah dihitung ulang!`);
       setTimeout(() => setSaveSuccessMsg(null), 4000);
     } catch (err: any) {
-      setActionError(err?.message || "Terjadi kesalahan saat mengupdate blok");
+      setModalError(err?.message || "Terjadi kesalahan saat mengupdate blok");
     } finally {
       setIsUpdatingBlock(false);
     }
@@ -441,7 +443,7 @@ export default function ReportIotPage() {
   const handleAddBlockSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSaving(true);
-    setActionError(null);
+    setModalError(null);
 
     try {
       const res = await fetch("/api/report/iot", {
@@ -490,7 +492,7 @@ export default function ReportIotPage() {
 
       setIsAddModalOpen(false);
     } catch (err: any) {
-      setActionError(err?.message || "Gagal menambah blok");
+      setModalError(err?.message || "Gagal menambah blok");
     } finally {
       setIsSaving(false);
     }
@@ -843,7 +845,7 @@ export default function ReportIotPage() {
   };
 
   return (
-    <div className="min-h-screen max-w-[100vw] overflow-x-hidden">
+    <div className="min-h-screen max-w-[100vw] overflow-x-clip">
       <PageHeader
         title="REPORT IOT"
         subtitle="Monitoring mingguan water management per blok, evaluasi dinamika fluktuasi air, dan tracking progress perbaikan."
@@ -875,10 +877,10 @@ export default function ReportIotPage() {
             <button
               type="button"
               onClick={() => {
-                setActionError(null);
+                setModalError(null);
                 setIsAddModalOpen(true);
               }}
-              className="px-4 py-2 border-2 border-black rounded-xl bg-[#00E599] hover:bg-emerald-300 text-black font-black text-xs uppercase shadow-[2.5px_2.5px_0px_0px_#000] active:enabled:translate-x-[1px] active:enabled:translate-y-[1px] active:enabled:shadow-none flex items-center gap-1.5 transition"
+              className="px-4 py-2 border-2 border-black rounded-xl bg-white hover:bg-[#FFE600] text-black font-black text-xs uppercase shadow-[2.5px_2.5px_0px_0px_#000] active:enabled:translate-x-[1px] active:enabled:translate-y-[1px] active:enabled:shadow-none flex items-center gap-1.5 transition"
             >
               <Plus className="h-4 w-4 stroke-[3]" />
               <span>Tambah Blok Pantauan</span>
@@ -1118,28 +1120,28 @@ export default function ReportIotPage() {
         <PanelCard noPadding className="w-full">
           <div className="overflow-x-auto max-h-[750px]">
             <table className="w-full text-left text-xs border-collapse border-spacing-0">
-              {/* Table Header with 2 Levels (Merah Marun #990000 / Red header) */}
-              <thead className="sticky top-0 z-30 bg-[#990000] text-white font-black text-[11px] uppercase tracking-tight select-none">
+              {/* Table Header with 2 Levels (Field Survey Ledger) */}
+              <thead className="sticky top-0 z-30 bg-[#CBD5E1] text-black font-black text-[11px] uppercase tracking-tight select-none">
                 {/* Level 1 Header */}
-                <tr className="border-b border-black/40">
-                  <th rowSpan={2} className="py-2.5 px-2 text-center border-r border-black/40 w-10">
+                <tr className="border-b border-black">
+                  <th rowSpan={2} className="py-2.5 px-2 text-center border-r border-black bg-[#CBD5E1] w-10">
                     No
                   </th>
                   {showWil && (
-                    <th rowSpan={2} className="py-2.5 px-2 text-center border-r border-black/40 w-12">
+                    <th rowSpan={2} className="py-2.5 px-2 text-center border-r border-black bg-[#CBD5E1] w-12">
                       Wil
                     </th>
                   )}
-                  <th rowSpan={2} className="sticky left-0 z-30 bg-[#990000] min-w-[72px] w-[72px] py-2.5 px-2 text-center border-r border-black/40">
+                  <th rowSpan={2} className="sticky left-0 z-30 bg-[#F4F0EA] min-w-[72px] w-[72px] py-2.5 px-2 text-center border-r border-black">
                     Estate
                   </th>
-                  <th rowSpan={2} className="sticky left-[72px] z-30 bg-[#990000] min-w-[116px] py-2.5 px-3 text-center border-r-[3px] border-black">
+                  <th rowSpan={2} className="sticky left-[72px] z-30 bg-[#F4F0EA] min-w-[116px] py-2.5 px-3 text-center border-r-[3px] border-black">
                     Block
                   </th>
                   {showStatusTanam && (
                     <th
                       rowSpan={2}
-                      className="py-2.5 px-2.5 text-center border-r border-black/40 w-20 cursor-help"
+                      className="py-2.5 px-2.5 text-center border-r border-black bg-[#CBD5E1] w-20 cursor-help"
                       title="TM = Tanaman Menghasilkan, TBM = Tanaman Belum Menghasilkan"
                     >
                       Status Tanam
@@ -1148,13 +1150,13 @@ export default function ReportIotPage() {
                   {showIdl && (
                     <th
                       rowSpan={2}
-                      className="py-2.5 px-2 text-center border-r border-black/40 w-14 cursor-help"
+                      className="py-2.5 px-2 text-center border-r border-black bg-[#CBD5E1] w-14 cursor-help"
                       title="Izin Definitif Lahan"
                     >
                       IDL
                     </th>
                   )}
-                  <th rowSpan={2} className="py-2.5 px-3 text-center border-r border-black w-24">
+                  <th rowSpan={2} className="py-2.5 px-3 text-center border-r border-black bg-[#FEF08A] w-24">
                     Tgl survey
                   </th>
 
@@ -1163,29 +1165,29 @@ export default function ReportIotPage() {
                     <th
                       key={i}
                       colSpan={gm.weeks.length * 2}
-                      className="py-1.5 px-2 text-center border-r border-black bg-[#800000]"
+                      className="py-1.5 px-2 text-center border-r border-black bg-[#CBD5E1]"
                     >
                       {gm.monthName} {gm.year}
                     </th>
                   ))}
 
-                  <th rowSpan={2} className="py-2.5 px-3 text-center border-r border-black w-24 bg-[#800000]">
+                  <th rowSpan={2} className="py-2.5 px-3 text-center border-r border-black w-24 bg-[#CBD5E1]">
                     Selisih Mingguan (cm)
                   </th>
 
-                  <th rowSpan={2} className="py-2.5 px-3 text-center border-r border-black/40 w-28">
+                  <th rowSpan={2} className="py-2.5 px-3 text-center border-r border-black bg-[#CBD5E1] w-28">
                     PIC
                   </th>
-                  <th rowSpan={2} className="py-2.5 px-4 text-center border-r border-black/40 min-w-[200px]">
+                  <th rowSpan={2} className="py-2.5 px-4 text-center border-r border-black bg-[#CBD5E1] min-w-[200px]">
                     Rekomendasi
                   </th>
-                  <th rowSpan={2} className="py-2.5 px-4 text-center border-r border-black/40 min-w-[200px]">
+                  <th rowSpan={2} className="py-2.5 px-4 text-center border-r border-black bg-[#CBD5E1] min-w-[200px]">
                     Target Plan
                   </th>
-                  <th colSpan={2} className="py-1.5 px-3 text-center border-r border-black/40 bg-[#800000]">
+                  <th colSpan={2} className="py-1.5 px-3 text-center border-r border-black bg-[#CBD5E1]">
                     Progress Perbaikan
                   </th>
-                  <th rowSpan={2} className="py-2.5 px-2 text-center w-16">
+                  <th rowSpan={2} className="py-2.5 px-2 text-center bg-[#CBD5E1] w-24">
                     Aksi
                   </th>
                 </tr>
@@ -1194,24 +1196,24 @@ export default function ReportIotPage() {
                 <tr className="border-b border-black">
                   {weeks.map((w) => (
                     <React.Fragment key={w.id}>
-                      <th className="py-1.5 px-2 text-center border-r border-black/30 font-mono text-[10px] w-12 bg-[#8B0000]">
+                      <th className="py-1.5 px-2 text-center border-r border-black font-mono text-[10px] w-12 bg-[#FEF08A] text-black">
                         W{w.week} <br />
-                        <span className="text-[11px] font-normal text-amber-200">CH</span>
+                        <span className="text-[11px] font-black text-black">CH</span>
                       </th>
                       <th
-                        className="py-1.5 px-2 text-center border-r border-black/40 font-mono text-[10px] w-14 bg-[#7A0000] cursor-help"
+                        className="py-1.5 px-2 text-center border-r border-black font-mono text-[10px] w-14 bg-[#FEF08A] text-black cursor-help"
                         title="Tinggi Muka Air Tanah dalam cm, sampel Selasa 07:00 WIB"
                       >
                         W{w.week} <br />
-                        <span className="text-[11px] font-normal text-sky-200">TMAT</span>
+                        <span className="text-[11px] font-black text-black">TMAT</span>
                       </th>
                     </React.Fragment>
                   ))}
 
-                  <th className="py-1.5 px-2 text-center border-r border-black/30 text-[10px] w-16 bg-[#8B0000]">
+                  <th className="py-1.5 px-2 text-center border-r border-black text-[10px] w-16 bg-[#F4F0EA] text-black">
                     Last Week
                   </th>
-                  <th className="py-1.5 px-2 text-center border-r border-black/40 text-[10px] w-16 bg-[#7A0000]">
+                  <th className="py-1.5 px-2 text-center border-r border-black text-[10px] w-16 bg-[#F4F0EA] text-black">
                     This Week
                   </th>
                 </tr>
@@ -1269,20 +1271,8 @@ export default function ReportIotPage() {
 
                         {/* Block */}
                         <td className="sticky left-[72px] z-20 bg-[#FFFDF5] min-w-[116px] py-2.5 px-3 text-center border-r-[3px] border-black font-mono font-black text-black">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEditModal(b)}
-                            className="group mx-auto flex flex-col items-center gap-1 hover:opacity-90 transition cursor-pointer"
-                            title="Klik untuk ubah Stasiun CH & Sensor TMAT"
-                            aria-label={`Edit blok ${b.estate} ${b.block} dan sensor IoT`}
-                          >
-                            <span className="font-mono font-black flex items-center gap-1 group-hover:underline">
-                              <span>{b.block}</span>
-                              <span className="inline-flex items-center gap-0.5 text-[10px] font-sans font-bold text-slate-700 group-hover:text-black">
-                                <Pencil className="h-3 w-3" aria-hidden="true" />
-                                <span>Edit</span>
-                              </span>
-                            </span>
+                          <div className="mx-auto flex flex-col items-center gap-1">
+                            <span className="font-mono font-black">{b.block}</span>
                             <span className="text-[11px] font-sans font-black flex items-center gap-1">
                               <span
                                 className={`px-1.5 py-0.5 rounded border border-black leading-none ${
@@ -1305,7 +1295,7 @@ export default function ReportIotPage() {
                                 TMAT
                               </span>
                             </span>
-                          </button>
+                          </div>
                         </td>
 
                         {/* Status Tanam */}
@@ -1455,24 +1445,24 @@ export default function ReportIotPage() {
 
                         {/* Actions: Edit & Delete */}
                         <td className="py-2.5 px-2 text-center">
-                          <div className="flex items-center justify-center gap-1">
+                          <div className="flex items-center justify-center gap-2">
                             <button
                               type="button"
                               onClick={() => handleOpenEditModal(b)}
-                              className="p-1 rounded hover:bg-amber-100 text-slate-700 hover:text-amber-900 transition"
+                              className="inline-flex items-center justify-center h-8 w-8 rounded-lg border-2 border-black bg-white hover:bg-[#FFE600] text-black shadow-[2px_2px_0px_0px_#000] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
                               title="Edit Blok, Stasiun CH & Sensor TMAT"
                               aria-label={`Edit blok ${b.estate} ${b.block}`}
                             >
-                              <SlidersHorizontal className="h-3.5 w-3.5" />
+                              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteBlock(b.id, `${b.estate} - ${b.block}`)}
-                              className="p-1 rounded hover:bg-red-100 text-slate-700 hover:text-red-700 transition"
+                              className="inline-flex items-center justify-center h-8 w-8 rounded-lg border-2 border-black bg-white hover:bg-[#FFD1D1] text-black shadow-[2px_2px_0px_0px_#000] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
                               title="Hapus baris blok ini"
                               aria-label={`Hapus blok ${b.estate} ${b.block}`}
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
                           </div>
                         </td>
@@ -1498,7 +1488,10 @@ export default function ReportIotPage() {
       <NeoModal
         isOpen={isAddModalOpen}
         onClose={() => {
-          if (!isSaving) setIsAddModalOpen(false);
+          if (!isSaving) {
+            setModalError(null);
+            setIsAddModalOpen(false);
+          }
         }}
         title={`Tambah Blok Pantauan Baru (${companyCode})`}
         icon={<Plus className="h-5 w-5" />}
@@ -1507,19 +1500,20 @@ export default function ReportIotPage() {
         disableClose={isSaving}
       >
         <form onSubmit={handleAddBlockSubmit} className="space-y-4">
-          {actionError && (
+          {modalError && (
             <InlineAlert
               variant="error"
-              message={actionError}
-              onDismiss={() => setActionError(null)}
+              message={modalError}
+              onDismiss={() => setModalError(null)}
             />
           )}
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+              <label htmlFor={`${addFormId}-wilayah`} className="block text-xs font-black uppercase text-slate-700 mb-1">
                 Wilayah *
               </label>
               <input
+                id={`${addFormId}-wilayah`}
                 type="number"
                 required
                 value={newWilayah}
@@ -1528,10 +1522,11 @@ export default function ReportIotPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+              <label htmlFor={`${addFormId}-estate`} className="block text-xs font-black uppercase text-slate-700 mb-1">
                 Estate *
               </label>
               <input
+                id={`${addFormId}-estate`}
                 type="text"
                 required
                 placeholder="MER / KEP"
@@ -1541,10 +1536,11 @@ export default function ReportIotPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+              <label htmlFor={`${addFormId}-block`} className="block text-xs font-black uppercase text-slate-700 mb-1">
                 Blok *
               </label>
               <input
+                id={`${addFormId}-block`}
                 type="text"
                 required
                 placeholder="7103"
@@ -1557,10 +1553,11 @@ export default function ReportIotPage() {
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+              <label htmlFor={`${addFormId}-status-tanam`} className="block text-xs font-black uppercase text-slate-700 mb-1">
                 Status Tanam
               </label>
               <select
+                id={`${addFormId}-status-tanam`}
                 value={newStatusTanam}
                 onChange={(e) => setNewStatusTanam(e.target.value)}
                 className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold focus:bg-[#FFF385]"
@@ -1573,10 +1570,11 @@ export default function ReportIotPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+              <label htmlFor={`${addFormId}-idl`} className="block text-xs font-black uppercase text-slate-700 mb-1">
                 IDL
               </label>
               <select
+                id={`${addFormId}-idl`}
                 value={newIdl}
                 onChange={(e) => setNewIdl(e.target.value)}
                 className="w-full px-3 py-1.5 bg-white border-2 border-black rounded-xl text-xs font-bold focus:bg-[#FFF385]"
@@ -1586,10 +1584,11 @@ export default function ReportIotPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+              <label htmlFor={`${addFormId}-tgl-survey`} className="block text-xs font-black uppercase text-slate-700 mb-1">
                 Tgl Survey
               </label>
               <input
+                id={`${addFormId}-tgl-survey`}
                 type="date"
                 value={newTglSurvey}
                 onChange={(e) => setNewTglSurvey(e.target.value)}
@@ -1605,10 +1604,11 @@ export default function ReportIotPage() {
             </span>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                <label htmlFor={`${addFormId}-rain-station`} className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
                   Stasiun Ombrometer (CH)
                 </label>
                 <select
+                  id={`${addFormId}-rain-station`}
                   value={newRainStationId}
                   onChange={(e) => setNewRainStationId(e.target.value)}
                   className="w-full px-2.5 py-1.5 border-2 border-black rounded-lg text-xs font-bold bg-white focus:bg-[#FFF385]"
@@ -1627,10 +1627,11 @@ export default function ReportIotPage() {
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
+                <label htmlFor={`${addFormId}-tmat-device`} className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
                   Sensor Piezometer (TMAT)
                 </label>
                 <select
+                  id={`${addFormId}-tmat-device`}
                   value={newTmatDeviceId}
                   onChange={(e) => setNewTmatDeviceId(e.target.value)}
                   className="w-full px-2.5 py-1.5 border-2 border-black rounded-lg text-xs font-bold bg-white focus:bg-[#FFF385]"
@@ -1640,7 +1641,7 @@ export default function ReportIotPage() {
                     <optgroup key={estateName} label={`ESTATE: ${estateName}`}>
                       {dList.map((d) => (
                         <option key={d.id} value={d.id}>
-                          ID: {d.deviceId} | {d.estate}-{d.block} ({d.deviceName.slice(0, 18)}...)
+                          ID: {d.deviceId} | {d.estate}-{d.block} ({d.deviceName})
                         </option>
                       ))}
                     </optgroup>
@@ -1652,10 +1653,11 @@ export default function ReportIotPage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+              <label htmlFor={`${addFormId}-pic`} className="block text-xs font-black uppercase text-slate-700 mb-1">
                 PIC *
               </label>
               <input
+                id={`${addFormId}-pic`}
                 type="text"
                 required
                 value={newPic}
@@ -1666,10 +1668,11 @@ export default function ReportIotPage() {
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                <label htmlFor={`${addFormId}-last-week`} className="block text-xs font-black uppercase text-slate-700 mb-1">
                   Last Week
                 </label>
                 <input
+                  id={`${addFormId}-last-week`}
                   type="text"
                   value={newProgressLast}
                   onChange={(e) => setNewProgressLast(e.target.value)}
@@ -1678,10 +1681,11 @@ export default function ReportIotPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                <label htmlFor={`${addFormId}-this-week`} className="block text-xs font-black uppercase text-slate-700 mb-1">
                   This Week
                 </label>
                 <input
+                  id={`${addFormId}-this-week`}
                   type="text"
                   value={newProgressThis}
                   onChange={(e) => setNewProgressThis(e.target.value)}
@@ -1693,10 +1697,11 @@ export default function ReportIotPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+            <label htmlFor={`${addFormId}-rekomendasi`} className="block text-xs font-black uppercase text-slate-700 mb-1">
               Rekomendasi
             </label>
             <textarea
+              id={`${addFormId}-rekomendasi`}
               rows={2}
               value={newRekomendasi}
               onChange={(e) => setNewRekomendasi(e.target.value)}
@@ -1706,10 +1711,11 @@ export default function ReportIotPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+            <label htmlFor={`${addFormId}-target-plan`} className="block text-xs font-black uppercase text-slate-700 mb-1">
               Target Plan
             </label>
             <textarea
+              id={`${addFormId}-target-plan`}
               rows={2}
               value={newTargetPlan}
               onChange={(e) => setNewTargetPlan(e.target.value)}
@@ -1723,7 +1729,10 @@ export default function ReportIotPage() {
             <button
               type="button"
               disabled={isSaving}
-              onClick={() => setIsAddModalOpen(false)}
+              onClick={() => {
+                setModalError(null);
+                setIsAddModalOpen(false);
+              }}
               className="px-4 py-2 border-2 border-black rounded-xl bg-white hover:bg-[#FFE600] font-bold text-xs text-black disabled:opacity-50"
             >
               Batal
@@ -1743,7 +1752,10 @@ export default function ReportIotPage() {
       <NeoModal
         isOpen={Boolean(editingBlock)}
         onClose={() => {
-          if (!isUpdatingBlock) setEditingBlock(null);
+          if (!isUpdatingBlock) {
+            setModalError(null);
+            setEditingBlock(null);
+          }
         }}
         title={
           editingBlock
@@ -1757,11 +1769,11 @@ export default function ReportIotPage() {
       >
         {editingBlock && (
           <form onSubmit={handleSaveEditBlock} className="space-y-4">
-            {actionError && (
+            {modalError && (
               <InlineAlert
                 variant="error"
-                message={actionError}
-                onDismiss={() => setActionError(null)}
+                message={modalError}
+                onDismiss={() => setModalError(null)}
               />
             )}
             {/* Recalculation notice */}
@@ -1775,10 +1787,11 @@ export default function ReportIotPage() {
             {/* Basic Block Info */}
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                <label htmlFor={`${editFormId}-wilayah`} className="block text-xs font-black uppercase text-slate-700 mb-1">
                   Wilayah *
                 </label>
                 <input
+                  id={`${editFormId}-wilayah`}
                   type="number"
                   required
                   min={1}
@@ -1789,10 +1802,11 @@ export default function ReportIotPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                <label htmlFor={`${editFormId}-estate`} className="block text-xs font-black uppercase text-slate-700 mb-1">
                   Estate *
                 </label>
                 <input
+                  id={`${editFormId}-estate`}
                   type="text"
                   required
                   value={editEstate}
@@ -1802,10 +1816,11 @@ export default function ReportIotPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                <label htmlFor={`${editFormId}-block`} className="block text-xs font-black uppercase text-slate-700 mb-1">
                   Blok *
                 </label>
                 <input
+                  id={`${editFormId}-block`}
                   type="text"
                   required
                   value={editBlock}
@@ -1819,10 +1834,11 @@ export default function ReportIotPage() {
             {/* Status Tanam, IDL, Survey */}
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                <label htmlFor={`${editFormId}-status-tanam`} className="block text-xs font-black uppercase text-slate-700 mb-1">
                   Status Tanam
                 </label>
                 <select
+                  id={`${editFormId}-status-tanam`}
                   value={editStatusTanam}
                   onChange={(e) => setEditStatusTanam(e.target.value)}
                   className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold bg-white focus:bg-[#FFF385]"
@@ -1835,10 +1851,11 @@ export default function ReportIotPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                <label htmlFor={`${editFormId}-idl`} className="block text-xs font-black uppercase text-slate-700 mb-1">
                   IDL
                 </label>
                 <select
+                  id={`${editFormId}-idl`}
                   value={editIdl}
                   onChange={(e) => setEditIdl(e.target.value)}
                   className="w-full px-3 py-1.5 border-2 border-black rounded-xl text-xs font-bold bg-white focus:bg-[#FFF385]"
@@ -1848,10 +1865,11 @@ export default function ReportIotPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+                <label htmlFor={`${editFormId}-tgl-survey`} className="block text-xs font-black uppercase text-slate-700 mb-1">
                   Tgl Survey
                 </label>
                 <input
+                  id={`${editFormId}-tgl-survey`}
                   type="date"
                   value={editTglSurvey}
                   onChange={(e) => setEditTglSurvey(e.target.value)}
@@ -1875,11 +1893,12 @@ export default function ReportIotPage() {
               <div className="space-y-3">
                 {/* Curah Hujan Station */}
                 <div>
-                  <label className="block text-[11px] font-black uppercase text-slate-700 mb-1 flex items-center gap-1.5">
+                  <label htmlFor={`${editFormId}-rain-station`} className="block text-[11px] font-black uppercase text-slate-700 mb-1 flex items-center gap-1.5">
                     <CloudRain className="h-3.5 w-3.5 text-sky-700" />
                     Stasiun Ombrometer (Curah Hujan Mingguan):
                   </label>
                   <select
+                    id={`${editFormId}-rain-station`}
                     value={editRainStationId}
                     onChange={(e) => setEditRainStationId(e.target.value)}
                     className="w-full px-3 py-2 border-2 border-black rounded-xl text-xs font-bold bg-white focus:bg-[#FFF385]"
@@ -1902,11 +1921,12 @@ export default function ReportIotPage() {
 
                 {/* TMAT Sensor Device */}
                 <div>
-                  <label className="block text-[11px] font-black uppercase text-slate-700 mb-1 flex items-center gap-1.5">
+                  <label htmlFor={`${editFormId}-tmat-device`} className="block text-[11px] font-black uppercase text-slate-700 mb-1 flex items-center gap-1.5">
                     <Radio className="h-3.5 w-3.5 text-emerald-700" />
                     Sensor Piezometer (TMAT Tiap Selasa 07:00):
                   </label>
                   <select
+                    id={`${editFormId}-tmat-device`}
                     value={editTmatDeviceId}
                     onChange={(e) => setEditTmatDeviceId(e.target.value)}
                     className="w-full px-3 py-2 border-2 border-black rounded-xl text-xs font-bold bg-white focus:bg-[#FFF385]"
@@ -1931,10 +1951,11 @@ export default function ReportIotPage() {
 
             {/* PIC */}
             <div>
-              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+              <label htmlFor={`${editFormId}-pic`} className="block text-xs font-black uppercase text-slate-700 mb-1">
                 PIC *
               </label>
               <input
+                id={`${editFormId}-pic`}
                 type="text"
                 required
                 value={editPic}
@@ -1949,7 +1970,10 @@ export default function ReportIotPage() {
               <button
                 type="button"
                 disabled={isUpdatingBlock}
-                onClick={() => setEditingBlock(null)}
+                onClick={() => {
+                  setModalError(null);
+                  setEditingBlock(null);
+                }}
                 className="px-4 py-2 border-2 border-black rounded-xl bg-white hover:bg-[#FFE600] font-bold text-xs text-black disabled:opacity-50"
               >
                 Batal

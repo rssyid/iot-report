@@ -1,11 +1,10 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useId } from "react";
 import dynamic from "next/dynamic";
 import { format, subDays, parseISO, isValid } from "date-fns";
 import {
   Map as MapIcon,
-  Calendar,
   Building2,
   Layers,
   RefreshCw,
@@ -15,12 +14,13 @@ import {
   CloudRain,
   Sliders,
   ExternalLink,
-  Info,
 } from "lucide-react";
 import Link from "next/link";
 import { MapStation, getBmkgCategory } from "@/lib/isohyet";
 import DateTimelineSlider from "@/components/DateTimelineSlider";
+import SearchableSelect from "@/components/SearchableSelect";
 import PageHeader from "@/components/ui/PageHeader";
+import PanelCard from "@/components/ui/PanelCard";
 import InlineAlert from "@/components/ui/InlineAlert";
 
 // Dynamic import for Leaflet map component (No SSR)
@@ -34,7 +34,7 @@ const IsohyetMap = dynamic(() => import("@/components/IsohyetMap"), {
       <div className="text-sm font-black uppercase text-black">
         Memuat Engine Peta Spasial Leaflet & GIS...
       </div>
-      <p className="text-xs text-slate-600 font-bold">
+      <p className="text-xs text-slate-700 font-bold">
         Mempersiapkan tile peta dan modul kalkulasi interpolasi kontur Isohyet.
       </p>
     </div>
@@ -48,6 +48,13 @@ type CompanyOption = {
 };
 
 export default function RainfallMapPage() {
+  const formId = useId();
+  const basemapGroupLabelId = `${formId}-basemap-label`;
+  const layersGroupLabelId = `${formId}-layers-label`;
+  const isohyetCheckboxId = `${formId}-layer-isohyet`;
+  const stationsCheckboxId = `${formId}-layer-stations`;
+  const boundaryCheckboxId = `${formId}-layer-boundary`;
+
   const [companies, setCompanies] = useState<CompanyOption[]>([]);
   const [selectedCompany, setSelectedCompany] = useState<string>("PT.GAN");
   const todayIso = useMemo(() => format(new Date(), "yyyy-MM-dd"), []);
@@ -145,25 +152,38 @@ export default function RainfallMapPage() {
     const endDate = dateList[dateList.length - 1];
 
     try {
-      // 1. Fetch Company Boundary GeoJSON
-      const boundaryPromise = fetch(
-        `/api/companies/${encodeURIComponent(selectedCompany)}/boundary`
-      ).then(async (r) => {
-        if (!r.ok) return null;
-        const d = await r.json();
-        return d.data?.boundaryGeojson || null;
-      });
+      const hasSpecificCompany = selectedCompany && selectedCompany !== "ALL";
+
+      // 1. Fetch Company Boundary GeoJSON only when a specific company is selected
+      const boundaryPromise = hasSpecificCompany
+        ? fetch(`/api/companies/${encodeURIComponent(selectedCompany)}/boundary`).then(
+            async (r) => {
+              if (!r.ok) return null;
+              const d = await r.json();
+              return d.data?.boundaryGeojson || null;
+            }
+          )
+        : Promise.resolve(null);
 
       // 2. Fetch Daily Rainfall for 30-day window
-      const rainfallPromise = fetch(
-        `/api/rainfall/daily?companyCode=${encodeURIComponent(
-          selectedCompany
-        )}&startDate=${startDate}&endDate=${endDate}&limit=10000`
-      ).then(async (r) => {
-        if (!r.ok) return [];
-        const d = await r.json();
-        return d.data || [];
+      const rainfallParams = new URLSearchParams({
+        startDate,
+        endDate,
+        limit: "10000",
       });
+      if (hasSpecificCompany) {
+        rainfallParams.set("companyCode", selectedCompany);
+      }
+
+      const rainfallPromise = fetch(`/api/rainfall/daily?${rainfallParams.toString()}`).then(
+        async (r) => {
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) {
+            throw new Error(d?.error || `Gagal memuat data curah hujan peta (HTTP ${r.status}).`);
+          }
+          return d.data || [];
+        }
+      );
 
       const [boundary, rainfallRows] = await Promise.all([
         boundaryPromise,
@@ -258,7 +278,21 @@ export default function RainfallMapPage() {
     return { max, min, avg, count: stations.length, wetCount };
   }, [stations]);
 
+  const companyOptions = useMemo(
+    () =>
+      companies.map((c) => ({
+        value: c.company_code,
+        label: c.company_name,
+        badge: c.company_code,
+      })),
+    [companies]
+  );
+
   const currentCompanyObj = companies.find((c) => c.company_code === selectedCompany);
+  const boundarySettingHref =
+    selectedCompany && selectedCompany !== "ALL"
+      ? `/setting/boundaries?company=${encodeURIComponent(selectedCompany)}`
+      : "/setting/boundaries";
 
   return (
     <div className="min-h-screen pb-16 text-black">
@@ -276,7 +310,7 @@ export default function RainfallMapPage() {
             className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-white px-3 py-1.5 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:bg-[#FFE600] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none transition disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
-            Refresh
+            Segarkan
           </button>
         }
       />
@@ -284,36 +318,39 @@ export default function RainfallMapPage() {
       {/* Main Container */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
         {/* Controls & Filter Card */}
-        <div className="rounded-xl bg-[#FFFDF5] p-5 sm:p-6 border-[3px] border-black shadow-[6px_6px_0px_0px_#000] space-y-4">
+        <PanelCard
+          title="Filter & Kontrol Peta Isohyet"
+          subtitle="Pilih perusahaan, tipe peta basemap, dan layer spasial"
+          icon={<Sliders className="h-4 w-4 stroke-[2.5]" />}
+          headerBg="#FFFDF5"
+          className="!overflow-visible"
+        >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {/* Company Selector */}
             <div>
-              <label className="block text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5">
-                <Building2 className="h-3.5 w-3.5" />
-                Pilih Perusahaan
-              </label>
-              <select
+              <SearchableSelect
+                label="Pilih Perusahaan"
+                icon={Building2}
+                options={companyOptions}
                 value={selectedCompany}
-                onChange={(e) => {
-                  setSelectedCompany(e.target.value);
+                onChange={(val) => {
+                  setSelectedCompany(val);
                   setIsPlaying(false);
                 }}
-                className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[3px_3px_0px_0px_#000] focus:outline-none focus:bg-[#FFF385] transition cursor-pointer"
-              >
-                {companies.map((c) => (
-                  <option key={c.company_code} value={c.company_code}>
-                    {c.company_code} - {c.company_name}
-                  </option>
-                ))}
-              </select>
+                allOptionLabel="Semua Perusahaan"
+                placeholder="Pilih perusahaan..."
+              />
             </div>
 
             {/* Basemap Selection */}
-            <div>
-              <label className="block text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5">
+            <div role="group" aria-labelledby={basemapGroupLabelId}>
+              <div
+                id={basemapGroupLabelId}
+                className="text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5"
+              >
                 <Layers className="h-3.5 w-3.5" />
                 Tipe Peta (Basemap)
-              </label>
+              </div>
               <div className="grid grid-cols-3 gap-1.5">
                 <button
                   type="button"
@@ -352,14 +389,21 @@ export default function RainfallMapPage() {
             </div>
 
             {/* Layer Toggles */}
-            <div>
-              <label className="block text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5">
+            <div role="group" aria-labelledby={layersGroupLabelId}>
+              <div
+                id={layersGroupLabelId}
+                className="text-xs font-black uppercase text-black mb-1.5 flex items-center gap-1.5"
+              >
                 <Sliders className="h-3.5 w-3.5" />
                 Layer Spasial
-              </label>
+              </div>
               <div className="flex flex-wrap gap-2 text-xs font-bold pt-0.5">
-                <label className="inline-flex items-center gap-1.5 cursor-pointer bg-white px-2 py-1 rounded border border-black shadow-[1px_1px_0px_0px_#000]">
+                <label
+                  htmlFor={isohyetCheckboxId}
+                  className="inline-flex items-center gap-1.5 cursor-pointer bg-white px-2 py-1 rounded border border-black shadow-[1px_1px_0px_0px_#000]"
+                >
                   <input
+                    id={isohyetCheckboxId}
                     type="checkbox"
                     checked={showIsohyet}
                     onChange={(e) => setShowIsohyet(e.target.checked)}
@@ -367,8 +411,12 @@ export default function RainfallMapPage() {
                   />
                   <span>Kontur Isohyet</span>
                 </label>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer bg-white px-2 py-1 rounded border border-black shadow-[1px_1px_0px_0px_#000]">
+                <label
+                  htmlFor={stationsCheckboxId}
+                  className="inline-flex items-center gap-1.5 cursor-pointer bg-white px-2 py-1 rounded border border-black shadow-[1px_1px_0px_0px_#000]"
+                >
                   <input
+                    id={stationsCheckboxId}
                     type="checkbox"
                     checked={showStations}
                     onChange={(e) => setShowStations(e.target.checked)}
@@ -376,8 +424,12 @@ export default function RainfallMapPage() {
                   />
                   <span>Stasiun</span>
                 </label>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer bg-white px-2 py-1 rounded border border-black shadow-[1px_1px_0px_0px_#000]">
+                <label
+                  htmlFor={boundaryCheckboxId}
+                  className="inline-flex items-center gap-1.5 cursor-pointer bg-white px-2 py-1 rounded border border-black shadow-[1px_1px_0px_0px_#000]"
+                >
                   <input
+                    id={boundaryCheckboxId}
                     type="checkbox"
                     checked={showBoundary}
                     onChange={(e) => setShowBoundary(e.target.checked)}
@@ -388,7 +440,7 @@ export default function RainfallMapPage() {
               </div>
             </div>
           </div>
-        </div>
+        </PanelCard>
 
         {/* Date Timeline Slider Component (Play / Pause, Scrubber, Integrated Calendar) */}
         <DateTimelineSlider
@@ -409,7 +461,7 @@ export default function RainfallMapPage() {
         />
 
         {/* Boundary Missing Warning Banner */}
-        {!hasBoundaryUploaded && !isLoading && (
+        {selectedCompany !== "ALL" && !hasBoundaryUploaded && !isLoading && (
           <div className="rounded-xl bg-[#FED7AA] border-[3px] border-black p-4 shadow-[4px_4px_0px_0px_#000] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-2.5">
               <AlertTriangle className="h-5 w-5 shrink-0 text-black mt-0.5" />
@@ -423,8 +475,8 @@ export default function RainfallMapPage() {
               </div>
             </div>
             <Link
-              href="/setting/boundaries"
-              className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-white px-4 py-2 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFE600] transition active:shadow-none whitespace-nowrap self-start sm:self-center"
+              href={boundarySettingHref}
+              className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-white px-4 py-2 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFE600] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all whitespace-nowrap self-start sm:self-center"
             >
               <ExternalLink className="h-3.5 w-3.5" />
               Upload di Setting
@@ -432,65 +484,104 @@ export default function RainfallMapPage() {
           </div>
         )}
 
-        {/* Quick Spatial Rainfall Metrics Row */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="rounded-xl border-2 border-black bg-white p-3.5 shadow-[3px_3px_0px_0px_#000]">
-            <div className="text-[10px] font-black uppercase text-slate-500 flex items-center gap-1.5">
-              <Droplets className="h-3 w-3 text-black" />
-              Tertinggi ({selectedDate})
+        {/* Quick Spatial Rainfall Metrics Row (DESIGN.md Ink Frame & Categorical Pastels) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div className="rounded-xl bg-[#93C5FD] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between gap-2 text-black">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-black uppercase tracking-wider">
+                Tertinggi ({selectedDate})
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-black shrink-0">
+                <Droplets className="h-4 w-4 text-[#93C5FD] stroke-[2.5]" />
+              </span>
             </div>
-            <div className="text-xl font-black text-black mt-1">
-              {stats.max.toFixed(1)} <span className="text-xs font-bold">mm</span>
-            </div>
-            <div className="text-[10px] font-bold text-slate-600">
-              Kategori: {getBmkgCategory(stats.max).desc}
-            </div>
-          </div>
-
-          <div className="rounded-xl border-2 border-black bg-white p-3.5 shadow-[3px_3px_0px_0px_#000]">
-            <div className="text-[10px] font-black uppercase text-slate-500 flex items-center gap-1.5">
-              <CloudRain className="h-3 w-3 text-black" />
-              Rata-rata ({selectedDate})
-            </div>
-            <div className="text-xl font-black text-black mt-1">
-              {stats.avg.toFixed(1)} <span className="text-xs font-bold">mm</span>
-            </div>
-            <div className="text-[10px] font-bold text-slate-600">
-              Rata-rata seluruh sensor
+            <div>
+              <div className="text-2xl font-black leading-tight font-mono">
+                {stats.max.toFixed(1)} <span className="text-xs font-bold">mm</span>
+              </div>
+              <div className="text-[11px] font-bold text-slate-700 mt-0.5">
+                Kategori: {getBmkgCategory(stats.max).desc}
+              </div>
             </div>
           </div>
 
-          <div className="rounded-xl border-2 border-black bg-white p-3.5 shadow-[3px_3px_0px_0px_#000]">
-            <div className="text-[10px] font-black uppercase text-slate-500 flex items-center gap-1.5">
-              <CheckCircle2 className="h-3 w-3 text-black" />
-              Stasiun Berhujan
+          <div className="rounded-xl bg-[#86EFAC] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between gap-2 text-black">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-black uppercase tracking-wider">
+                Rata-rata ({selectedDate})
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-black shrink-0">
+                <CloudRain className="h-4 w-4 text-[#86EFAC] stroke-[2.5]" />
+              </span>
             </div>
-            <div className="text-xl font-black text-black mt-1">
-              {stats.wetCount} / {stats.count}
-            </div>
-            <div className="text-[10px] font-bold text-slate-600">
-              {stats.count > 0 ? Math.round((stats.wetCount / stats.count) * 100) : 0}% stasiun mencatat hujan
+            <div>
+              <div className="text-2xl font-black leading-tight font-mono">
+                {stats.avg.toFixed(1)} <span className="text-xs font-bold">mm</span>
+              </div>
+              <div className="text-[11px] font-bold text-slate-700 mt-0.5">
+                Rata-rata seluruh sensor
+              </div>
             </div>
           </div>
 
-          <div className="rounded-xl border-2 border-black bg-white p-3.5 shadow-[3px_3px_0px_0px_#000]">
-            <div className="text-[10px] font-black uppercase text-slate-500 flex items-center gap-1.5">
-              <Layers className="h-3 w-3 text-black" />
-              Batas Spasial
+          <div className="rounded-xl bg-[#FBCFE8] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between gap-2 text-black">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-black uppercase tracking-wider">
+                Stasiun Berhujan
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-black shrink-0">
+                <CheckCircle2 className="h-4 w-4 text-[#FBCFE8] stroke-[2.5]" />
+              </span>
             </div>
-            <div className="text-base font-black text-black mt-1.5 truncate">
-              {hasBoundaryUploaded ? (
-                <span className="text-green-700 flex items-center gap-1">
-                  <CheckCircle2 className="h-4 w-4" /> GeoJSON Aktif
-                </span>
-              ) : (
-                <span className="text-amber-700 flex items-center gap-1">
-                  <AlertTriangle className="h-4 w-4" /> Belum Diunggah
-                </span>
-              )}
+            <div>
+              <div className="text-2xl font-black leading-tight font-mono">
+                {stats.wetCount} / {stats.count}
+              </div>
+              <div className="text-[11px] font-bold text-slate-700 mt-0.5">
+                {stats.count > 0 ? Math.round((stats.wetCount / stats.count) * 100) : 0}% stasiun mencatat hujan
+              </div>
             </div>
-            <div className="text-[10px] font-bold text-slate-600">
-              {hasBoundaryUploaded ? "Masking poligon aktif" : "Tanpa masking poligon"}
+          </div>
+
+          <div className="rounded-xl bg-[#FED7AA] p-4 border-[3px] border-black shadow-[5px_5px_0px_0px_#000] flex flex-col justify-between gap-2 text-black">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-black uppercase tracking-wider">
+                Batas Spasial
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-black shrink-0">
+                <Layers className="h-4 w-4 text-[#FED7AA] stroke-[2.5]" />
+              </span>
+            </div>
+            <div>
+              <div className="text-lg font-black leading-tight text-black truncate">
+                {selectedCompany === "ALL" ? (
+                  "Semua Perusahaan"
+                ) : hasBoundaryUploaded ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" /> GeoJSON Aktif
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5">
+                    <AlertTriangle className="h-4 w-4 shrink-0" /> Belum Diunggah
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] font-bold text-slate-700 mt-0.5">
+                {selectedCompany === "ALL" ? (
+                  "Pilih PT untuk masking poligon"
+                ) : hasBoundaryUploaded ? (
+                  <Link href={boundarySettingHref} className="underline hover:text-black">
+                    Masking poligon aktif
+                  </Link>
+                ) : (
+                  <Link
+                    href={boundarySettingHref}
+                    className="inline-flex items-center gap-1 underline font-black text-black"
+                  >
+                    Upload Batas <ExternalLink className="h-3 w-3" />
+                  </Link>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -520,17 +611,12 @@ export default function RainfallMapPage() {
         </div>
 
         {/* Station Rain Table for Selected Date */}
-        <div className="rounded-xl bg-[#FFFDF5] p-6 border-[3px] border-black shadow-[6px_6px_0px_0px_#000] space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b-2 border-black pb-3">
-            <h3 className="text-sm font-black uppercase tracking-tight text-black flex items-center gap-2">
-              <CloudRain className="h-4 w-4" />
-              Daftar Stasiun & Nilai Pengamatan Curah Hujan ({selectedDate})
-            </h3>
-            <span className="text-[11px] font-bold text-slate-600">
-              Total {stations.length} stasiun di {selectedCompany}
-            </span>
-          </div>
-
+        <PanelCard
+          title={`Daftar Stasiun & Nilai Pengamatan Curah Hujan (${selectedDate})`}
+          subtitle={`Total ${stations.length} stasiun${selectedCompany !== "ALL" ? ` di ${selectedCompany}` : ""}`}
+          icon={<CloudRain className="h-4 w-4 stroke-[2.5]" />}
+          headerBg="#FFFDF5"
+        >
           <div className="rounded-lg border-2 border-black bg-white overflow-hidden shadow-[3px_3px_0px_0px_#000]">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -548,10 +634,14 @@ export default function RainfallMapPage() {
                 <tbody className="divide-y border-black font-bold">
                   {stations.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-slate-500 font-bold">
+                      <td colSpan={7} className="py-8 text-center text-slate-700 font-bold">
                         {isLoading
                           ? "Memuat data curah hujan..."
-                          : `Tidak ada data stasiun berkoordinat untuk perusahaan ${selectedCompany} pada tanggal ${selectedDate}.`}
+                          : `Tidak ada data stasiun berkoordinat untuk ${
+                              selectedCompany === "ALL"
+                                ? "semua perusahaan"
+                                : `perusahaan ${selectedCompany}`
+                            } pada tanggal ${selectedDate}.`}
                       </td>
                     </tr>
                   ) : (
@@ -559,7 +649,7 @@ export default function RainfallMapPage() {
                       const cat = getBmkgCategory(st.rainfallMm);
                       return (
                         <tr key={st.stationId} className="hover:bg-[#FFFDF5] transition">
-                          <td className="py-2.5 px-3 text-center text-slate-500 font-mono text-[11px]">
+                          <td className="py-2.5 px-3 text-center text-slate-700 font-mono text-[11px]">
                             {i + 1}
                           </td>
                           <td className="py-2.5 px-3">
@@ -573,7 +663,7 @@ export default function RainfallMapPage() {
                           <td className="py-2.5 px-3 text-slate-700">
                             {st.location || "-"}
                           </td>
-                          <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">
+                          <td className="py-2.5 px-3 font-mono text-[11px] text-slate-700">
                             {st.latitude.toFixed(6)}, {st.longitude.toFixed(6)}
                           </td>
                           <td className="py-2.5 px-3 text-right font-black text-sm">
@@ -581,7 +671,7 @@ export default function RainfallMapPage() {
                           </td>
                           <td className="py-2.5 px-3">
                             <span
-                              className="inline-block px-2 py-0.5 rounded border border-black text-[10px] font-black uppercase shadow-[1px_1px_0px_0px_#000]"
+                              className="inline-block px-2 py-0.5 rounded border border-black text-[11px] font-black uppercase shadow-[1px_1px_0px_0px_#000]"
                               style={{ backgroundColor: cat.color, color: cat.text }}
                             >
                               {cat.desc}
@@ -595,7 +685,7 @@ export default function RainfallMapPage() {
               </table>
             </div>
           </div>
-        </div>
+        </PanelCard>
       </main>
     </div>
   );

@@ -69,18 +69,55 @@ type CompanyItem = {
 
 type StationWeeklyMatrixProps = {
   companies: CompanyItem[];
+  company?: string;
+  estate?: string;
+  weeks?: 4 | 8 | 12;
+  onCompanyChange?: (company: string) => void;
+  onEstateChange?: (estate: string) => void;
+  onWeeksChange?: (weeks: 4 | 8 | 12) => void;
+  refreshKey?: number;
 };
 
-export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixProps) {
-  const [selectedWeeksOption, setSelectedWeeksOption] = useState<4 | 8 | 12>(4);
-  const [selectedCompany, setSelectedCompany] = useState<string>("ALL");
-  const [selectedEstate, setSelectedEstate] = useState<string>("ALL");
+export default function StationWeeklyMatrix({
+  companies,
+  company: controlledCompany,
+  estate: controlledEstate,
+  weeks: controlledWeeks,
+  onCompanyChange,
+  onEstateChange,
+  onWeeksChange,
+  refreshKey = 0,
+}: StationWeeklyMatrixProps) {
+  const [internalWeeks, setInternalWeeks] = useState<4 | 8 | 12>(controlledWeeks ?? 4);
+  const [internalCompany, setInternalCompany] = useState<string>(controlledCompany ?? "ALL");
+  const [internalEstate, setInternalEstate] = useState<string>(controlledEstate ?? "ALL");
+  const selectedWeeksOption = controlledWeeks ?? internalWeeks;
+  const selectedCompany = controlledCompany ?? internalCompany;
+  const selectedEstate = controlledEstate ?? internalEstate;
+
   const [searchQuery, setSearchQuery] = useState("");
 
   const [weeks, setWeeks] = useState<WeekInfo[]>([]);
   const [stations, setStations] = useState<StationMatrixItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const handleSelectWeeks = (w: 4 | 8 | 12) => {
+    setInternalWeeks(w);
+    onWeeksChange?.(w);
+  };
+
+  const handleSelectCompany = (val: string) => {
+    setInternalCompany(val);
+    setInternalEstate("ALL");
+    onCompanyChange?.(val);
+    onEstateChange?.("ALL");
+  };
+
+  const handleSelectEstate = (val: string) => {
+    setInternalEstate(val);
+    onEstateChange?.(val);
+  };
 
   // Build Company Options
   const companyOptions: SelectOption[] = useMemo(() => {
@@ -131,9 +168,12 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
     async (
       numWeeks: 4 | 8 | 12,
       compFilter: string,
-      estFilter: string
+      estFilter: string,
+      silent = false
     ) => {
-      setIsLoading(true);
+      if (!silent) {
+        setIsLoading(true);
+      }
       setError(null);
       try {
         const params = new URLSearchParams({
@@ -155,7 +195,9 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
         const msg = err instanceof Error ? err.message : String(err);
         setError(`Gagal memuat matriks mingguan stasiun: ${msg}`);
       } finally {
-        setIsLoading(false);
+        if (!silent) {
+          setIsLoading(false);
+        }
       }
     },
     []
@@ -164,6 +206,12 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
   useEffect(() => {
     fetchMatrixData(selectedWeeksOption, selectedCompany, selectedEstate);
   }, [fetchMatrixData, selectedWeeksOption, selectedCompany, selectedEstate]);
+
+  useEffect(() => {
+    if (refreshKey > 0) {
+      fetchMatrixData(selectedWeeksOption, selectedCompany, selectedEstate, true);
+    }
+  }, [refreshKey, fetchMatrixData, selectedWeeksOption, selectedCompany, selectedEstate]);
 
   // Filter stations based on real-time search input
   const filteredStations = useMemo(() => {
@@ -180,13 +228,14 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
     );
   }, [stations, searchQuery]);
 
-  // Heatmap background color based on rainfall mm
+  // Heatmap background color harmonized with BMKG intensity bands using crisp black text contrast
   const getCellBgColor = (totalMm: number) => {
-    if (totalMm <= 0) return "bg-white hover:bg-slate-50";
-    if (totalMm < 20) return "bg-[#ECFDF5] hover:bg-[#D1FAE5]"; // Soft Mint Green
-    if (totalMm < 50) return "bg-[#FEFCE8] hover:bg-[#FEF08A]"; // Soft Yellow
-    if (totalMm < 100) return "bg-[#FFF7ED] hover:bg-[#FFEDD5]"; // Soft Orange
-    return "bg-[#FEF2F2] hover:bg-[#FEE2E2]"; // Soft Red
+    if (totalMm <= 0) return "bg-white hover:bg-[#F4F0EA]";
+    if (totalMm < 20) return "bg-[#86EFAC] hover:bg-[#6EE7B7]";
+    if (totalMm < 50) return "bg-[#FEF08A] hover:bg-[#FFE600]";
+    if (totalMm < 100) return "bg-[#FED7AA] hover:bg-[#FDBA74]";
+    if (totalMm < 150) return "bg-[#FFD1D1] hover:bg-[#FCA5A5]";
+    return "bg-[#E9D5FF] hover:bg-[#D8B4FE]";
   };
 
   const numberFormatter = new Intl.NumberFormat("id-ID", {
@@ -238,7 +287,7 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
               <button
                 key={w}
                 type="button"
-                onClick={() => setSelectedWeeksOption(w)}
+                onClick={() => handleSelectWeeks(w)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase transition ${
                   selectedWeeksOption === w
                     ? "bg-[#FFE600] text-black border border-black shadow-[1.5px_1.5px_0px_0px_#000] translate-x-[-1px] translate-y-[-1px]"
@@ -260,10 +309,7 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
               icon={Building2}
               options={companyOptions}
               value={selectedCompany}
-              onChange={(val) => {
-                setSelectedCompany(val);
-                setSelectedEstate("ALL");
-              }}
+              onChange={handleSelectCompany}
               placeholder="Pilih Perusahaan..."
               allOptionLabel="Semua Perusahaan"
             />
@@ -273,7 +319,7 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
               icon={MapPin}
               options={estateOptions}
               value={selectedEstate}
-              onChange={setSelectedEstate}
+              onChange={handleSelectEstate}
               placeholder="Pilih Estate..."
               allOptionLabel="Semua Estate"
             />
@@ -286,6 +332,7 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600" />
                 <input
                   type="text"
+                  aria-label="Cari ID stasiun atau lokasi"
                   placeholder="ID stasiun, lokasi, dll..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -467,16 +514,10 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
                           <div className="flex flex-col items-center justify-center gap-1">
                             {/* Total Rainfall */}
                             <div className="flex items-center gap-1">
-                              <Droplets
-                                className={`h-3 w-3 ${
-                                  stat.totalMm > 0
-                                    ? "text-blue-700 fill-blue-700"
-                                    : "text-slate-600"
-                                }`}
-                              />
+                              <Droplets className="h-3 w-3 text-black shrink-0" />
                               <span className="text-xs font-black text-black">
                                 {numberFormatter.format(stat.totalMm)}{" "}
-                                <span className="text-[10px] font-bold text-slate-600">
+                                <span className="text-[10px] font-bold text-black">
                                   mm
                                 </span>
                               </span>
@@ -484,10 +525,8 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
 
                             {/* Rainy Days Badge */}
                             <span
-                              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-black uppercase border ${
-                                stat.rainyDays > 0
-                                  ? "bg-white border-black text-black"
-                                  : "bg-slate-100 border-slate-400 text-slate-700"
+                              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-black uppercase border border-black text-black ${
+                                stat.rainyDays > 0 ? "bg-[#FFE600]" : "bg-white"
                               }`}
                             >
                               <CloudRain className="h-2.5 w-2.5" />
@@ -505,26 +544,29 @@ export default function StationWeeklyMatrix({ companies }: StationWeeklyMatrixPr
         </div>
 
         {/* Legend Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-t-2 border-black bg-white text-xs font-bold text-slate-700">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-t-2 border-black bg-[#F4F0EA] text-xs font-bold text-black">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="font-black text-black uppercase text-[11px]">
-              Keterangan Warna Heatmap:
+              Keterangan Warna Heatmap (BMKG):
             </span>
-            <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-bold">
+            <div className="flex items-center gap-1.5 flex-wrap text-[10px] font-bold text-black">
               <span className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-black bg-white">
                 0 mm (Kering)
               </span>
-              <span className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-black bg-[#ECFDF5]">
-                &lt; 20 mm
+              <span className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-black bg-[#86EFAC]">
+                &lt; 20 mm (Ringan)
               </span>
-              <span className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-black bg-[#FEFCE8]">
-                20 - 50 mm
+              <span className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-black bg-[#FEF08A]">
+                20 - 50 mm (Sedang)
               </span>
-              <span className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-black bg-[#FFF7ED]">
-                50 - 100 mm
+              <span className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-black bg-[#FED7AA]">
+                50 - 100 mm (Lebat)
               </span>
-              <span className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-black bg-[#FEF2F2]">
-                &ge; 100 mm
+              <span className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-black bg-[#FFD1D1]">
+                100 - 150 mm (Sangat Lebat)
+              </span>
+              <span className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-black bg-[#E9D5FF]">
+                &gt; 150 mm (Ekstrem)
               </span>
             </div>
           </div>

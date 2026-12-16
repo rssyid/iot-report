@@ -27,15 +27,18 @@ export interface ConfirmDialogProps {
   secondaryAction?: ConfirmSecondaryAction;
 }
 
+const LEDGER_HOVER_LIFT =
+  "hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all";
+
 const CONFIRM_VARIANT_CLASSES: Record<ConfirmVariant, string> = {
-  danger: "bg-[#FFD1D1] text-black hover:brightness-95",
-  primary: "bg-[#00E599] text-black hover:brightness-95",
+  danger: `bg-[#FFD1D1] text-black ${LEDGER_HOVER_LIFT}`,
+  primary: `bg-[#00E599] text-black ${LEDGER_HOVER_LIFT}`,
 };
 
 const SECONDARY_VARIANT_CLASSES: Record<SecondaryActionVariant, string> = {
-  danger: "bg-[#FFD1D1] text-black hover:brightness-95",
-  primary: "bg-[#00E599] text-black hover:brightness-95",
-  neutral: "bg-white text-black hover:bg-[#FFE600]",
+  danger: `bg-[#FFD1D1] text-black ${LEDGER_HOVER_LIFT}`,
+  primary: `bg-[#00E599] text-black ${LEDGER_HOVER_LIFT}`,
+  neutral: `bg-white text-black hover:bg-[#FFE600] ${LEDGER_HOVER_LIFT}`,
 };
 
 export function ConfirmDialog({

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef, useId } from "react";
 import {
   Radio,
   Search,
@@ -106,6 +106,8 @@ export default function TmatDataPage() {
   const [chartError, setChartError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [chartRetryTick, setChartRetryTick] = useState(0);
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
+  const guidePanelId = useId();
 
   // 1. Fetch devices list on load
   const loadDevices = async () => {
@@ -410,6 +412,7 @@ export default function TmatDataPage() {
                 <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-600" />
                 <input
                   type="text"
+                  aria-label="Cari nama sensor, device ID, estate, atau blok"
                   placeholder="Cari nama sensor, device ID, estate, blok..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -419,6 +422,7 @@ export default function TmatDataPage() {
 
               {/* Company Filter */}
               <select
+                aria-label="Filter perusahaan"
                 value={companyFilter}
                 onChange={(e) => {
                   setCompanyFilter(e.target.value);
@@ -436,6 +440,7 @@ export default function TmatDataPage() {
 
               {/* Estate Filter */}
               <select
+                aria-label="Filter estate"
                 value={estateFilter}
                 onChange={(e) => setEstateFilter(e.target.value)}
                 className="bg-white border border-black rounded-lg px-3 py-2 text-xs font-black uppercase text-black focus:bg-[#FFF385]"
@@ -450,6 +455,7 @@ export default function TmatDataPage() {
 
               {/* Status Filter */}
               <select
+                aria-label="Filter status sensor"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as any)}
                 className="bg-white border border-black rounded-lg px-3 py-2 text-xs font-black uppercase text-black focus:bg-[#FFF385]"
@@ -780,6 +786,78 @@ export default function TmatDataPage() {
                       <span className="text-[10px] text-slate-700 hidden md:inline">
                         {hourlyData.length} Titik Data Terbaca
                       </span>
+                    </div>
+
+                    {/* Panduan Zonasi & Polaritas TMAT (Collapsible) */}
+                    <div className="border-2 border-black rounded-lg bg-[#F4F0EA] overflow-hidden">
+                      <button
+                        type="button"
+                        aria-expanded={isGuideOpen}
+                        aria-controls={guidePanelId}
+                        onClick={() => setIsGuideOpen((prev) => !prev)}
+                        className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-xs font-black uppercase tracking-tight text-black hover:bg-[#FFF385] transition-colors"
+                      >
+                        <span className="flex items-center gap-2">
+                          <HelpCircle className="h-4 w-4 shrink-0 text-black" aria-hidden="true" />
+                          <span>Panduan Zonasi &amp; Polaritas TMAT</span>
+                        </span>
+                        <ChevronRight
+                          className={`h-4 w-4 shrink-0 text-black transition-transform ${
+                            isGuideOpen ? "rotate-90" : ""
+                          }`}
+                          aria-hidden="true"
+                        />
+                      </button>
+
+                      {isGuideOpen && (
+                        <div
+                          id={guidePanelId}
+                          className="border-t-2 border-black bg-[#FFFDF5] p-3 space-y-2.5 text-[11px] font-bold text-slate-800"
+                        >
+                          <div className="space-y-1">
+                            <p className="text-black font-black uppercase text-[10px]">
+                              Cara Membaca Polaritas Kedalaman (Sumbu Y Terbalik):
+                            </p>
+                            <ul className="list-disc pl-4 space-y-0.5 text-slate-800">
+                              <li>
+                                <span className="font-black text-black">Garis acuan 0 cm</span> menandakan permukaan tanah gambut.
+                              </li>
+                              <li>
+                                <span className="font-black text-black">Nilai negatif (&lt; 0 cm)</span> berarti air meluap di atas permukaan tanah (kondisi banjir / tergenang di atas lahan).
+                              </li>
+                              <li>
+                                <span className="font-black text-black">Nilai positif (&gt; 0 cm)</span> berarti muka air berada di bawah permukaan tanah. Semakin besar angkanya, semakin dalam dan kering kondisi lahan.
+                              </li>
+                            </ul>
+                          </div>
+
+                          <div className="space-y-1">
+                            <span className="text-black font-black uppercase text-[10px] block">
+                              Zona Ambang Batas TMAT:
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono font-black">
+                              <span className="px-2 py-0.5 rounded border border-black bg-[#000000] text-white">
+                                Banjir (&lt; 0 cm)
+                              </span>
+                              <span className="px-2 py-0.5 rounded border border-black bg-[#2563EB] text-white">
+                                Tergenang (0-40 cm)
+                              </span>
+                              <span className="px-2 py-0.5 rounded border border-black bg-[#06B6D4] text-black">
+                                A Tergenang (41-45 cm)
+                              </span>
+                              <span className="px-2 py-0.5 rounded border border-black bg-[#4D7C0F] text-white">
+                                Normal (46-60 cm)
+                              </span>
+                              <span className="px-2 py-0.5 rounded border border-black bg-[#FFE600] text-black">
+                                A Kering (61-65 cm)
+                              </span>
+                              <span className="px-2 py-0.5 rounded border border-black bg-[#DC2626] text-white">
+                                Kering (&gt; 65 cm)
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     {/* Main Interactive Recharts Line Chart */}

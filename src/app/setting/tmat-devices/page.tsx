@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useId } from "react";
 import {
   Radio,
   Search,
@@ -38,6 +38,7 @@ interface TmatDeviceItem {
 }
 
 export default function SettingTmatDevicesPage() {
+  const formId = useId();
   const [devices, setDevices] = useState<TmatDeviceItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -488,7 +489,7 @@ export default function SettingTmatDevicesPage() {
               <button
                 type="button"
                 onClick={openAddModal}
-                className="px-3.5 py-2 border-2 border-black rounded-lg bg-[#00E599] text-black font-black text-xs uppercase shadow-[2.5px_2.5px_0px_0px_#000] hover:brightness-95 active:translate-x-[1px] active:translate-y-[1px] flex items-center gap-1.5 transition"
+                className="px-3.5 py-2 border-2 border-black rounded-lg bg-[#00E599] text-black font-black text-xs uppercase shadow-[2.5px_2.5px_0px_0px_#000] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none flex items-center gap-1.5 transition-all"
               >
                 <Plus className="h-4 w-4 stroke-[3]" />
                 Tambah Device
@@ -676,9 +677,9 @@ export default function SettingTmatDevicesPage() {
             </button>
             <button
               type="submit"
-              form="tmat-device-form"
+              form={`${formId}-form`}
               disabled={isSaving}
-              className="px-5 py-2 border-2 border-black rounded-lg bg-[#00E599] font-black text-xs uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:brightness-95 active:enabled:translate-x-[1px] active:enabled:translate-y-[1px] active:enabled:shadow-none disabled:opacity-50 transition"
+              className="px-5 py-2 border-2 border-black rounded-lg bg-[#00E599] font-black text-xs uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none disabled:pointer-events-none disabled:opacity-50 transition-all"
             >
               {isSaving ? "Menyimpan..." : "Simpan Perangkat"}
             </button>
@@ -686,7 +687,7 @@ export default function SettingTmatDevicesPage() {
         }
       >
         <form
-          id="tmat-device-form"
+          id={`${formId}-form`}
           onSubmit={isEditModalOpen ? handleSaveEdit : handleSaveAdd}
           className="space-y-4"
         >
@@ -701,10 +702,14 @@ export default function SettingTmatDevicesPage() {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+              <label
+                htmlFor={`${formId}-companyCode`}
+                className="block text-xs font-black uppercase text-slate-700 mb-1"
+              >
                 Company Code *
               </label>
               <input
+                id={`${formId}-companyCode`}
                 type="text"
                 required
                 value={formCompanyCode}
@@ -715,10 +720,14 @@ export default function SettingTmatDevicesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+              <label
+                htmlFor={`${formId}-deviceId`}
+                className="block text-xs font-black uppercase text-slate-700 mb-1"
+              >
                 Device ID (Holykell) *
               </label>
               <input
+                id={`${formId}-deviceId`}
                 type="text"
                 required
                 value={formDeviceId}
@@ -730,10 +739,14 @@ export default function SettingTmatDevicesPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+            <label
+              htmlFor={`${formId}-deviceName`}
+              className="block text-xs font-black uppercase text-slate-700 mb-1"
+            >
               Nama Perangkat / Label Sensor *
             </label>
             <input
+              id={`${formId}-deviceName`}
               type="text"
               required
               value={formDeviceName}
@@ -745,10 +758,14 @@ export default function SettingTmatDevicesPage() {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+              <label
+                htmlFor={`${formId}-estate`}
+                className="block text-xs font-black uppercase text-slate-700 mb-1"
+              >
                 Estate *
               </label>
               <input
+                id={`${formId}-estate`}
                 type="text"
                 required
                 value={formEstate}
@@ -759,10 +776,14 @@ export default function SettingTmatDevicesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+              <label
+                htmlFor={`${formId}-block`}
+                className="block text-xs font-black uppercase text-slate-700 mb-1"
+              >
                 Blok Kebun *
               </label>
               <input
+                id={`${formId}-block`}
                 type="text"
                 required
                 value={formBlock}
@@ -775,10 +796,14 @@ export default function SettingTmatDevicesPage() {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+              <label
+                htmlFor={`${formId}-latitude`}
+                className="block text-xs font-black uppercase text-slate-700 mb-1"
+              >
                 Latitude (Opsional)
               </label>
               <input
+                id={`${formId}-latitude`}
                 type="number"
                 step="any"
                 value={formLatitude}
@@ -789,10 +814,14 @@ export default function SettingTmatDevicesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-black uppercase text-slate-700 mb-1">
+              <label
+                htmlFor={`${formId}-longitude`}
+                className="block text-xs font-black uppercase text-slate-700 mb-1"
+              >
                 Longitude (Opsional)
               </label>
               <input
+                id={`${formId}-longitude`}
                 type="number"
                 step="any"
                 value={formLongitude}
@@ -807,12 +836,12 @@ export default function SettingTmatDevicesPage() {
           <div className="flex items-center gap-2 pt-1">
             <input
               type="checkbox"
-              id="formActive"
+              id={`${formId}-active`}
               checked={formActive}
               onChange={(e) => setFormActive(e.target.checked)}
               className="h-4 w-4 rounded border-2 border-black text-black cursor-pointer"
             />
-            <label htmlFor="formActive" className="text-xs font-black uppercase text-black cursor-pointer">
+            <label htmlFor={`${formId}-active`} className="text-xs font-black uppercase text-black cursor-pointer">
               Perangkat Aktif (Ikut Sinkronisasi Otomatis)
             </label>
           </div>

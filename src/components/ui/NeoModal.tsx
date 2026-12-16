@@ -145,7 +145,7 @@ export function NeoModal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`w-full ${MAX_WIDTH_CLASSES[maxWidth]} rounded-xl bg-[#FFFDF5] border-[3px] border-black shadow-[10px_10px_0px_0px_#000] overflow-hidden focus:outline-none`}
+        className={`w-full ${MAX_WIDTH_CLASSES[maxWidth]} rounded-xl bg-[#FFFDF5] border-[3px] border-black shadow-[10px_10px_0px_0px_#000] overflow-hidden focus-visible:outline focus-visible:outline-2 focus-visible:outline-black focus-visible:outline-offset-2`}
       >
         <div
           className="border-b-[3px] border-black px-5 py-3.5 flex items-center justify-between gap-3"

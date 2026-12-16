@@ -47,9 +47,38 @@ export default function SyncModal({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const initializedRef = useRef(false);
+  const pendingRequestIdRef = useRef<string | null>(null);
+  const onSuccessRef = useRef(onSuccess);
+  onSuccessRef.current = onSuccess;
   const startId = useId();
   const endId = useId();
   const arsiranId = useId();
+  const arsiranHelpId = useId();
+
+  useEffect(() => {
+    const handleComplete = (e: Event) => {
+      const detail = (e as CustomEvent<{ requestId?: string }>).detail;
+      if (pendingRequestIdRef.current && detail?.requestId === pendingRequestIdRef.current) {
+        pendingRequestIdRef.current = null;
+        onSuccessRef.current();
+      }
+    };
+
+    const handleError = (e: Event) => {
+      const detail = (e as CustomEvent<{ requestId?: string }>).detail;
+      if (pendingRequestIdRef.current && detail?.requestId === pendingRequestIdRef.current) {
+        pendingRequestIdRef.current = null;
+      }
+    };
+
+    window.addEventListener("iot:sync-complete", handleComplete);
+    window.addEventListener("iot:sync-error", handleError);
+
+    return () => {
+      window.removeEventListener("iot:sync-complete", handleComplete);
+      window.removeEventListener("iot:sync-error", handleError);
+    };
+  }, []);
 
   // Reset inline error whenever modal opens
   useEffect(() => {
@@ -100,7 +129,7 @@ export default function SyncModal({
     setSelectedCompanies([]);
   };
 
-  const handleStartSync = async () => {
+  const handleStartSync = () => {
     if (selectedCompanies.length === 0) {
       setError("Pilih minimal satu perusahaan untuk sinkronisasi.");
       return;
@@ -117,62 +146,28 @@ export default function SyncModal({
       arsiran,
     };
 
+    const requestId = `rainfall-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    pendingRequestIdRef.current = requestId;
     setError(null);
     // Close modal immediately so user is not blocked
     onClose();
 
-    try {
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(
-          new CustomEvent("iot:sync-started", { detail: { type: "rainfall" } })
-        );
-      }
-
-      const res = await fetch("/api/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const rawText = await res.text();
-      let data: Record<string, unknown> = {};
-      if (rawText) {
-        try {
-          data = JSON.parse(rawText);
-        } catch {
-          if (!res.ok) {
-            throw new Error(
-              `Gagal melakukan sinkronisasi (HTTP ${res.status}): ${rawText.slice(0, 160)}`
-            );
-          }
-          throw new Error("Respons server tidak valid (bukan JSON).");
-        }
-      }
-
-      if (!res.ok) {
-        const errMsg =
-          typeof data.error === "string" && data.error
-            ? data.error
-            : `Gagal melakukan sinkronisasi (HTTP ${res.status})`;
-        throw new Error(errMsg);
-      }
-
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(
-          new CustomEvent("iot:sync-complete", {
-            detail: { type: "rainfall", ...data },
-          })
-        );
-      }
-      onSuccess();
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error("Rainfall sync error:", msg);
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(
-          new CustomEvent("iot:sync-error", { detail: { type: "rainfall", error: msg } })
-        );
-      }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("iot:sync-request", {
+          detail: {
+            requestId,
+            type: "rainfall",
+            endpoint: "/api/sync",
+            payload,
+            meta: {
+              startDate,
+              endDate,
+              companyCount: selectedCompanies.length,
+            },
+          },
+        })
+      );
     }
   };
 
@@ -298,14 +293,15 @@ export default function SyncModal({
                 value={arsiran}
                 min={1}
                 max={30}
+                aria-describedby={arsiranHelpId}
                 onChange={(e) => {
                   setArsiran(Number(e.target.value) || 7);
                   setError(null);
                 }}
                 className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[2px_2px_0px_0px_#000] focus:bg-[#FFF385] transition"
               />
-              <p className="text-[11px] font-semibold text-slate-700">
-                Kerapatan arsiran curah hujan (default 7, rentang 1-30). Biarkan default jika tidak diperlukan.
+              <p id={arsiranHelpId} className="text-[11px] font-semibold text-slate-700 leading-relaxed">
+                Menentukan parameter interval arsiran pada API GIS (GetArsStation4Weeks) untuk penarikan data 4 minggu (default 7, rentang 1 sampai 30). Biarkan nilai 7 untuk sinkronisasi standar.
               </p>
             </div>
           )}
@@ -343,6 +339,7 @@ export default function SyncModal({
                 <button
                   key={c.company_code}
                   type="button"
+                  aria-pressed={isChecked}
                   onClick={() => handleToggleCompany(c.company_code)}
                   className={`flex items-center gap-2 p-2 rounded-lg text-left text-xs font-bold border-2 border-black transition ${
                     isChecked

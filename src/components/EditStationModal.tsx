@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useId } from "react";
+import React, { useState, useEffect, useId, useRef } from "react";
 import {
   MapPin,
   Navigation,
@@ -50,6 +50,7 @@ export default function EditStationModal({
   const [isDetectingGps, setIsDetectingGps] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const formId = useId();
   const latId = useId();
   const lngId = useId();
@@ -71,6 +72,13 @@ export default function EditStationModal({
       setError(null);
       setSuccessMsg(null);
     }
+
+    return () => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+    };
   }, [station, isOpen]);
 
   const handleGetCurrentLocation = () => {
@@ -103,7 +111,7 @@ export default function EditStationModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!station) return;
+    if (!station || isLoading || successMsg) return;
     setIsLoading(true);
     setError(null);
     setSuccessMsg(null);
@@ -162,7 +170,11 @@ export default function EditStationModal({
         location: location.trim() || null,
       };
 
-      setTimeout(() => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+      }
+      closeTimerRef.current = setTimeout(() => {
+        closeTimerRef.current = null;
         onSuccess(updated);
         onClose();
       }, 600);
@@ -206,8 +218,8 @@ export default function EditStationModal({
           <button
             type="submit"
             form={formId}
-            disabled={isLoading}
-            className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#00E599] px-5 py-2 text-xs font-black uppercase text-black shadow-[4px_4px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition disabled:opacity-50"
+            disabled={isLoading || Boolean(successMsg)}
+            className="inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#00E599] px-5 py-2 text-xs font-black uppercase text-black shadow-[4px_4px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Save className="h-4 w-4" />
             {isLoading ? "Menyimpan..." : "Simpan Koordinat"}

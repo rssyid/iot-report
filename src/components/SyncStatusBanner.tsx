@@ -6,12 +6,22 @@ import { RefreshCw, CheckCircle2, AlertTriangle, X, ArrowRight } from "lucide-re
 
 type SyncKind = "rainfall" | "tmat";
 
+type SyncRequestDetail = {
+  requestId?: string;
+  type?: string;
+  endpoint?: string;
+  payload?: Record<string, unknown>;
+  meta?: Record<string, unknown>;
+};
+
 type SyncEventDetail = {
+  requestId?: string;
   type?: string;
   message?: string;
   rowsUpserted?: number;
   totalRows?: number;
   error?: string;
+  meta?: Record<string, unknown>;
 };
 
 type BannerState =
@@ -21,18 +31,25 @@ type BannerState =
   | { status: "error"; error: string };
 
 export default function SyncStatusBanner() {
-  const [banner, setBanner] = useState<BannerState>({ status: "idle" });
+  const [jobs, setJobs] = useState<Record<SyncKind, BannerState>>({
+    rainfall: { status: "idle" },
+    tmat: { status: "idle" },
+  });
 
   useEffect(() => {
     const handleStarted = (e: Event) => {
       const detail = (e as CustomEvent<SyncEventDetail>).detail;
       const syncType: SyncKind = detail?.type === "tmat" ? "tmat" : "rainfall";
-      setBanner({ status: "running", syncType });
+      setJobs((prev) => ({
+        ...prev,
+        [syncType]: { status: "running", syncType },
+      }));
     };
 
     const handleComplete = (e: Event) => {
       const detail = (e as CustomEvent<SyncEventDetail>).detail;
-      const syncType =
+      const syncType: SyncKind = detail?.type === "tmat" ? "tmat" : "rainfall";
+      const explicitType =
         detail?.type === "tmat" || detail?.type === "rainfall"
           ? detail.type
           : undefined;
@@ -44,9 +61,9 @@ export default function SyncStatusBanner() {
             : null;
 
       const baseLabel =
-        syncType === "tmat"
+        explicitType === "tmat"
           ? "Sinkronisasi TMAT selesai"
-          : syncType === "rainfall"
+          : explicitType === "rainfall"
             ? "Sinkronisasi Curah Hujan selesai"
             : detail?.message || "Sinkronisasi selesai";
 
@@ -55,11 +72,15 @@ export default function SyncStatusBanner() {
           ? `${baseLabel} (${rows.toLocaleString("id-ID")} baris disimpan)`
           : detail?.message || baseLabel;
 
-      setBanner({ status: "complete", summary });
+      setJobs((prev) => ({
+        ...prev,
+        [syncType]: { status: "complete", summary },
+      }));
     };
 
     const handleError = (e: Event) => {
       const detail = (e as CustomEvent<SyncEventDetail>).detail;
+      const syncType: SyncKind = detail?.type === "tmat" ? "tmat" : "rainfall";
       const rawError =
         typeof detail?.error === "string" && detail.error.trim().length > 0
           ? detail.error.trim()
@@ -72,92 +93,166 @@ export default function SyncStatusBanner() {
             ? "Sinkronisasi Curah Hujan gagal: "
             : "Sinkronisasi gagal: ";
 
-      setBanner({ status: "error", error: `${prefix}${rawError}` });
+      setJobs((prev) => ({
+        ...prev,
+        [syncType]: { status: "error", error: `${prefix}${rawError}` },
+      }));
     };
 
+    const handleSyncRequest = async (e: Event) => {
+      const detail = (e as CustomEvent<SyncRequestDetail>).detail;
+      if (!detail?.endpoint) return;
+
+      const syncType: SyncKind = detail.type === "tmat" ? "tmat" : "rainfall";
+      const requestId = detail.requestId;
+      const meta = detail.meta;
+
+      window.dispatchEvent(
+        new CustomEvent("iot:sync-started", {
+          detail: { type: syncType, requestId, meta },
+        })
+      );
+
+      try {
+        const res = await fetch(detail.endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(detail.payload ?? {}),
+        });
+
+        const rawText = await res.text();
+        let data: Record<string, unknown> = {};
+        if (rawText) {
+          try {
+            data = JSON.parse(rawText);
+          } catch {
+            if (!res.ok) {
+              throw new Error(
+                `Gagal melakukan sinkronisasi (HTTP ${res.status}): ${rawText.slice(0, 160)}`
+              );
+            }
+            throw new Error("Respons server tidak valid (bukan JSON).");
+          }
+        }
+
+        if (!res.ok) {
+          const errMsg =
+            typeof data.error === "string" && data.error
+              ? data.error
+              : `Gagal melakukan sinkronisasi (HTTP ${res.status})`;
+          throw new Error(errMsg);
+        }
+
+        window.dispatchEvent(
+          new CustomEvent("iot:sync-complete", {
+            detail: { type: syncType, requestId, meta, ...data },
+          })
+        );
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(`${syncType.toUpperCase()} sync error:`, msg);
+        window.dispatchEvent(
+          new CustomEvent("iot:sync-error", {
+            detail: { type: syncType, requestId, meta, error: msg },
+          })
+        );
+      }
+    };
+
+    window.addEventListener("iot:sync-request", handleSyncRequest);
     window.addEventListener("iot:sync-started", handleStarted);
     window.addEventListener("iot:sync-complete", handleComplete);
     window.addEventListener("iot:sync-error", handleError);
 
     return () => {
+      window.removeEventListener("iot:sync-request", handleSyncRequest);
       window.removeEventListener("iot:sync-started", handleStarted);
       window.removeEventListener("iot:sync-complete", handleComplete);
       window.removeEventListener("iot:sync-error", handleError);
     };
   }, []);
 
-  if (banner.status === "idle") return null;
+  const activeEntries = (Object.entries(jobs) as Array<[SyncKind, BannerState]>).filter(
+    ([, item]) => item.status !== "idle"
+  );
 
-  const isError = banner.status === "error";
-  const bgClass =
-    banner.status === "complete"
-      ? "bg-[#86EFAC]"
-      : banner.status === "running"
-        ? "bg-[#FFF385]"
-        : "bg-[#FFD1D1]";
-
-  const messageText =
-    banner.status === "running"
-      ? banner.syncType === "tmat"
-        ? "Sinkronisasi TMAT sedang berjalan..."
-        : "Sinkronisasi Curah Hujan sedang berjalan..."
-      : banner.status === "complete"
-        ? banner.summary
-        : banner.error;
-
-  const canDismiss = banner.status === "complete" || banner.status === "error";
+  if (activeEntries.length === 0) return null;
 
   return (
-    <div
-      className="w-full px-4 sm:px-6 lg:px-8 pt-3"
-      role={isError ? "alert" : "status"}
-      aria-live={isError ? "assertive" : "polite"}
-    >
-      <div
-        className={`max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 rounded-lg ${bgClass} border-2 border-black px-4 py-2.5 text-black shadow-[4px_4px_0px_0px_#000]`}
-      >
-        <div
-          className={`flex items-center gap-2.5 text-xs min-w-0 ${
-            isError ? "font-bold" : "font-black"
-          }`}
-        >
-          {banner.status === "running" && (
-            <RefreshCw
-              className="h-4 w-4 shrink-0 animate-spin text-black"
-              aria-hidden="true"
-            />
-          )}
-          {banner.status === "complete" && (
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-black" aria-hidden="true" />
-          )}
-          {banner.status === "error" && (
-            <AlertTriangle className="h-4 w-4 shrink-0 text-black" aria-hidden="true" />
-          )}
-          <span className={isError ? "break-words" : "truncate"}>
-            {messageText}
-          </span>
-        </div>
+    <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-[460px] z-50 pointer-events-none flex flex-col gap-2">
+      {activeEntries.map(([kind, item]) => {
+        const isError = item.status === "error";
+        const bgClass =
+          item.status === "complete"
+            ? "bg-[#86EFAC]"
+            : item.status === "running"
+              ? "bg-[#FFF385]"
+              : "bg-[#FFD1D1]";
 
-        <div className="flex items-center gap-2">
-          <Link
-            href="/setting/sync"
-            className="inline-flex items-center gap-1.5 rounded-md border border-black bg-[#FFFDF5] px-2.5 py-1 text-[11px] font-black uppercase text-black hover:bg-[#FFE600] transition-colors"
+        const messageText =
+          item.status === "running"
+            ? item.syncType === "tmat"
+              ? "Sinkronisasi TMAT sedang berjalan..."
+              : "Sinkronisasi Curah Hujan sedang berjalan..."
+            : item.status === "complete"
+              ? item.summary
+              : item.error;
+
+        const canDismiss = item.status === "complete" || item.status === "error";
+
+        return (
+          <div
+            key={kind}
+            role={isError ? "alert" : "status"}
+            aria-live={isError ? "assertive" : "polite"}
+            className={`pointer-events-auto flex flex-wrap items-center justify-between gap-3 rounded-lg ${bgClass} border-2 border-black px-4 py-2.5 text-black shadow-[4px_4px_0px_0px_#000]`}
           >
-            Lihat Riwayat
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
-          {canDismiss && (
-            <button
-              type="button"
-              onClick={() => setBanner({ status: "idle" })}
-              aria-label="Tutup notifikasi"
-              className="flex h-7 w-7 items-center justify-center rounded-md border border-black bg-[#FFFDF5] text-black hover:bg-[#FF6BB5] transition-colors"
+            <div
+              className={`flex items-center gap-2.5 text-xs min-w-0 flex-1 ${
+                isError ? "font-bold" : "font-black"
+              }`}
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
-        </div>
-      </div>
+              {item.status === "running" && (
+                <RefreshCw
+                  className="h-4 w-4 shrink-0 animate-spin text-black"
+                  aria-hidden="true"
+                />
+              )}
+              {item.status === "complete" && (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-black" aria-hidden="true" />
+              )}
+              {item.status === "error" && (
+                <AlertTriangle className="h-4 w-4 shrink-0 text-black" aria-hidden="true" />
+              )}
+              <span className={isError ? "break-words" : "truncate"}>
+                {messageText}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <Link
+                href="/setting/sync"
+                className="inline-flex items-center gap-1.5 rounded-md border border-black bg-[#FFFDF5] px-2.5 py-1 text-[11px] font-black uppercase text-black hover:bg-[#FFE600] transition-colors"
+              >
+                Lihat Riwayat
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+              {canDismiss && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setJobs((prev) => ({ ...prev, [kind]: { status: "idle" } }))
+                  }
+                  aria-label={`Tutup notifikasi sinkronisasi ${kind}`}
+                  className="flex h-7 w-7 items-center justify-center rounded-md border border-black bg-[#FFFDF5] text-black hover:bg-[#FF6BB5] transition-colors"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

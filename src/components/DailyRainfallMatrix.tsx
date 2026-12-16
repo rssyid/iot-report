@@ -65,6 +65,7 @@ type DailyRainfallMatrixProps = {
   selectedCompany: string;
   selectedEstate: string;
   selectedStation?: string;
+  refreshKey?: number;
 };
 
 export default function DailyRainfallMatrix({
@@ -73,6 +74,7 @@ export default function DailyRainfallMatrix({
   selectedCompany,
   selectedEstate,
   selectedStation = "ALL",
+  refreshKey = 0,
 }: DailyRainfallMatrixProps) {
   const [dates, setDates] = useState<DateInfo[]>([]);
   const [monthGroups, setMonthGroups] = useState<MonthGroup[]>([]);
@@ -81,8 +83,10 @@ export default function DailyRainfallMatrix({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchData = useCallback(async () => {
-    setIsLoading(true);
+  const fetchData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const params = new URLSearchParams({
@@ -110,13 +114,21 @@ export default function DailyRainfallMatrix({
       const msg = err instanceof Error ? err.message : String(err);
       setError(`Gagal memuat matriks catatan harian: ${msg}`);
     } finally {
-      setIsLoading(false);
+      if (!silent) {
+        setIsLoading(false);
+      }
     }
   }, [startDate, endDate, selectedCompany, selectedEstate, selectedStation]);
 
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  useEffect(() => {
+    if (refreshKey > 0) {
+      fetchData(true);
+    }
+  }, [refreshKey, fetchData]);
 
   const handleExportExcel = async () => {
     await exportDailyMatrixExcel({
@@ -163,7 +175,7 @@ export default function DailyRainfallMatrix({
           />
 
           <button
-            onClick={fetchData}
+            onClick={() => fetchData()}
             disabled={isLoading}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border-2 border-black bg-white text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFE600] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition disabled:opacity-50"
           >
@@ -179,7 +191,7 @@ export default function DailyRainfallMatrix({
           <InlineAlert
             variant="error"
             message={error}
-            action={{ label: "Coba Lagi", onClick: fetchData }}
+            action={{ label: "Coba Lagi", onClick: () => fetchData() }}
           />
         </div>
       )}
@@ -340,8 +352,13 @@ export default function DailyRainfallMatrix({
                     {/* CH Row (Curah Hujan Rata-rata Company) */}
                     <tr className="border-b border-black/60 bg-[#FEF08A]/40 font-black">
                       {comp.estates.length === 0 && (
-                        <td className="sticky left-0 z-20 bg-white px-3 py-2 text-center font-black text-xs text-black border-r-[3px] border-black">
-                          {comp.companyCode}
+                        <td
+                          rowSpan={2}
+                          className="sticky left-0 z-20 bg-white px-3 py-2 text-center font-black text-xs text-black border-r-[3px] border-b-[3px] border-black align-middle shadow-[2px_0px_0px_0px_#000]"
+                        >
+                          <span className="inline-block px-2 py-1 rounded border-2 border-black bg-[#FFE600] font-black text-xs uppercase shadow-[1.5px_1.5px_0px_0px_#000]">
+                            {comp.companyCode}
+                          </span>
                         </td>
                       )}
                       <td className="sticky left-[90px] z-10 bg-[#FEF08A] px-3 py-1.5 text-center font-black text-xs text-black border-r-[3px] border-black shadow-[2px_0px_0px_0px_#000]">

@@ -50,16 +50,44 @@ const avgFormatter = new Intl.NumberFormat("id-ID", {
   maximumFractionDigits: 2,
 });
 
-export default function CompanyWeeklyMatrix() {
-  const [selectedWeeksOption, setSelectedWeeksOption] = useState<4 | 8 | 12>(4);
+type CompanyWeeklyMatrixProps = {
+  company?: string;
+  estate?: string;
+  weeks?: 4 | 8 | 12;
+  onCompanyChange?: (company: string) => void;
+  onWeeksChange?: (weeks: 4 | 8 | 12) => void;
+  refreshKey?: number;
+};
+
+export default function CompanyWeeklyMatrix({
+  company: controlledCompany,
+  estate: controlledEstate,
+  weeks: controlledWeeks,
+  onCompanyChange,
+  onWeeksChange,
+  refreshKey = 0,
+}: CompanyWeeklyMatrixProps = {}) {
+  const [internalWeeks, setInternalWeeks] = useState<4 | 8 | 12>(controlledWeeks ?? 4);
+  const [internalCompany, setInternalCompany] = useState<string>(controlledCompany ?? "ALL");
+  const selectedWeeksOption = controlledWeeks ?? internalWeeks;
+  const activeCompany = controlledCompany ?? internalCompany;
+  const activeEstate = controlledEstate ?? "ALL";
+
   const [weeks, setWeeks] = useState<WeekInfo[]>([]);
   const [companies, setCompanies] = useState<CompanyMatrixItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const fetchMatrixData = useCallback(async (numWeeks: 4 | 8 | 12) => {
-    setIsLoading(true);
+  const handleSelectWeeks = (w: 4 | 8 | 12) => {
+    setInternalWeeks(w);
+    onWeeksChange?.(w);
+  };
+
+  const fetchMatrixData = useCallback(async (numWeeks: 4 | 8 | 12, silent = false) => {
+    if (!silent) {
+      setIsLoading(true);
+    }
     setError(null);
     try {
       const res = await fetch(`/api/rainfall/company-weekly?weeks=${numWeeks}&_t=${Date.now()}`, {
@@ -75,7 +103,9 @@ export default function CompanyWeeklyMatrix() {
       const msg = err instanceof Error ? err.message : String(err);
       setError(`Gagal memuat matriks mingguan: ${msg}`);
     } finally {
-      setIsLoading(false);
+      if (!silent) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
@@ -83,23 +113,34 @@ export default function CompanyWeeklyMatrix() {
     fetchMatrixData(selectedWeeksOption);
   }, [fetchMatrixData, selectedWeeksOption]);
 
+  useEffect(() => {
+    if (refreshKey > 0) {
+      fetchMatrixData(selectedWeeksOption, true);
+    }
+  }, [refreshKey, fetchMatrixData, selectedWeeksOption]);
+
   const filteredCompanies = useMemo(() => {
-    if (!searchQuery.trim()) return companies;
-    const q = searchQuery.toLowerCase();
-    return companies.filter(
-      (c) =>
+    return companies.filter((c) => {
+      if (activeCompany !== "ALL" && c.companyCode !== activeCompany) {
+        return false;
+      }
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.toLowerCase();
+      return (
         c.companyCode.toLowerCase().includes(q) ||
         c.companyName.toLowerCase().includes(q)
-    );
-  }, [companies, searchQuery]);
+      );
+    });
+  }, [companies, activeCompany, searchQuery]);
 
-  // Heatmap background color based on average rainfall per station
+  // Heatmap background color harmonized with BMKG intensity bands using crisp black text contrast
   const getCellBgColor = (avgMm: number, totalMm: number) => {
-    if (totalMm <= 0) return "bg-white hover:bg-slate-50";
-    if (avgMm < 20) return "bg-[#ECFDF5] hover:bg-[#D1FAE5]"; // Soft Mint Green
-    if (avgMm < 50) return "bg-[#FEFCE8] hover:bg-[#FEF08A]"; // Soft Yellow
-    if (avgMm < 100) return "bg-[#FFF7ED] hover:bg-[#FFEDD5]"; // Soft Orange
-    return "bg-[#FEF2F2] hover:bg-[#FEE2E2]"; // Soft Red
+    if (totalMm <= 0) return "bg-white hover:bg-[#F4F0EA]";
+    if (avgMm < 20) return "bg-[#86EFAC] hover:bg-[#6EE7B7]";
+    if (avgMm < 50) return "bg-[#FEF08A] hover:bg-[#FFE600]";
+    if (avgMm < 100) return "bg-[#FED7AA] hover:bg-[#FDBA74]";
+    if (avgMm < 150) return "bg-[#FFD1D1] hover:bg-[#FCA5A5]";
+    return "bg-[#E9D5FF] hover:bg-[#D8B4FE]";
   };
 
   const handleExportExcel = async () => {
@@ -133,6 +174,29 @@ export default function CompanyWeeklyMatrix() {
           <p className="text-xs font-bold text-slate-600 mt-0.5">
             Kolom diurutkan kronologis dengan <strong>This Week</strong> di kolom paling kanan.
           </p>
+          {(activeCompany !== "ALL" || activeEstate !== "ALL") && (
+            <div className="flex flex-wrap items-center gap-2 mt-2">
+              {activeCompany !== "ALL" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInternalCompany("ALL");
+                    onCompanyChange?.("ALL");
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded border border-black bg-[#93C5FD] px-2 py-0.5 text-[11px] font-black uppercase text-black hover:bg-[#FFD1D1] transition"
+                  title="Hapus filter perusahaan"
+                >
+                  <span>Company: {activeCompany}</span>
+                  <span aria-hidden="true">&times;</span>
+                </button>
+              )}
+              {activeEstate !== "ALL" && (
+                <span className="inline-flex items-center rounded border border-black bg-[#F4F0EA] px-2 py-0.5 text-[11px] font-bold text-black">
+                  Estate aktif ({activeEstate}) diterapkan pada tab Stasiun &amp; Harian
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Range Selector & Search */}
@@ -143,7 +207,7 @@ export default function CompanyWeeklyMatrix() {
               <button
                 key={w}
                 type="button"
-                onClick={() => setSelectedWeeksOption(w)}
+                onClick={() => handleSelectWeeks(w)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase transition ${
                   selectedWeeksOption === w
                     ? "bg-[#FFE600] text-black border border-black shadow-[1.5px_1.5px_0px_0px_#000] translate-x-[-1px] translate-y-[-1px]"
@@ -160,6 +224,7 @@ export default function CompanyWeeklyMatrix() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600" />
             <input
               type="text"
+              aria-label="Cari PT atau perusahaan"
               placeholder="Cari PT / Perusahaan..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -306,13 +371,13 @@ export default function CompanyWeeklyMatrix() {
                           <div className="flex flex-col items-center justify-center gap-1">
                             {/* Total Rainfall */}
                             <div className="flex items-center gap-1 font-black text-sm text-black">
-                              <Droplets className="h-3.5 w-3.5 text-blue-600 shrink-0" />
+                              <Droplets className="h-3.5 w-3.5 text-black shrink-0" />
                               <span>{decimalFormatter.format(stat.totalMm)}</span>
-                              <span className="text-[10px] font-bold text-slate-700">mm</span>
+                              <span className="text-[10px] font-bold text-black">mm</span>
                             </div>
 
                             {/* Average per Station */}
-                            <div className="text-[11px] font-bold text-slate-700 bg-white/70 border border-black/30 rounded px-1.5 py-0.5 w-full text-center">
+                            <div className="text-[11px] font-bold text-black bg-white/90 border border-black/40 rounded px-1.5 py-0.5 w-full text-center">
                               &Oslash; <span className="font-black text-black">{avgFormatter.format(stat.avgMm)}</span> mm/stn
                             </div>
 
@@ -322,7 +387,7 @@ export default function CompanyWeeklyMatrix() {
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black text-[10px] font-black uppercase ${
                                   stat.rainyDays > 0
                                     ? "bg-[#FFE600] text-black"
-                                    : "bg-slate-100 text-slate-700"
+                                    : "bg-white text-black"
                                 }`}
                               >
                                 <CloudRain className="h-3 w-3 shrink-0" />
@@ -341,32 +406,36 @@ export default function CompanyWeeklyMatrix() {
         </div>
 
         {/* Legend / Info Footer */}
-        <div className="p-4 border-t-2 border-black bg-[#F4F0EA] flex flex-wrap items-center justify-between gap-3 text-[11px] font-bold text-slate-700">
+        <div className="p-4 border-t-2 border-black bg-[#F4F0EA] flex flex-wrap items-center justify-between gap-3 text-[11px] font-bold text-black">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="font-black uppercase text-black">Intensitas Rata-rata per Stasiun:</span>
+            <span className="font-black uppercase text-black">Intensitas Rata-rata per Stasiun (BMKG):</span>
             <div className="flex items-center gap-1.5">
               <span className="h-3 w-3 rounded border border-black bg-white"></span>
               <span>0 mm</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded border border-black bg-[#ECFDF5]"></span>
+              <span className="h-3 w-3 rounded border border-black bg-[#86EFAC]"></span>
               <span>&lt; 20 mm (Ringan)</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded border border-black bg-[#FEFCE8]"></span>
-              <span>20 – 50 mm (Sedang)</span>
+              <span className="h-3 w-3 rounded border border-black bg-[#FEF08A]"></span>
+              <span>20 - 50 mm (Sedang)</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded border border-black bg-[#FFF7ED]"></span>
-              <span>50 – 100 mm (Lebat)</span>
+              <span className="h-3 w-3 rounded border border-black bg-[#FED7AA]"></span>
+              <span>50 - 100 mm (Lebat)</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded border border-black bg-[#FEF2F2]"></span>
-              <span>&gt; 100 mm (Sangat Lebat)</span>
+              <span className="h-3 w-3 rounded border border-black bg-[#FFD1D1]"></span>
+              <span>100 - 150 mm (Sangat Lebat)</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded border border-black bg-[#E9D5FF]"></span>
+              <span>&gt; 150 mm (Ekstrem)</span>
             </div>
           </div>
 
-          <div className="text-[10px] text-slate-600 font-bold">
+          <div className="text-[10px] text-slate-700 font-bold">
             HH = Hari Hujan (&gt;0 mm dalam minggu tersebut) &bull; &Oslash; = Rata-rata Total mm / Jumlah Stasiun
           </div>
         </div>

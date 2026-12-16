@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import * as turf from "@turf/turf";
@@ -70,6 +71,7 @@ export default function IsohyetMap({
   const stationsLayerRef = useRef<L.LayerGroup | null>(null);
   const stationsRef = useRef<MapStation[]>(stations);
   stationsRef.current = stations;
+  const fittedContextRef = useRef<string | null>(null);
 
   const [isComputingIsohyet, setIsComputingIsohyet] = useState(false);
   const [isLegendOpen, setIsLegendOpen] = useState(true);
@@ -77,6 +79,10 @@ export default function IsohyetMap({
     bandsCount: number;
     interpolatedPoints: number;
   } | null>(null);
+
+  const validPoints = stations.filter((s) =>
+    isValidCoordinate(s.latitude, s.longitude)
+  );
 
   // Initialize Map
   useEffect(() => {
@@ -326,16 +332,20 @@ export default function IsohyetMap({
     }
   }, [stations, boundaryGeojson, showIsohyet, showBoundary, companyCode]);
 
-  // Fit Map view strictly on company or boundary change (never on timeline scrub or layer toggle)
+  // Fit Map view once per company/boundary context (including async first load, never on timeline scrub or layer toggle)
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
+
+    const contextKey = `${companyCode}:${Boolean(boundaryGeojson)}`;
+    if (fittedContextRef.current === contextKey) return;
 
     if (boundaryGeojson) {
       try {
         const boundaryBounds = L.geoJSON(boundaryGeojson).getBounds();
         if (boundaryBounds.isValid()) {
           map.fitBounds(boundaryBounds, { padding: [35, 35], maxZoom: 14 });
+          fittedContextRef.current = contextKey;
           return;
         }
       } catch (err) {
@@ -343,7 +353,7 @@ export default function IsohyetMap({
       }
     }
 
-    const validStations = stationsRef.current.filter((s) =>
+    const validStations = stations.filter((s) =>
       isValidCoordinate(s.latitude, s.longitude)
     );
     if (validStations.length > 0) {
@@ -353,9 +363,10 @@ export default function IsohyetMap({
       const groupBounds = L.latLngBounds(latLngs);
       if (groupBounds.isValid()) {
         map.fitBounds(groupBounds, { padding: [40, 40], maxZoom: 13 });
+        fittedContextRef.current = contextKey;
       }
     }
-  }, [companyCode, boundaryGeojson]);
+  }, [companyCode, boundaryGeojson, stations]);
 
   // Update Station Markers Layer
   useEffect(() => {
@@ -468,8 +479,13 @@ export default function IsohyetMap({
         <button
           type="button"
           onClick={handleResetZoom}
-          title="Fokuskan Peta ke Wilayah Kebun"
-          className="flex items-center gap-1.5 bg-white border-2 border-black px-3 py-1.5 rounded-lg shadow-[3px_3px_0px_0px_#000] text-xs font-black uppercase text-black hover:bg-[#FFE600] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition"
+          disabled={validPoints.length === 0}
+          title={
+            validPoints.length === 0
+              ? "Belum ada stasiun berkoordinat untuk difokuskan"
+              : "Fokuskan Peta ke Wilayah Kebun"
+          }
+          className="flex items-center gap-1.5 bg-white border-2 border-black px-3 py-1.5 rounded-lg shadow-[3px_3px_0px_0px_#000] text-xs font-black uppercase text-black hover:bg-[#FFE600] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:translate-x-0 disabled:hover:translate-y-0 disabled:hover:shadow-[3px_3px_0px_0px_#000]"
         >
           <Compass className="h-3.5 w-3.5" />
           Fokus Wilayah
@@ -486,6 +502,33 @@ export default function IsohyetMap({
           </div>
         )}
       </div>
+
+      {/* Empty State Overlay when 0 valid coordinates exist */}
+      {validPoints.length === 0 && (
+        <div className="pointer-events-none absolute inset-0 z-[450] flex items-center justify-center p-4">
+          <div className="pointer-events-auto max-w-md w-full rounded-xl bg-[#FFFDF5] border-[3px] border-black shadow-[6px_6px_0px_0px_#000] p-5 text-center space-y-3">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#93C5FD] border-2 border-black shadow-[3px_3px_0px_0px_#000]">
+              <MapPin className="h-5 w-5 text-black stroke-[2.5]" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-sm font-black uppercase text-black">
+                Belum Ada Koordinat Stasiun
+              </h3>
+              <p className="text-xs font-bold text-slate-700">
+                Tidak ada stasiun curah hujan berkoordinat lat/lng valid untuk {companyName || companyCode} pada tanggal {selectedDate}. Lengkapi koordinat stasiun agar peta dan kontur Isohyet dapat ditampilkan.
+              </p>
+            </div>
+            <div>
+              <Link
+                href="/setting/stations"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border-2 border-black bg-[#00E599] px-4 py-2 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
+              >
+                Kelola Koordinat Stasiun
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Floating Neobrutalism BMKG Isohyet Legend (Bottom Right) */}
       <div className="absolute bottom-4 right-4 z-[400] w-64 bg-[#FFFDF5] border-2 border-black rounded-xl p-3.5 shadow-[4px_4px_0px_0px_#000] text-xs">

@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { ChevronDown, ChevronUp, Compass, Layers } from "lucide-react";
+import { ChevronDown, ChevronUp, Compass, Layers, MapPin } from "lucide-react";
 
 export type TmatZonasiKey =
   | "Banjir"
@@ -125,8 +126,13 @@ export default function TmatMap({
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const devicesRef = useRef<TmatDevice[]>(devices);
   devicesRef.current = devices;
+  const fittedContextRef = useRef<string | null>(null);
 
   const [isLegendOpen, setIsLegendOpen] = useState(true);
+
+  const validDevices = devices.filter((d) =>
+    isValidCoordinate(d.latitude, d.longitude)
+  );
 
   // Initialize Leaflet Map
   useEffect(() => {
@@ -220,16 +226,20 @@ export default function TmatMap({
     }
   }, [boundaryGeojson, showBoundary, selectedCompany]);
 
-  // Fit bounds strictly on company or boundary change (never on zonasi filter / layer toggles)
+  // Fit bounds once per company/boundary context (including async first load, never on zonasi filter or layer toggles)
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
+
+    const contextKey = `${selectedCompany}:${Boolean(boundaryGeojson)}`;
+    if (fittedContextRef.current === contextKey) return;
 
     if (boundaryGeojson) {
       try {
         const bounds = L.geoJSON(boundaryGeojson).getBounds();
         if (bounds.isValid()) {
           map.fitBounds(bounds, { padding: [35, 35], maxZoom: 14 });
+          fittedContextRef.current = contextKey;
           return;
         }
       } catch (err) {
@@ -237,7 +247,7 @@ export default function TmatMap({
       }
     }
 
-    const validDevices = devicesRef.current.filter((d) =>
+    const validDevices = devices.filter((d) =>
       isValidCoordinate(d.latitude, d.longitude)
     );
     if (validDevices.length > 0) {
@@ -246,9 +256,10 @@ export default function TmatMap({
       );
       if (bounds.isValid()) {
         map.fitBounds(bounds, { padding: [40, 40], maxZoom: 13 });
+        fittedContextRef.current = contextKey;
       }
     }
-  }, [selectedCompany, boundaryGeojson]);
+  }, [selectedCompany, boundaryGeojson, devices]);
 
   // Update TMAT Device Markers Layer
   useEffect(() => {
@@ -314,7 +325,7 @@ export default function TmatMap({
 
       const popupHtml = `
         <div style="font-family: inherit; font-size: 12px; color: #000; min-width: 225px; padding: 2px;">
-          <div style="font-weight: 900; text-transform: uppercase; font-size: 13px; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+          <div style="font-weight: 900; text-transform: uppercase; font-size: 14px; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
             <span>${escapeHtml(d.deviceName)} <span style="font-size: 10px; font-weight: 700; color: #334155;">(${escapeHtml(d.deviceId)})</span></span>
             <span style="background: ${zone.bg}; color: ${zone.text}; padding: 2px 6px; border: 1.5px solid #000; border-radius: 4px; font-size: 10px; white-space: nowrap;">${escapeHtml(tmatText)}</span>
           </div>
@@ -383,13 +394,45 @@ export default function TmatMap({
         <button
           type="button"
           onClick={handleResetZoom}
-          title="Fokuskan Peta ke Wilayah atau Sebaran Sensor TMAT"
-          className="flex items-center gap-1.5 bg-white border-2 border-black px-3 py-1.5 rounded-lg shadow-[3px_3px_0px_0px_#000] text-xs font-black uppercase text-black hover:bg-[#FFE600] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition"
+          disabled={validDevices.length === 0}
+          title={
+            validDevices.length === 0
+              ? "Belum ada sensor TMAT berkoordinat untuk difokuskan"
+              : "Fokuskan Peta ke Wilayah atau Sebaran Sensor TMAT"
+          }
+          className="flex items-center gap-1.5 bg-white border-2 border-black px-3 py-1.5 rounded-lg shadow-[3px_3px_0px_0px_#000] text-xs font-black uppercase text-black hover:bg-[#FFE600] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:translate-x-0 disabled:hover:translate-y-0 disabled:hover:shadow-[3px_3px_0px_0px_#000]"
         >
           <Compass className="h-3.5 w-3.5 stroke-[2.5]" />
           Fokus Wilayah
         </button>
       </div>
+
+      {/* Empty State Overlay when 0 valid device coordinates exist */}
+      {validDevices.length === 0 && (
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-4">
+          <div className="pointer-events-auto max-w-md w-full rounded-xl bg-[#FFFDF5] border-[3px] border-black shadow-[6px_6px_0px_0px_#000] p-5 text-center space-y-3">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#86EFAC] border-2 border-black shadow-[3px_3px_0px_0px_#000]">
+              <MapPin className="h-5 w-5 text-black stroke-[2.5]" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-sm font-black uppercase text-black">
+                Belum Ada Koordinat Sensor TMAT
+              </h3>
+              <p className="text-xs font-bold text-slate-700">
+                Tidak ditemukan perangkat TMAT dengan koordinat lat/lng valid untuk filter saat ini. Lengkapi koordinat perangkat agar titik sensor muncul di peta.
+              </p>
+            </div>
+            <div>
+              <Link
+                href="/setting/tmat-devices"
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border-2 border-black bg-[#00E599] px-4 py-2 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
+              >
+                Kelola Koordinat TMAT
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Collapsible Floating TMAT Zonasi Legend (Bottom Right) */}
       <div className="absolute bottom-4 right-4 z-10 w-64 bg-[#FFFDF5] border-2 border-black rounded-xl shadow-[4px_4px_0px_0px_#000] text-xs overflow-hidden">

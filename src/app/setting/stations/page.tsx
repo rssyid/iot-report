@@ -122,6 +122,8 @@ export default function SettingStationsPage() {
     message: string;
   } | null>(null);
   const csvFileInputRef = useRef<HTMLInputElement | null>(null);
+  const importAbortControllerRef = useRef<AbortController | null>(null);
+  const isMountedRef = useRef(true);
 
   const loadData = async () => {
     setIsStationsLoading(true);
@@ -151,7 +153,12 @@ export default function SettingStationsPage() {
   };
 
   useEffect(() => {
+    isMountedRef.current = true;
     loadData();
+    return () => {
+      isMountedRef.current = false;
+      importAbortControllerRef.current?.abort();
+    };
   }, []);
 
   const filteredStations = useMemo(() => {
@@ -357,16 +364,31 @@ export default function SettingStationsPage() {
     }
   };
 
+  const handleCancelImport = () => {
+    if (importAbortControllerRef.current) {
+      importAbortControllerRef.current.abort();
+      setImportProgress("Menghentikan import...");
+    }
+  };
+
   const handleBulkImport = async () => {
     if (parsedCsv.validRows.length === 0 || isImportingCsv) return;
 
+    const controller = new AbortController();
+    importAbortControllerRef.current = controller;
     setIsImportingCsv(true);
     setImportSummary(null);
     const rowsToImport = parsedCsv.validRows;
     let successCount = 0;
     const failedItems: string[] = [];
+    let wasAborted = false;
 
     for (let i = 0; i < rowsToImport.length; i++) {
+      if (controller.signal.aborted) {
+        wasAborted = true;
+        break;
+      }
+
       const row = rowsToImport[i];
       setImportProgress(
         `Mengimpor ${i + 1} / ${rowsToImport.length}: ${row.stationId}...`
@@ -384,6 +406,7 @@ export default function SettingStationsPage() {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
+          signal: controller.signal,
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -394,17 +417,40 @@ export default function SettingStationsPage() {
           successCount++;
         }
       } catch (err) {
+        if (
+          controller.signal.aborted ||
+          (err instanceof DOMException && err.name === "AbortError") ||
+          (err instanceof Error && err.name === "AbortError")
+        ) {
+          wasAborted = true;
+          break;
+        }
         failedItems.push(
           `${row.stationId} (${err instanceof Error ? err.message : "Network error"})`
         );
       }
     }
 
+    if (importAbortControllerRef.current === controller) {
+      importAbortControllerRef.current = null;
+    }
+
+    if (!isMountedRef.current) return;
+
     setImportProgress(null);
     await loadData();
+    if (!isMountedRef.current) return;
     setIsImportingCsv(false);
 
-    if (failedItems.length === 0) {
+    if (wasAborted || controller.signal.aborted) {
+      setImportSummary({
+        variant: "warning",
+        title: "Import CSV Dihentikan",
+        message: `Proses import dihentikan. ${successCount} stasiun berhasil diperbarui${
+          failedItems.length > 0 ? `, ${failedItems.length} gagal` : ""
+        }.`,
+      });
+    } else if (failedItems.length === 0) {
       setImportSummary({
         variant: "success",
         title: "Import CSV Selesai",
@@ -495,7 +541,7 @@ export default function SettingStationsPage() {
 
             {/* Quick GPS Status Counter */}
             <div className="flex items-center gap-2">
-              <div className="rounded-xl border-2 border-black bg-[#99F6D5] px-4 py-2 text-center shadow-[3px_3px_0px_0px_#000]">
+              <div className="rounded-xl border-2 border-black bg-[#86EFAC] px-4 py-2 text-center shadow-[3px_3px_0px_0px_#000]">
                 <div className="text-[10px] font-black uppercase">Sudah Berkoordinat</div>
                 <div className="text-lg font-black text-black">
                   {mappedCount} / {stations.length}
@@ -635,7 +681,7 @@ export default function SettingStationsPage() {
                           <td className="py-3 px-4">
                             {hasCoords ? (
                               <div className="flex items-center gap-2">
-                                <span className="inline-flex items-center gap-1 rounded-md bg-[#99F6D5] border-2 border-black px-2 py-0.5 text-[11px] font-mono font-black text-black shadow-[1.5px_1.5px_0px_0px_#000]">
+                                <span className="inline-flex items-center gap-1 rounded-md bg-[#86EFAC] border-2 border-black px-2 py-0.5 text-[11px] font-mono font-black text-black shadow-[1.5px_1.5px_0px_0px_#000]">
                                   <MapPin className="h-3 w-3 shrink-0" />
                                   {Number(st.latitude).toFixed(5)}, {Number(st.longitude).toFixed(5)}
                                 </span>
@@ -714,6 +760,15 @@ export default function SettingStationsPage() {
               {importProgress || "Format: station_id,latitude,longitude[,location]"}
             </span>
             <div className="flex items-center gap-2">
+              {isImportingCsv && (
+                <button
+                  type="button"
+                  onClick={handleCancelImport}
+                  className="rounded-lg border-2 border-black bg-[#FFD1D1] px-4 py-2 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
+                >
+                  Hentikan
+                </button>
+              )}
               <button
                 type="button"
                 onClick={closeCsvModal}
@@ -726,7 +781,7 @@ export default function SettingStationsPage() {
                 type="button"
                 onClick={() => void handleBulkImport()}
                 disabled={isImportingCsv || parsedCsv.validRows.length === 0}
-                className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-[#00E599] px-4 py-2 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:brightness-95 active:enabled:translate-x-[1px] active:enabled:translate-y-[1px] active:enabled:shadow-none disabled:opacity-50 transition"
+                className="inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-[#00E599] px-4 py-2 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none disabled:pointer-events-none disabled:opacity-50 transition-all"
               >
                 <Upload className="h-3.5 w-3.5 stroke-[2.5]" />
                 {isImportingCsv

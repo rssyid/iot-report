@@ -20,7 +20,7 @@ export function PageHeader({
   maxWidthClass = "max-w-7xl",
 }: PageHeaderProps) {
   return (
-    <header className="sticky top-0 z-30 bg-[#FFFDF5] border-b-[3px] border-black shadow-[0px_4px_0px_0px_#000]">
+    <header className="sticky top-[63px] lg:top-0 z-30 bg-[#FFFDF5] border-b-[3px] border-black shadow-[0px_4px_0px_0px_#000]">
       <div
         className={`${maxWidthClass} mx-auto px-4 sm:px-6 lg:px-8 py-3 min-h-[72px] flex flex-wrap items-center justify-between gap-3`}
       >

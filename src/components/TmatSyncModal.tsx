@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useId, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 import { RefreshCw, Radio } from "lucide-react";
 import NeoModal from "@/components/ui/NeoModal";
@@ -27,8 +27,36 @@ export default function TmatSyncModal({
   const [startDate, setStartDate] = useState(defaultStartStr);
   const [endDate, setEndDate] = useState(todayStr);
   const [error, setError] = useState<string | null>(null);
+  const pendingRequestIdRef = useRef<string | null>(null);
+  const onSuccessRef = useRef(onSuccess);
+  onSuccessRef.current = onSuccess;
   const startId = useId();
   const endId = useId();
+
+  useEffect(() => {
+    const handleComplete = (e: Event) => {
+      const detail = (e as CustomEvent<{ requestId?: string }>).detail;
+      if (pendingRequestIdRef.current && detail?.requestId === pendingRequestIdRef.current) {
+        pendingRequestIdRef.current = null;
+        onSuccessRef.current();
+      }
+    };
+
+    const handleError = (e: Event) => {
+      const detail = (e as CustomEvent<{ requestId?: string }>).detail;
+      if (pendingRequestIdRef.current && detail?.requestId === pendingRequestIdRef.current) {
+        pendingRequestIdRef.current = null;
+      }
+    };
+
+    window.addEventListener("iot:sync-complete", handleComplete);
+    window.addEventListener("iot:sync-error", handleError);
+
+    return () => {
+      window.removeEventListener("iot:sync-complete", handleComplete);
+      window.removeEventListener("iot:sync-error", handleError);
+    };
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -36,7 +64,7 @@ export default function TmatSyncModal({
     }
   }, [isOpen]);
 
-  const handleStartSync = async () => {
+  const handleStartSync = () => {
     if (syncMode === "CUSTOM") {
       if (!startDate || !endDate) {
         setError("Tanggal mulai dan tanggal akhir wajib diisi.");
@@ -54,60 +82,24 @@ export default function TmatSyncModal({
       payload.endDate = endDate;
     }
 
+    const requestId = `tmat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    pendingRequestIdRef.current = requestId;
     setError(null);
     // Close modal immediately so user is not blocked
     onClose();
 
-    try {
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(
-          new CustomEvent("iot:sync-started", { detail: { type: "tmat" } })
-        );
-      }
-
-      const res = await fetch("/api/tmat/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const rawText = await res.text();
-      let json: Record<string, unknown> = {};
-      if (rawText) {
-        try {
-          json = JSON.parse(rawText);
-        } catch {
-          if (!res.ok) {
-            throw new Error(
-              `Gagal memulai sinkronisasi (HTTP ${res.status}): ${rawText.slice(0, 160)}`
-            );
-          }
-          throw new Error("Respons server tidak valid (bukan JSON).");
-        }
-      }
-
-      if (!res.ok) {
-        const errMsg =
-          typeof json.error === "string" && json.error
-            ? json.error
-            : `Gagal memulai sinkronisasi (HTTP ${res.status})`;
-        throw new Error(errMsg);
-      }
-
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(
-          new CustomEvent("iot:sync-complete", { detail: { type: "tmat", ...json } })
-        );
-      }
-      onSuccess();
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error("TMAT sync error:", msg);
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(
-          new CustomEvent("iot:sync-error", { detail: { type: "tmat", error: msg } })
-        );
-      }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("iot:sync-request", {
+          detail: {
+            requestId,
+            type: "tmat",
+            endpoint: "/api/tmat/sync",
+            payload,
+            meta: { mode: syncMode },
+          },
+        })
+      );
     }
   };
 

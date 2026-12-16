@@ -320,6 +320,7 @@ export default function ApiDocsPage() {
           displayRequestDuration={true}
           filter={true}
           tryItOutEnabled={false}
+          supportedSubmitMethods={[]}
         />
       </div>
     </div>
