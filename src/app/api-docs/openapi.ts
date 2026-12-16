@@ -1,13 +1,95 @@
-// OpenAPI 3.0 specification untuk semua endpoint IoT Portal
-// File ini menjadi sumber kebenaran dokumentasi API
+// Spesifikasi OpenAPI 3.0 untuk seluruh endpoint REST API IoT Portal
 
-export const openApiSpec = {
+export type HttpMethod = "get" | "post" | "put" | "patch" | "delete";
+
+export interface OpenApiParameter {
+  name: string;
+  in: "path" | "query";
+  required?: boolean;
+  schema: {
+    type: string;
+    format?: string;
+    default?: string | number | boolean;
+    enum?: Array<string | number>;
+    minimum?: number;
+    maximum?: number;
+    example?: unknown;
+  };
+  description?: string;
+}
+
+export interface OpenApiSchema {
+  type?: string;
+  format?: string;
+  description?: string;
+  default?: unknown;
+  example?: unknown;
+  enum?: Array<string | number>;
+  required?: string[];
+  minItems?: number;
+  minimum?: number;
+  maximum?: number;
+  items?: OpenApiSchema;
+  properties?: Record<string, OpenApiSchema>;
+}
+
+export interface OpenApiMediaContent {
+  schema?: OpenApiSchema;
+  example?: unknown;
+}
+
+export interface OpenApiResponse {
+  description: string;
+  content?: {
+    "application/json"?: OpenApiMediaContent;
+  };
+}
+
+export interface OpenApiOperation {
+  tags: string[];
+  summary: string;
+  description?: string;
+  operationId: string;
+  parameters?: OpenApiParameter[];
+  requestBody?: {
+    required?: boolean;
+    content: {
+      "application/json": OpenApiMediaContent;
+    };
+  };
+  responses: Record<string, OpenApiResponse>;
+}
+
+export interface OpenApiTag {
+  name: string;
+  description: string;
+}
+
+export interface OpenApiSpec {
+  openapi: string;
+  info: {
+    title: string;
+    version: string;
+    description: string;
+    contact?: {
+      name: string;
+    };
+  };
+  servers: Array<{
+    url: string;
+    description: string;
+  }>;
+  tags: OpenApiTag[];
+  paths: Record<string, Partial<Record<HttpMethod, OpenApiOperation>>>;
+}
+
+export const openApiSpec: OpenApiSpec = {
   openapi: "3.0.0",
   info: {
     title: "API IoT Portal",
     version: "1.0.0",
     description:
-      "REST API untuk data curah hujan dan tinggi muka air tanah (TMAT). Semua endpoint mengirim JSON dan tidak memakai autentikasi.",
+      "Referensi endpoint REST API untuk data curah hujan, tinggi muka air tanah (TMAT), peta batas GeoJSON, dan laporan IoT. Semua endpoint mengirim dan menerima JSON tanpa autentikasi.",
     contact: {
       name: "IoT Portal",
     },
@@ -15,33 +97,37 @@ export const openApiSpec = {
   servers: [
     {
       url: "",
-      description: "Server saat ini (relatif)",
+      description: "Domain aktif saat ini (path relatif)",
     },
   ],
   tags: [
     {
       name: "Perusahaan",
-      description: "Data perusahaan dan estate",
+      description: "Daftar perusahaan aktif, estate, dan batas wilayah GeoJSON",
     },
     {
       name: "Stasiun",
-      description: "Stasiun hujan (ombrometer)",
+      description: "Stasiun hujan (ombrometer) beserta lokasi koordinat",
     },
     {
       name: "Curah hujan",
-      description: "Data curah hujan harian dan mingguan",
+      description: "Data curah hujan harian, matriks harian, dan ringkasan mingguan GIS",
     },
     {
       name: "TMAT",
-      description: "Tinggi muka air tanah: sensor dan data per jam",
+      description: "Perangkat sensor tinggi muka air tanah, data per jam, dan sinkronisasi",
     },
     {
       name: "Laporan",
-      description: "Laporan IoT (gabungan CH dan TMAT)",
+      description: "Laporan IoT mingguan yang menggabungkan CH dan TMAT per blok",
     },
     {
       name: "Sinkronisasi",
-      description: "Tarik data dari sumber luar",
+      description: "Tarik dan pantau riwayat sinkronisasi data curah hujan dari sumber luar",
+    },
+    {
+      name: "Sistem",
+      description: "Pemeriksaan koneksi database dan ringkasan status data terbaru",
     },
   ],
   paths: {
@@ -50,11 +136,11 @@ export const openApiSpec = {
         tags: ["Perusahaan"],
         summary: "Daftar semua perusahaan aktif",
         description:
-          "Menampilkan semua perusahaan aktif beserta estate, jumlah stasiun, dan status batas GeoJSON.",
+          "Mengambil daftar perusahaan aktif beserta estate, jumlah stasiun hujan aktif, dan status batas GeoJSON.",
         operationId: "getCompanies",
         responses: {
           "200": {
-            description: "Sukses",
+            description: "Daftar perusahaan berhasil diambil.",
             content: {
               "application/json": {
                 schema: {
@@ -66,15 +152,12 @@ export const openApiSpec = {
                         type: "object",
                         properties: {
                           id: { type: "string", format: "uuid" },
-                          company_code: {
-                            type: "string",
-                            example: "PT.THIP",
-                          },
+                          company_code: { type: "string", example: "PT.THIP" },
                           company_name: {
                             type: "string",
                             example: "PT Tanjung Harapan Inti Permai",
                           },
-                          region: { type: "string", example: "Kalteng" },
+                          region: { type: "string", example: "THIP Regions 1-2" },
                           active: { type: "boolean" },
                           hasBoundary: { type: "boolean" },
                           estate_count: { type: "integer", example: 5 },
@@ -86,16 +169,10 @@ export const openApiSpec = {
                               properties: {
                                 id: { type: "string", format: "uuid" },
                                 estCode: { type: "string", example: "TH1" },
-                                estAlias: {
-                                  type: "string",
-                                  example: "THIP-1",
-                                },
-                                estComplete: {
-                                  type: "string",
-                                  example: "Estate 1",
-                                },
-                                wilayah: { type: "string" },
-                                displayOrder: { type: "integer" },
+                                estAlias: { type: "string", example: "THIP-1" },
+                                estComplete: { type: "string", example: "Estate 1" },
+                                wilayah: { type: "string", example: "Wilayah 1" },
+                                displayOrder: { type: "integer", example: 1 },
                               },
                             },
                           },
@@ -107,21 +184,21 @@ export const openApiSpec = {
                 example: {
                   data: [
                     {
-                      id: "uuid-xxx",
+                      id: "uuid-perusahaan",
                       company_code: "PT.THIP",
                       company_name: "PT Tanjung Harapan Inti Permai",
-                      region: "Kalteng",
+                      region: "THIP Regions 1-2",
                       active: true,
                       hasBoundary: true,
                       estate_count: 5,
                       station_count: 34,
                       estates: [
                         {
-                          id: "uuid-yyy",
+                          id: "uuid-estate",
                           estCode: "TH1",
                           estAlias: "THIP-1",
                           estComplete: "Estate 1",
-                          wilayah: "Wilayah A",
+                          wilayah: "Wilayah 1",
                           displayOrder: 1,
                         },
                       ],
@@ -131,7 +208,7 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Kesalahan server" },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
     },
@@ -141,7 +218,7 @@ export const openApiSpec = {
         tags: ["Perusahaan"],
         summary: "Ambil batas GeoJSON perusahaan",
         description:
-          "Mengambil poligon batas wilayah perusahaan dalam format GeoJSON berdasarkan company_code.",
+          "Mengambil poligon batas wilayah perusahaan dalam format GeoJSON berdasarkan kode perusahaan.",
         operationId: "getCompanyBoundary",
         parameters: [
           {
@@ -149,30 +226,85 @@ export const openApiSpec = {
             in: "path",
             required: true,
             schema: { type: "string", example: "PT.THIP" },
-            description: "Kode perusahaan (misalnya PT.THIP)",
+            description: "Kode perusahaan, misalnya PT.THIP.",
           },
         ],
         responses: {
           "200": {
-            description: "Batas GeoJSON",
+            description: "Data batas GeoJSON perusahaan berhasil diambil.",
             content: {
               "application/json": {
                 schema: {
                   type: "object",
                   properties: {
-                    type: {
-                      type: "string",
-                      example: "FeatureCollection",
+                    data: {
+                      type: "object",
+                      properties: {
+                        id: { type: "string", format: "uuid" },
+                        companyCode: { type: "string", example: "PT.THIP" },
+                        companyName: { type: "string" },
+                        boundaryGeojson: {
+                          type: "string",
+                          description: "String JSON berisi FeatureCollection GeoJSON.",
+                        },
+                      },
                     },
-                    features: { type: "array", items: { type: "object" } },
                   },
                 },
                 example: {
+                  data: {
+                    id: "uuid-perusahaan",
+                    companyCode: "PT.THIP",
+                    companyName: "PT Tanjung Harapan Inti Permai",
+                    boundaryGeojson: "{\"type\":\"FeatureCollection\",\"features\":[]}",
+                  },
+                },
+              },
+            },
+          },
+          "404": { description: "Perusahaan tidak ditemukan." },
+          "500": { description: "Terjadi gangguan pada server." },
+        },
+      },
+      post: {
+        tags: ["Perusahaan"],
+        summary: "Simpan atau perbarui batas GeoJSON perusahaan",
+        description:
+          "Memvalidasi dan menyimpan batas wilayah GeoJSON untuk perusahaan tertentu. Koordinat EPSG:3857 otomatis dikonversi ke WGS84.",
+        operationId: "saveCompanyBoundary",
+        parameters: [
+          {
+            name: "code",
+            in: "path",
+            required: true,
+            schema: { type: "string", example: "PT.THIP" },
+            description: "Kode perusahaan, misalnya PT.THIP.",
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["geojson"],
+                properties: {
+                  geojson: {
+                    type: "object",
+                    description: "Objek FeatureCollection atau Feature GeoJSON yang valid.",
+                  },
+                },
+              },
+              example: {
+                geojson: {
                   type: "FeatureCollection",
                   features: [
                     {
                       type: "Feature",
-                      geometry: { type: "Polygon", coordinates: [[]] },
+                      geometry: {
+                        type: "Polygon",
+                        coordinates: [[[103.1, -0.3], [103.2, -0.3], [103.2, -0.4], [103.1, -0.3]]],
+                      },
                       properties: { company_code: "PT.THIP" },
                     },
                   ],
@@ -180,8 +312,60 @@ export const openApiSpec = {
               },
             },
           },
-          "404": { description: "Batas tidak ditemukan" },
-          "500": { description: "Kesalahan server" },
+        },
+        responses: {
+          "200": {
+            description: "Batas GeoJSON berhasil disimpan.",
+            content: {
+              "application/json": {
+                example: {
+                  success: true,
+                  message: "Batas GeoJSON untuk PT.THIP sudah disimpan.",
+                  data: {
+                    id: "uuid-perusahaan",
+                    companyCode: "PT.THIP",
+                    companyName: "PT Tanjung Harapan Inti Permai",
+                    hasBoundary: true,
+                    featureCount: 1,
+                    geometryTypes: ["Polygon"],
+                    isReprojected: false,
+                  },
+                },
+              },
+            },
+          },
+          "400": { description: "Data GeoJSON kosong atau formatnya tidak valid." },
+          "404": { description: "Perusahaan tidak ditemukan di database." },
+        },
+      },
+      delete: {
+        tags: ["Perusahaan"],
+        summary: "Hapus batas GeoJSON perusahaan",
+        description: "Mengosongkan data batas wilayah GeoJSON untuk perusahaan tertentu.",
+        operationId: "deleteCompanyBoundary",
+        parameters: [
+          {
+            name: "code",
+            in: "path",
+            required: true,
+            schema: { type: "string", example: "PT.THIP" },
+            description: "Kode perusahaan, misalnya PT.THIP.",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Batas GeoJSON sudah dihapus.",
+            content: {
+              "application/json": {
+                example: {
+                  success: true,
+                  message: "Batas GeoJSON untuk PT.THIP sudah dihapus.",
+                },
+              },
+            },
+          },
+          "404": { description: "Perusahaan tidak ditemukan." },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
     },
@@ -191,11 +375,11 @@ export const openApiSpec = {
         tags: ["Stasiun"],
         summary: "Daftar semua stasiun hujan",
         description:
-          "Mengambil seluruh stasiun hujan (ombrometer) beserta perusahaan, estate, koordinat, dan status.",
+          "Mengambil seluruh stasiun hujan (ombrometer) beserta perusahaan, estate, koordinat, dan status aktif.",
         operationId: "getStations",
         responses: {
           "200": {
-            description: "Sukses",
+            description: "Daftar stasiun berhasil diambil.",
             content: {
               "application/json": {
                 schema: {
@@ -208,22 +392,19 @@ export const openApiSpec = {
                         properties: {
                           id: { type: "string", format: "uuid" },
                           stationId: { type: "string", example: "TH1-001" },
+                          companyId: { type: "string", format: "uuid" },
                           companyCode: { type: "string", example: "PT.THIP" },
                           companyName: { type: "string" },
+                          estateId: { type: "string", format: "uuid" },
                           estCode: { type: "string", example: "TH1" },
-                          estAlias: { type: "string" },
-                          estComplete: { type: "string" },
-                          location: {
-                            type: "string",
-                            example: "Blok A1",
-                          },
-                          latitude: { type: "number", example: -2.123 },
-                          longitude: { type: "number", example: 113.456 },
+                          estAlias: { type: "string", example: "THIP-1" },
+                          estComplete: { type: "string", example: "Estate 1" },
+                          displayOrder: { type: "integer", example: 1 },
+                          location: { type: "string", example: "Blok A1" },
+                          latitude: { type: "string", example: "-0.3123400" },
+                          longitude: { type: "string", example: "103.4567800" },
                           active: { type: "boolean" },
-                          lastSeenAt: {
-                            type: "string",
-                            format: "date-time",
-                          },
+                          lastSeenAt: { type: "string", format: "date-time" },
                         },
                       },
                     },
@@ -232,16 +413,17 @@ export const openApiSpec = {
                 example: {
                   data: [
                     {
-                      id: "uuid-xxx",
+                      id: "uuid-stasiun",
                       stationId: "TH1-001",
                       companyCode: "PT.THIP",
                       companyName: "PT Tanjung Harapan Inti Permai",
                       estCode: "TH1",
                       estAlias: "THIP-1",
                       estComplete: "Estate 1",
+                      displayOrder: 1,
                       location: "Blok A1",
-                      latitude: -2.123,
-                      longitude: 113.456,
+                      latitude: "-0.3123400",
+                      longitude: "103.4567800",
                       active: true,
                       lastSeenAt: "2026-09-28T10:00:00Z",
                     },
@@ -250,52 +432,86 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Kesalahan server" },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
     },
 
     "/api/stations/{id}": {
-      get: {
+      patch: {
         tags: ["Stasiun"],
-        summary: "Detail stasiun berdasarkan ID",
-        operationId: "getStationById",
+        summary: "Perbarui koordinat dan lokasi stasiun hujan",
+        description:
+          "Memperbarui garis lintang (latitude), garis bujur (longitude), dan nama lokasi stasiun hujan berdasarkan ID unik stasiun.",
+        operationId: "updateStationById",
         parameters: [
           {
             name: "id",
             in: "path",
             required: true,
             schema: { type: "string", format: "uuid" },
-            description: "UUID stasiun",
+            description: "ID unik (UUID) stasiun hujan.",
           },
         ],
-        responses: {
-          "200": {
-            description: "Detail stasiun",
-            content: {
-              "application/json": {
-                schema: {
-                  type: "object",
-                  properties: {
-                    data: { type: "object" },
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  latitude: {
+                    type: "number",
+                    minimum: -90,
+                    maximum: 90,
+                    example: -0.31234,
+                    description: "Garis lintang antara -90 hingga 90 (kosongkan untuk menghapus koordinat).",
+                  },
+                  longitude: {
+                    type: "number",
+                    minimum: -180,
+                    maximum: 180,
+                    example: 103.45678,
+                    description: "Garis bujur antara -180 hingga 180 (kosongkan untuk menghapus koordinat).",
+                  },
+                  location: {
+                    type: "string",
+                    example: "Blok A1",
+                    description: "Nama blok atau afdeling lokasi stasiun.",
                   },
                 },
+              },
+              example: {
+                latitude: -0.31234,
+                longitude: 103.45678,
+                location: "Blok A1",
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Koordinat stasiun sudah diperbarui.",
+            content: {
+              "application/json": {
                 example: {
+                  success: true,
+                  message: "Koordinat stasiun sudah diperbarui.",
                   data: {
-                    id: "uuid-xxx",
+                    id: "uuid-stasiun",
                     stationId: "TH1-001",
-                    companyCode: "PT.THIP",
                     location: "Blok A1",
-                    latitude: -2.123,
-                    longitude: 113.456,
-                    active: true,
+                    latitude: "-0.3123400",
+                    longitude: "103.4567800",
+                    updatedAt: "2026-09-28T10:05:00Z",
                   },
                 },
               },
             },
           },
-          "404": { description: "Stasiun tidak ditemukan" },
-          "500": { description: "Kesalahan server" },
+          "400": { description: "ID stasiun kosong atau angka koordinat di luar batas." },
+          "404": { description: "Stasiun tidak ditemukan." },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
     },
@@ -305,61 +521,80 @@ export const openApiSpec = {
         tags: ["Curah hujan"],
         summary: "Data curah hujan harian",
         description:
-          "Mengambil catatan curah hujan harian dengan filter dan halaman. Batas maksimal 10.000 baris per permintaan.",
+          "Mengambil catatan curah hujan harian per stasiun dengan filter dan pembagian halaman. Maksimal 10.000 baris per permintaan.",
         operationId: "getRainfallDaily",
         parameters: [
           {
             name: "startDate",
             in: "query",
             schema: { type: "string", format: "date", example: "2026-09-01" },
-            description: "Tanggal mulai (YYYY-MM-DD)",
+            description: "Tanggal mulai (format YYYY-MM-DD).",
           },
           {
             name: "endDate",
             in: "query",
             schema: { type: "string", format: "date", example: "2026-09-30" },
-            description: "Tanggal akhir (YYYY-MM-DD)",
+            description: "Tanggal akhir (format YYYY-MM-DD).",
           },
           {
             name: "companyCode",
             in: "query",
             schema: { type: "string", example: "PT.THIP" },
-            description: "Filter per perusahaan",
+            description: "Filter berdasarkan kode perusahaan.",
           },
           {
             name: "estCode",
             in: "query",
             schema: { type: "string", example: "TH1" },
-            description: "Filter per estate (est_code atau est_alias)",
+            description: "Filter berdasarkan kode atau alias estate.",
           },
           {
             name: "stationId",
             in: "query",
             schema: { type: "string", example: "TH1-001" },
-            description: "Filter per stasiun",
+            description: "Filter berdasarkan kode stasiun.",
           },
           {
             name: "limit",
             in: "query",
             schema: { type: "integer", default: 5000, maximum: 10000 },
-            description: "Jumlah baris per halaman (maksimal 10.000)",
+            description: "Jumlah baris per halaman (maksimal 10.000).",
           },
           {
             name: "offset",
             in: "query",
             schema: { type: "integer", default: 0 },
-            description: "Mulai dari baris ke berapa",
+            description: "Jumlah baris yang dilewati dari awal.",
           },
         ],
         responses: {
           "200": {
-            description: "Sukses",
+            description: "Data curah hujan harian berhasil diambil.",
             content: {
               "application/json": {
                 schema: {
                   type: "object",
                   properties: {
-                    data: { type: "array", items: { type: "object" } },
+                    data: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          id: { type: "string", format: "uuid" },
+                          rainDate: { type: "string", format: "date" },
+                          companyCode: { type: "string" },
+                          companyName: { type: "string" },
+                          estCode: { type: "string" },
+                          estAlias: { type: "string" },
+                          stationId: { type: "string" },
+                          location: { type: "string" },
+                          latitude: { type: "number" },
+                          longitude: { type: "number" },
+                          rainfallMm: { type: "number" },
+                          sourceMtd: { type: "number" },
+                        },
+                      },
+                    },
                     meta: {
                       type: "object",
                       properties: {
@@ -375,7 +610,7 @@ export const openApiSpec = {
                 example: {
                   data: [
                     {
-                      id: "uuid-xxx",
+                      id: "uuid-data",
                       rainDate: "2026-09-28",
                       companyCode: "PT.THIP",
                       companyName: "PT Tanjung Harapan Inti Permai",
@@ -383,8 +618,8 @@ export const openApiSpec = {
                       estAlias: "THIP-1",
                       stationId: "TH1-001",
                       location: "Blok A1",
-                      latitude: -2.123,
-                      longitude: 113.456,
+                      latitude: -0.31234,
+                      longitude: 103.45678,
                       rainfallMm: 12.5,
                       sourceMtd: 125.0,
                     },
@@ -400,7 +635,7 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Kesalahan server" },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
     },
@@ -410,7 +645,7 @@ export const openApiSpec = {
         tags: ["Curah hujan"],
         summary: "Matriks curah hujan harian per estate",
         description:
-          "Mengambil matriks curah hujan harian per estate sesuai rentang tanggal. Parameter startDate dan endDate harus diisi.",
+          "Mengambil matriks curah hujan harian per estate dan grup minggu GIS sesuai rentang tanggal. Parameter startDate dan endDate wajib diisi.",
         operationId: "getRainfallDailyMatrix",
         parameters: [
           {
@@ -418,31 +653,37 @@ export const openApiSpec = {
             in: "query",
             required: true,
             schema: { type: "string", format: "date", example: "2026-09-01" },
-            description: "Tanggal mulai (YYYY-MM-DD, harus diisi)",
+            description: "Tanggal mulai (format YYYY-MM-DD, wajib diisi).",
           },
           {
             name: "endDate",
             in: "query",
             required: true,
             schema: { type: "string", format: "date", example: "2026-09-30" },
-            description: "Tanggal akhir (YYYY-MM-DD, harus diisi)",
+            description: "Tanggal akhir (format YYYY-MM-DD, wajib diisi).",
           },
           {
             name: "companyCode",
             in: "query",
             schema: { type: "string", example: "PT.THIP" },
-            description: "Filter per perusahaan (opsional)",
+            description: "Filter per perusahaan (opsional).",
           },
           {
             name: "estCode",
             in: "query",
             schema: { type: "string", example: "TH1" },
-            description: "Filter per estate (opsional)",
+            description: "Filter per estate (opsional).",
+          },
+          {
+            name: "stationId",
+            in: "query",
+            schema: { type: "string", example: "TH1-001" },
+            description: "Filter per stasiun hujan (opsional).",
           },
         ],
         responses: {
           "200": {
-            description: "Data matriks berhasil dikembalikan",
+            description: "Data matriks harian berhasil diambil.",
             content: {
               "application/json": {
                 schema: {
@@ -497,10 +738,8 @@ export const openApiSpec = {
               },
             },
           },
-          "400": {
-            description: "startDate atau endDate tidak disertakan",
-          },
-          "500": { description: "Kesalahan server" },
+          "400": { description: "Parameter startDate atau endDate belum diisi, atau urutannya terbalik." },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
     },
@@ -510,58 +749,70 @@ export const openApiSpec = {
         tags: ["Curah hujan"],
         summary: "Data curah hujan mingguan per stasiun",
         description:
-          "Mengambil data curah hujan mingguan (dari tabel rainfall_weekly) per stasiun.",
+          "Mengambil agregasi curah hujan mingguan per stasiun sesuai kalender minggu GIS.",
         operationId: "getRainfallWeekly",
         parameters: [
           {
             name: "startDate",
             in: "query",
             schema: { type: "string", format: "date", example: "2026-09-01" },
-            description: "Filter tanggal mulai",
+            description: "Filter tanggal mulai minggu GIS.",
           },
           {
             name: "endDate",
             in: "query",
             schema: { type: "string", format: "date", example: "2026-09-30" },
-            description: "Filter tanggal akhir",
+            description: "Filter tanggal akhir minggu GIS.",
           },
           {
             name: "companyCode",
             in: "query",
             schema: { type: "string", example: "PT.THIP" },
+            description: "Filter per perusahaan.",
           },
           {
             name: "estCode",
             in: "query",
             schema: { type: "string", example: "TH1" },
+            description: "Filter per kode atau alias estate.",
           },
           {
             name: "stationId",
             in: "query",
             schema: { type: "string", example: "TH1-001" },
+            description: "Filter per kode stasiun.",
           },
           {
             name: "gisWeekId",
             in: "query",
             schema: { type: "integer", example: 521 },
-            description: "Filter berdasarkan ID minggu GIS",
+            description: "Filter berdasarkan ID minggu GIS.",
           },
           {
             name: "limit",
             in: "query",
             schema: { type: "integer", default: 1000, maximum: 5000 },
+            description: "Jumlah baris maksimal per halaman (bawaan 1.000, maksimal 5.000).",
           },
           {
             name: "offset",
             in: "query",
             schema: { type: "integer", default: 0 },
+            description: "Jumlah baris yang dilewati dari awal.",
           },
         ],
         responses: {
           "200": {
-            description: "Data mingguan",
+            description: "Data curah hujan mingguan berhasil diambil.",
             content: {
               "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: { type: "array", items: { type: "object" } },
+                    meta: { type: "object" },
+                  },
+                },
                 example: {
                   data: [
                     {
@@ -589,7 +840,7 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Kesalahan server" },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
     },
@@ -599,33 +850,41 @@ export const openApiSpec = {
         tags: ["Curah hujan"],
         summary: "Matriks mingguan per stasiun (N minggu terakhir)",
         description:
-          "Mengambil matriks mingguan per stasiun untuk N minggu terakhir berdasarkan minggu terbaru di database.",
+          "Mengambil matriks curah hujan mingguan per stasiun untuk 4, 8, atau 12 minggu GIS terakhir dari data terbaru.",
         operationId: "getRainfallStationWeekly",
         parameters: [
           {
             name: "weeks",
             in: "query",
             schema: { type: "integer", enum: [4, 8, 12], default: 4 },
-            description: "Jumlah minggu yang ditampilkan",
+            description: "Jumlah minggu yang ditampilkan (4, 8, atau 12).",
           },
           {
             name: "company",
             in: "query",
             schema: { type: "string", example: "PT.THIP" },
-            description: "Filter per perusahaan (company_code atau id)",
+            description: "Filter per perusahaan (kode perusahaan atau ID).",
           },
           {
             name: "estate",
             in: "query",
             schema: { type: "string", example: "TH1" },
-            description: "Filter per estate (est_code, est_alias, atau id)",
+            description: "Filter per estate (kode, alias, atau ID).",
           },
         ],
         responses: {
           "200": {
-            description: "Data matriks mingguan per stasiun",
+            description: "Matriks mingguan per stasiun berhasil diambil.",
             content: {
               "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    meta: { type: "object" },
+                    weeks: { type: "array", items: { type: "object" } },
+                    stations: { type: "array", items: { type: "object" } },
+                  },
+                },
                 example: {
                   meta: {
                     weeksCount: 4,
@@ -658,7 +917,7 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Kesalahan server" },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
     },
@@ -668,28 +927,36 @@ export const openApiSpec = {
         tags: ["Curah hujan"],
         summary: "Matriks mingguan per perusahaan (N minggu terakhir)",
         description:
-          "Mengambil ringkasan curah hujan mingguan per perusahaan untuk N minggu terakhir.",
+          "Mengambil ringkasan curah hujan mingguan per perusahaan untuk 4, 8, atau 12 minggu GIS terakhir.",
         operationId: "getRainfallCompanyWeekly",
         parameters: [
           {
             name: "weeks",
             in: "query",
             schema: { type: "integer", enum: [4, 8, 12], default: 4 },
-            description: "Jumlah minggu yang ditampilkan",
+            description: "Jumlah minggu yang ditampilkan (4, 8, atau 12).",
           },
           {
             name: "endDate",
             in: "query",
             schema: { type: "string", format: "date", example: "2026-09-28" },
             description:
-              "Tanggal referensi akhir (opsional, default: minggu terbaru yang ada data)",
+              "Tanggal acuan minggu akhir (opsional, bawaan memakai minggu terbaru yang memiliki data).",
           },
         ],
         responses: {
           "200": {
-            description: "Matriks mingguan per perusahaan",
+            description: "Matriks mingguan per perusahaan berhasil diambil.",
             content: {
               "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    meta: { type: "object" },
+                    weeks: { type: "array", items: { type: "object" } },
+                    companies: { type: "array", items: { type: "object" } },
+                  },
+                },
                 example: {
                   meta: {
                     weeksCount: 4,
@@ -725,7 +992,7 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Kesalahan server" },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
     },
@@ -735,40 +1002,58 @@ export const openApiSpec = {
         tags: ["Curah hujan"],
         summary: "Ringkasan statistik curah hujan",
         description:
-          "Mengambil total curah hujan, rata-rata harian, jumlah hari hujan, jumlah baris, dan minggu terbaru.",
+          "Mengambil total curah hujan, rata-rata harian, jumlah hari hujan, total catatan, jumlah stasiun aktif, dan minggu GIS terbaru.",
         operationId: "getRainfallSummary",
         parameters: [
           {
             name: "startDate",
             in: "query",
             schema: { type: "string", format: "date", example: "2026-09-01" },
+            description: "Filter tanggal mulai (YYYY-MM-DD).",
           },
           {
             name: "endDate",
             in: "query",
             schema: { type: "string", format: "date", example: "2026-09-30" },
+            description: "Filter tanggal akhir (YYYY-MM-DD).",
           },
           {
             name: "companyCode",
             in: "query",
             schema: { type: "string", example: "PT.THIP" },
+            description: "Filter per perusahaan.",
           },
           {
             name: "estCode",
             in: "query",
             schema: { type: "string", example: "TH1" },
+            description: "Filter per estate.",
           },
           {
             name: "stationId",
             in: "query",
             schema: { type: "string", example: "TH1-001" },
+            description: "Filter per stasiun.",
           },
         ],
         responses: {
           "200": {
-            description: "Statistik ringkasan",
+            description: "Ringkasan statistik berhasil diambil.",
             content: {
               "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    totalRainfall: { type: "number" },
+                    averageDaily: { type: "number" },
+                    rainyDays: { type: "integer" },
+                    totalRecords: { type: "integer" },
+                    stationCount: { type: "integer" },
+                    latestObservedDate: { type: "string", format: "date" },
+                    latestWeekName: { type: "string" },
+                    latestWeekRainfall: { type: "number" },
+                  },
+                },
                 example: {
                   totalRainfall: 4560.5,
                   averageDaily: 8.2,
@@ -782,7 +1067,7 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Kesalahan server" },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
     },
@@ -792,24 +1077,52 @@ export const openApiSpec = {
         tags: ["TMAT"],
         summary: "Daftar semua perangkat TMAT",
         description:
-          "Mengambil daftar perangkat TMAT beserta pembacaan terakhir (tanggal, nilai TMAT, baterai, sinyal).",
+          "Mengambil daftar perangkat sensor TMAT beserta pembacaan terakhir (tanggal, jam, nilai TMAT, baterai, sinyal, dan curah hujan).",
         operationId: "getTmatDevices",
         responses: {
           "200": {
-            description: "Sukses",
+            description: "Daftar perangkat TMAT berhasil diambil.",
             content: {
               "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          id: { type: "string", format: "uuid" },
+                          companyCode: { type: "string" },
+                          deviceId: { type: "string" },
+                          deviceName: { type: "string" },
+                          estate: { type: "string" },
+                          block: { type: "string" },
+                          latitude: { type: "string" },
+                          longitude: { type: "string" },
+                          active: { type: "boolean" },
+                          latestDate: { type: "string", format: "date" },
+                          latestHour: { type: "integer" },
+                          latestTmat: { type: "number" },
+                          latestBattery: { type: "number" },
+                          latestSignal: { type: "number" },
+                          latestCh: { type: "number" },
+                        },
+                      },
+                    },
+                  },
+                },
                 example: {
                   data: [
                     {
-                      id: "uuid-xxx",
+                      id: "uuid-perangkat",
                       companyCode: "PT.THIP",
                       deviceId: "1001",
                       deviceName: "TMAT-TH1-A1",
                       estate: "TH1",
                       block: "A1",
-                      latitude: "-2.123",
-                      longitude: "113.456",
+                      latitude: "-0.31234",
+                      longitude: "103.45678",
                       active: true,
                       firstSeenAt: "2026-01-01T00:00:00Z",
                       lastSeenAt: "2026-09-28T10:00:00Z",
@@ -825,13 +1138,13 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Kesalahan server" },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
       post: {
         tags: ["TMAT"],
         summary: "Tambah perangkat TMAT baru",
-        description: "Mendaftarkan perangkat TMAT baru ke database.",
+        description: "Mendaftarkan perangkat sensor TMAT baru ke database.",
         operationId: "createTmatDevice",
         requestBody: {
           required: true,
@@ -847,23 +1160,14 @@ export const openApiSpec = {
                   "block",
                 ],
                 properties: {
-                  companyCode: {
-                    type: "string",
-                    example: "PT.THIP",
-                  },
+                  companyCode: { type: "string", example: "PT.THIP" },
                   deviceId: { type: "string", example: "1001" },
-                  deviceName: {
-                    type: "string",
-                    example: "TMAT-TH1-A1",
-                  },
+                  deviceName: { type: "string", example: "TMAT-TH1-A1" },
                   estate: { type: "string", example: "TH1" },
                   block: { type: "string", example: "A1" },
-                  latitude: { type: "number", example: -2.123 },
-                  longitude: { type: "number", example: 113.456 },
-                  active: {
-                    type: "boolean",
-                    default: true,
-                  },
+                  latitude: { type: "number", example: -0.31234 },
+                  longitude: { type: "number", example: 103.45678 },
+                  active: { type: "boolean", default: true },
                 },
               },
               example: {
@@ -872,8 +1176,8 @@ export const openApiSpec = {
                 deviceName: "TMAT-TH1-A1",
                 estate: "TH1",
                 block: "A1",
-                latitude: -2.123,
-                longitude: 113.456,
+                latitude: -0.31234,
+                longitude: 103.45678,
                 active: true,
               },
             },
@@ -881,12 +1185,12 @@ export const openApiSpec = {
         },
         responses: {
           "201": {
-            description: "Perangkat sudah ditambahkan",
+            description: "Perangkat sudah ditambahkan.",
             content: {
               "application/json": {
                 example: {
                   data: {
-                    id: "uuid-new",
+                    id: "uuid-perangkat-baru",
                     companyCode: "PT.THIP",
                     deviceId: "1001",
                     deviceName: "TMAT-TH1-A1",
@@ -898,34 +1202,62 @@ export const openApiSpec = {
               },
             },
           },
-          "400": { description: "Isian wajib belum lengkap" },
-          "500": { description: "Kesalahan server" },
+          "400": { description: "Isian wajib perangkat belum lengkap." },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
     },
 
     "/api/tmat/devices/{id}": {
-      get: {
+      put: {
         tags: ["TMAT"],
-        summary: "Detail perangkat TMAT berdasarkan ID",
-        operationId: "getTmatDeviceById",
+        summary: "Perbarui data perangkat TMAT",
+        description:
+          "Memperbarui identitas, estate, blok, koordinat, atau status aktif perangkat TMAT berdasarkan ID unik.",
+        operationId: "updateTmatDevice",
         parameters: [
           {
             name: "id",
             in: "path",
             required: true,
             schema: { type: "string", format: "uuid" },
-            description: "UUID perangkat TMAT",
+            description: "ID unik (UUID) perangkat TMAT.",
           },
         ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  companyCode: { type: "string", example: "PT.THIP" },
+                  deviceId: { type: "string", example: "1001" },
+                  deviceName: { type: "string", example: "TMAT-TH1-A1" },
+                  estate: { type: "string", example: "TH1" },
+                  block: { type: "string", example: "A1" },
+                  latitude: { type: "number", example: -0.31234 },
+                  longitude: { type: "number", example: 103.45678 },
+                  active: { type: "boolean", example: true },
+                },
+              },
+              example: {
+                deviceName: "TMAT-TH1-A1",
+                latitude: -0.31234,
+                longitude: 103.45678,
+                active: true,
+              },
+            },
+          },
+        },
         responses: {
           "200": {
-            description: "Detail perangkat",
+            description: "Data perangkat TMAT sudah diperbarui.",
             content: {
               "application/json": {
                 example: {
                   data: {
-                    id: "uuid-xxx",
+                    id: "uuid-perangkat",
                     companyCode: "PT.THIP",
                     deviceId: "1001",
                     deviceName: "TMAT-TH1-A1",
@@ -937,8 +1269,35 @@ export const openApiSpec = {
               },
             },
           },
-          "404": { description: "Perangkat tidak ditemukan" },
-          "500": { description: "Kesalahan server" },
+          "404": { description: "Perangkat tidak ditemukan." },
+          "500": { description: "Terjadi gangguan pada server." },
+        },
+      },
+      delete: {
+        tags: ["TMAT"],
+        summary: "Hapus perangkat TMAT",
+        description: "Menghapus perangkat TMAT dari database berdasarkan ID unik.",
+        operationId: "deleteTmatDevice",
+        parameters: [
+          {
+            name: "id",
+            in: "path",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+            description: "ID unik (UUID) perangkat TMAT.",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Perangkat sudah dihapus.",
+            content: {
+              "application/json": {
+                example: { message: "Perangkat sudah dihapus." },
+              },
+            },
+          },
+          "404": { description: "Perangkat tidak ditemukan." },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
     },
@@ -948,7 +1307,7 @@ export const openApiSpec = {
         tags: ["TMAT"],
         summary: "Data TMAT per jam untuk satu perangkat",
         description:
-          "Mengambil data pembacaan per jam sensor TMAT untuk satu perangkat beserta statistiknya. Parameter deviceId harus diisi. Bawaannya menampilkan 30 hari terakhir.",
+          "Mengambil data pembacaan per jam sensor TMAT beserta statistik rata-rata, muka air tertinggi, dan terendah. Parameter deviceId wajib diisi. Bawaannya menampilkan 30 hari terakhir.",
         operationId: "getTmatData",
         parameters: [
           {
@@ -956,29 +1315,46 @@ export const openApiSpec = {
             in: "query",
             required: true,
             schema: { type: "string", format: "uuid" },
-            description: "UUID perangkat TMAT (harus diisi)",
+            description: "ID unik (UUID) perangkat TMAT (wajib diisi).",
           },
           {
             name: "startDate",
             in: "query",
             schema: { type: "string", format: "date", example: "2026-09-01" },
-            description: "Tanggal mulai (opsional, bawaan 30 hari terakhir)",
+            description: "Tanggal mulai (opsional, bawaan 30 hari terakhir).",
           },
           {
             name: "endDate",
             in: "query",
             schema: { type: "string", format: "date", example: "2026-09-30" },
-            description: "Tanggal akhir (opsional)",
+            description: "Tanggal akhir (opsional).",
           },
         ],
         responses: {
           "200": {
-            description: "Data TMAT dan statistik",
+            description: "Data pembacaan TMAT dan statistik berhasil diambil.",
             content: {
               "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    device: { type: "object" },
+                    stats: {
+                      type: "object",
+                      properties: {
+                        totalRecords: { type: "integer" },
+                        validRecords: { type: "integer" },
+                        avgTmat: { type: "number" },
+                        maxTmat: { type: "number" },
+                        minTmat: { type: "number" },
+                      },
+                    },
+                    records: { type: "array", items: { type: "object" } },
+                  },
+                },
                 example: {
                   device: {
-                    id: "uuid-xxx",
+                    id: "uuid-perangkat",
                     companyCode: "PT.THIP",
                     deviceId: "1001",
                     deviceName: "TMAT-TH1-A1",
@@ -996,7 +1372,7 @@ export const openApiSpec = {
                   },
                   records: [
                     {
-                      id: "uuid-rec",
+                      id: "uuid-baris",
                       recordDate: "2026-09-28",
                       recordHour: 10,
                       tmatValue: 62.5,
@@ -1009,9 +1385,9 @@ export const openApiSpec = {
               },
             },
           },
-          "400": { description: "Parameter deviceId belum diisi" },
-          "404": { description: "Perangkat tidak ditemukan" },
-          "500": { description: "Kesalahan server" },
+          "400": { description: "Parameter deviceId belum diisi." },
+          "404": { description: "Perangkat tidak ditemukan." },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
     },
@@ -1021,17 +1397,32 @@ export const openApiSpec = {
         tags: ["TMAT"],
         summary: "Status sinkronisasi TMAT",
         description:
-          "Mengambil daftar 10 batch sinkronisasi terbaru dan jumlah total data TMAT di database.",
+          "Mengambil 10 riwayat sinkronisasi TMAT terbaru dan ringkasan jumlah baris data TMAT di database.",
         operationId: "getTmatSyncStatus",
         responses: {
           "200": {
-            description: "Status sinkronisasi TMAT",
+            description: "Status sinkronisasi TMAT berhasil diambil.",
             content: {
               "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: { type: "array", items: { type: "object" } },
+                    summary: {
+                      type: "object",
+                      properties: {
+                        totalHourlyRecords: { type: "integer" },
+                        activeDevicesCount: { type: "integer" },
+                        latestDate: { type: "string", format: "date" },
+                        latestHour: { type: "integer" },
+                      },
+                    },
+                  },
+                },
                 example: {
                   data: [
                     {
-                      id: "uuid-batch",
+                      id: "uuid-riwayat",
                       status: "completed",
                       startedAt: "2026-09-28T08:00:00Z",
                       finishedAt: "2026-09-28T08:15:00Z",
@@ -1048,14 +1439,14 @@ export const openApiSpec = {
               },
             },
           },
-          "500": { description: "Kesalahan server" },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
       post: {
         tags: ["TMAT"],
         summary: "Jalankan sinkronisasi TMAT",
         description:
-          "Memulai sinkronisasi data TMAT dari server sumber.",
+          "Menarik data TMAT per jam dari sumber webservice eksternal secara langsung di server hingga selesai.",
         operationId: "triggerTmatSync",
         requestBody: {
           required: false,
@@ -1068,21 +1459,24 @@ export const openApiSpec = {
                     type: "string",
                     format: "date",
                     example: "2026-09-01",
+                    description: "Tanggal mulai (bawaan awal tahun berjalan).",
                   },
                   endDate: {
                     type: "string",
                     format: "date",
                     example: "2026-09-28",
+                    description: "Tanggal akhir (bawaan hari ini).",
                   },
                   deviceIds: {
                     type: "array",
                     items: { type: "string", format: "uuid" },
-                    description: "Kosongkan untuk menarik semua perangkat",
+                    description: "Kosongkan untuk menarik semua perangkat aktif.",
                   },
                   companyCodes: {
                     type: "array",
                     items: { type: "string" },
                     example: ["PT.THIP"],
+                    description: "Daftar kode perusahaan (opsional).",
                   },
                 },
               },
@@ -1095,29 +1489,85 @@ export const openApiSpec = {
         },
         responses: {
           "200": {
-            description: "Sinkronisasi dimulai",
+            description: "Sinkronisasi TMAT selesai dijalankan.",
             content: {
               "application/json": {
                 example: {
-                  message: "Sinkronisasi TMAT dimulai di background",
-                  batchId: "uuid-batch",
-                  status: "running",
+                  message: "Sinkronisasi TMAT selesai",
+                  batchId: "uuid-riwayat",
+                  status: "completed",
                   deviceCount: 94,
                 },
               },
             },
           },
-          "500": { description: "Kesalahan server" },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
     },
 
     "/api/sync": {
+      get: {
+        tags: ["Sinkronisasi"],
+        summary: "Daftar riwayat sinkronisasi curah hujan",
+        description:
+          "Mengambil 15 riwayat proses sinkronisasi curah hujan terbaru beserta jumlah baris yang masuk.",
+        operationId: "getRainfallSyncHistory",
+        responses: {
+          "200": {
+            description: "Daftar riwayat sinkronisasi berhasil diambil.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    data: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          id: { type: "string", format: "uuid" },
+                          status: { type: "string", example: "completed" },
+                          requestedStartDate: { type: "string", format: "date" },
+                          requestedEndDate: { type: "string", format: "date" },
+                          startedAt: { type: "string", format: "date-time" },
+                          finishedAt: { type: "string", format: "date-time" },
+                          companyCount: { type: "integer" },
+                          successCount: { type: "integer" },
+                          failedCount: { type: "integer" },
+                          totalRows: { type: "integer" },
+                        },
+                      },
+                    },
+                  },
+                },
+                example: {
+                  data: [
+                    {
+                      id: "uuid-riwayat",
+                      status: "completed",
+                      requestedStartDate: "2026-09-01",
+                      requestedEndDate: "2026-09-28",
+                      startedAt: "2026-09-28T08:00:00Z",
+                      finishedAt: "2026-09-28T08:01:12Z",
+                      companyCount: 10,
+                      successCount: 10,
+                      failedCount: 0,
+                      totalRows: 340,
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          "500": { description: "Terjadi gangguan pada server." },
+        },
+      },
       post: {
         tags: ["Sinkronisasi"],
-        summary: "Sinkronisasi data curah hujan",
+        summary: "Jalankan sinkronisasi data curah hujan",
         description:
-          "Menarik data curah hujan dari sumber luar ke database lokal sesuai rentang tanggal dan perusahaan.",
+          "Menarik data curah hujan dari sumber luar ke database lokal sesuai rentang tanggal dan daftar perusahaan.",
         operationId: "syncRainfall",
         requestBody: {
           required: true,
@@ -1131,27 +1581,26 @@ export const openApiSpec = {
                     type: "string",
                     format: "date",
                     example: "2026-09-01",
-                    description: "Tanggal mulai (YYYY-MM-DD)",
+                    description: "Tanggal mulai (YYYY-MM-DD).",
                   },
                   endDate: {
                     type: "string",
                     format: "date",
                     example: "2026-09-28",
-                    description: "Tanggal akhir (YYYY-MM-DD)",
+                    description: "Tanggal akhir (YYYY-MM-DD).",
                   },
                   companyCodes: {
                     type: "array",
                     items: { type: "string" },
                     minItems: 1,
                     example: ["PT.THIP", "PT.RKB"],
-                    description: "Daftar company code yang akan disinkronkan",
+                    description: "Daftar kode perusahaan yang akan disinkronkan.",
                   },
                   arsiran: {
                     type: "integer",
                     default: 7,
                     example: 7,
-                    description:
-                      "Kode arsiran (sumber data eksternal), default 7",
+                    description: "Kode arsiran sumber data eksternal (bawaan 7).",
                   },
                 },
               },
@@ -1166,21 +1615,24 @@ export const openApiSpec = {
         },
         responses: {
           "200": {
-            description: "Sinkronisasi selesai",
+            description: "Sinkronisasi curah hujan selesai.",
             content: {
               "application/json": {
                 example: {
-                  status: "success",
-                  inserted: 340,
-                  updated: 12,
-                  errors: 0,
-                  duration: "4.5s",
+                  message: "Sinkronisasi curah hujan selesai",
+                  batchId: "uuid-riwayat",
+                  status: "completed",
+                  companies: 1,
+                  successfulRequests: 1,
+                  failedRequests: 0,
+                  rowsUpserted: 340,
+                  warnings: [],
                 },
               },
             },
           },
-          "400": { description: "Validasi gagal" },
-          "500": { description: "Kesalahan server" },
+          "400": { description: "Format data atau rentang tanggal tidak sesuai." },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
     },
@@ -1188,9 +1640,9 @@ export const openApiSpec = {
     "/api/sync/{batchId}": {
       get: {
         tags: ["Sinkronisasi"],
-        summary: "Status batch sinkronisasi curah hujan",
+        summary: "Detail proses sinkronisasi curah hujan",
         description:
-          "Memeriksa status dan kemajuan batch sinkronisasi curah hujan berdasarkan ID batch.",
+          "Memeriksa status dan daftar permintaan per perusahaan untuk satu proses sinkronisasi berdasarkan ID.",
         operationId: "getSyncBatchStatus",
         parameters: [
           {
@@ -1198,27 +1650,50 @@ export const openApiSpec = {
             in: "path",
             required: true,
             schema: { type: "string", format: "uuid" },
-            description: "ID batch sinkronisasi",
+            description: "ID unik proses sinkronisasi.",
           },
         ],
         responses: {
           "200": {
-            description: "Status batch",
+            description: "Detail proses sinkronisasi berhasil diambil.",
             content: {
               "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    batch: { type: "object" },
+                    requests: { type: "array", items: { type: "object" } },
+                  },
+                },
                 example: {
-                  id: "uuid-batch",
-                  status: "completed",
-                  startedAt: "2026-09-28T08:00:00Z",
-                  finishedAt: "2026-09-28T08:05:00Z",
-                  inserted: 340,
-                  errors: 0,
+                  batch: {
+                    id: "uuid-riwayat",
+                    requestedStartDate: "2026-09-01",
+                    requestedEndDate: "2026-09-28",
+                    companyCount: 1,
+                    successCount: 1,
+                    failedCount: 0,
+                    status: "completed",
+                    startedAt: "2026-09-28T08:00:00Z",
+                    finishedAt: "2026-09-28T08:01:12Z",
+                  },
+                  requests: [
+                    {
+                      id: "uuid-req",
+                      companyCode: "PT.THIP",
+                      endingDate: "2026-09-28",
+                      arsiran: 7,
+                      status: "completed",
+                      httpStatus: 200,
+                      rowsReceived: 340,
+                    },
+                  ],
                 },
               },
             },
           },
-          "404": { description: "Batch tidak ditemukan" },
-          "500": { description: "Kesalahan server" },
+          "404": { description: "Proses sinkronisasi tidak ditemukan." },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
     },
@@ -1235,31 +1710,40 @@ export const openApiSpec = {
             name: "companyCode",
             in: "query",
             schema: { type: "string", example: "PT.THIP" },
-            description: "Kode perusahaan (default: PT.THIP)",
+            description: "Kode perusahaan (bawaan PT.THIP).",
           },
           {
             name: "weeksCount",
             in: "query",
             schema: { type: "integer", minimum: 4, maximum: 12, default: 4 },
-            description: "Jumlah minggu yang ditampilkan (4-12)",
+            description: "Jumlah minggu yang ditampilkan (4 hingga 12).",
           },
           {
             name: "referenceDate",
             in: "query",
             schema: { type: "string", format: "date", example: "2026-09-28" },
-            description: "Tanggal referensi untuk menentukan minggu",
+            description: "Tanggal acuan untuk menentukan minggu terakhir.",
           },
         ],
         responses: {
           "200": {
-            description: "Data laporan IoT",
+            description: "Data laporan IoT berhasil diambil.",
             content: {
               "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    companyCode: { type: "string" },
+                    weeks: { type: "array", items: { type: "object" } },
+                    blocks: { type: "array", items: { type: "object" } },
+                    companies: { type: "array", items: { type: "object" } },
+                  },
+                },
                 example: {
                   companyCode: "PT.THIP",
                   weeks: [
                     {
-                      id: "uuid-week",
+                      id: "uuid-minggu",
                       startDate: "2026-09-22",
                       endDate: "2026-09-28",
                       weekName: "Sep 2026, W4",
@@ -1269,7 +1753,7 @@ export const openApiSpec = {
                   ],
                   blocks: [
                     {
-                      id: "uuid-block",
+                      id: "uuid-blok",
                       estate: "TH1",
                       block: "A1",
                       statusTanam: "Muda",
@@ -1291,19 +1775,19 @@ export const openApiSpec = {
                     },
                   ],
                   companies: [
-                    { code: "PT.THIP", name: "PT Tanjung Harapan" },
+                    { code: "PT.THIP", name: "PT Tanjung Harapan Inti Permai" },
                   ],
                 },
               },
             },
           },
-          "500": { description: "Kesalahan server" },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
       post: {
         tags: ["Laporan"],
         summary: "Tambah blok ke laporan IoT",
-        description: "Mendaftarkan blok baru ke laporan IoT perusahaan.",
+        description: "Mendaftarkan blok baru ke daftar laporan IoT perusahaan.",
         operationId: "createIotReportBlock",
         requestBody: {
           required: true,
@@ -1330,34 +1814,45 @@ export const openApiSpec = {
                   rainStationId: {
                     type: "string",
                     format: "uuid",
-                    description: "UUID stasiun hujan yang terhubung",
+                    description: "ID unik stasiun hujan yang terhubung.",
                   },
                   tmatDeviceId: {
                     type: "string",
                     format: "uuid",
-                    description: "UUID perangkat TMAT yang terhubung",
+                    description: "ID unik perangkat TMAT yang terhubung.",
                   },
-                  pic: { type: "string", example: "Joni Pambudi" },
+                  pic: { type: "string", example: "Petugas lapangan" },
                   rekomendasi: { type: "string" },
                   targetPlan: { type: "string" },
                   progressLastWeek: { type: "string", example: "50" },
                   progressThisWeek: { type: "string", example: "75" },
                 },
               },
+              example: {
+                companyCode: "PT.THIP",
+                estate: "TH1",
+                block: "A1",
+                wilayah: 1,
+                statusTanam: "Muda",
+                idl: "Sudah",
+                pic: "Petugas lapangan",
+                progressLastWeek: "50",
+                progressThisWeek: "75",
+              },
             },
           },
         },
         responses: {
-          "201": { description: "Blok berhasil ditambahkan" },
-          "400": { description: "Isian wajib belum lengkap" },
-          "500": { description: "Kesalahan server" },
+          "201": { description: "Blok berhasil ditambahkan." },
+          "400": { description: "Kode perusahaan, estate, atau blok belum diisi." },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
       put: {
         tags: ["Laporan"],
         summary: "Simpan perubahan blok laporan IoT",
         description:
-          "Menyimpan perubahan pada satu atau lebih blok laporan IoT sekaligus.",
+          "Menyimpan perubahan pada satu atau beberapa blok laporan IoT sekaligus.",
         operationId: "updateIotReportBlocks",
         requestBody: {
           required: true,
@@ -1374,6 +1869,7 @@ export const openApiSpec = {
                       required: ["id"],
                       properties: {
                         id: { type: "string", format: "uuid" },
+                        wilayah: { type: "integer" },
                         estate: { type: "string" },
                         block: { type: "string" },
                         statusTanam: { type: "string" },
@@ -1390,7 +1886,7 @@ export const openApiSpec = {
               example: {
                 blocks: [
                   {
-                    id: "uuid-block",
+                    id: "uuid-blok",
                     progressThisWeek: "75",
                     statusTanam: "TM",
                   },
@@ -1401,18 +1897,18 @@ export const openApiSpec = {
         },
         responses: {
           "200": {
-            description: "Berhasil disimpan",
+            description: "Perubahan blok sudah disimpan.",
             content: {
               "application/json": {
                 example: {
-                  message: "Berhasil menyimpan perubahan",
+                  message: "Perubahan sudah disimpan.",
                   count: 1,
                 },
               },
             },
           },
-          "400": { description: "Format body tidak valid" },
-          "500": { description: "Kesalahan server" },
+          "400": { description: "Daftar blok tidak sesuai format." },
+          "500": { description: "Terjadi gangguan pada server." },
         },
       },
       delete: {
@@ -1426,21 +1922,82 @@ export const openApiSpec = {
             in: "query",
             required: true,
             schema: { type: "string", format: "uuid" },
-            description: "UUID blok yang akan dihapus",
+            description: "ID unik blok yang akan dihapus.",
           },
         ],
         responses: {
           "200": {
-            description: "Blok berhasil dihapus",
+            description: "Blok sudah dihapus.",
             content: {
               "application/json": {
-                example: { message: "Blok berhasil dihapus" },
+                example: { message: "Blok sudah dihapus." },
               },
             },
           },
-          "400": { description: "Parameter id tidak disertakan" },
-          "404": { description: "Blok tidak ditemukan" },
-          "500": { description: "Kesalahan server" },
+          "400": { description: "Parameter id belum disertakan." },
+          "404": { description: "Blok tidak ditemukan." },
+          "500": { description: "Terjadi gangguan pada server." },
+        },
+      },
+    },
+
+    "/api/system/status": {
+      get: {
+        tags: ["Sistem"],
+        summary: "Status koneksi dan data terbaru",
+        description:
+          "Memeriksa koneksi database serta menampilkan jumlah stasiun ombrometer aktif, perangkat TMAT aktif, dan waktu sinkron terakhir.",
+        operationId: "getSystemStatus",
+        responses: {
+          "200": {
+            description: "Sistem terhubung dan status berhasil diambil.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    database: { type: "string", example: "CONNECTED" },
+                    ombrometer: {
+                      type: "object",
+                      properties: {
+                        activeStations: { type: "integer", example: 34 },
+                        lastSyncAt: { type: "string", format: "date-time" },
+                        lastSyncStatus: { type: "string", example: "completed" },
+                        latestDataDate: { type: "string", format: "date" },
+                      },
+                    },
+                    tmat: {
+                      type: "object",
+                      properties: {
+                        activeDevices: { type: "integer", example: 94 },
+                        lastSyncAt: { type: "string", format: "date-time" },
+                        lastSyncStatus: { type: "string", example: "completed" },
+                        latestDataDate: { type: "string", format: "date" },
+                        latestDataHour: { type: "integer", example: 10 },
+                      },
+                    },
+                  },
+                },
+                example: {
+                  database: "CONNECTED",
+                  ombrometer: {
+                    activeStations: 34,
+                    lastSyncAt: "2026-09-28T08:01:12Z",
+                    lastSyncStatus: "completed",
+                    latestDataDate: "2026-09-28",
+                  },
+                  tmat: {
+                    activeDevices: 94,
+                    lastSyncAt: "2026-09-28T08:15:00Z",
+                    lastSyncStatus: "completed",
+                    latestDataDate: "2026-09-28",
+                    latestDataHour: 10,
+                  },
+                },
+              },
+            },
+          },
+          "500": { description: "Koneksi database gagal." },
         },
       },
     },
