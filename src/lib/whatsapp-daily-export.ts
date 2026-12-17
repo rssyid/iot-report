@@ -40,7 +40,9 @@ export async function renderSvgToPngBlob(
 }
 
 export async function copyChartImageToClipboard(
-  svg: string
+  svg: string,
+  width = 2048,
+  height = 1360
 ): Promise<{ ok: boolean; error?: string }> {
   if (
     typeof navigator === "undefined" ||
@@ -58,7 +60,7 @@ export async function copyChartImageToClipboard(
   try {
     // Pass Promise<Blob> to ClipboardItem to preserve transient user activation
     const item = new ClipboardItem({
-      "image/png": renderSvgToPngBlob(svg),
+      "image/png": renderSvgToPngBlob(svg, width, height),
     });
     await navigator.clipboard.write([item]);
     return { ok: true };
@@ -76,9 +78,11 @@ export async function copyChartImageToClipboard(
 
 export async function downloadChartPng(
   svg: string,
-  filename: string
+  filename: string,
+  width = 2048,
+  height = 1360
 ): Promise<void> {
-  const pngBlob = await renderSvgToPngBlob(svg);
+  const pngBlob = await renderSvgToPngBlob(svg, width, height);
   const url = URL.createObjectURL(pngBlob);
   try {
     const link = document.createElement("a");

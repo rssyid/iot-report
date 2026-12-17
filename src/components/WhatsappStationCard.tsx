@@ -322,13 +322,14 @@ export default function WhatsappStationCard({
   return (
     <>
       <PanelCard
+        noPadding
         title={config.locationLabel}
         subtitle={
           <div className="flex flex-wrap items-center gap-2 mt-1">
             <span className="inline-flex items-center rounded border border-black bg-[#93C5FD] px-1.5 py-0.5 font-mono text-[11px] font-black text-black">
               {config.deviceName}
             </span>
-            <span className="text-xs font-bold text-slate-700">
+            <span className="text-xs font-bold text-slate-700 tabular-nums">
               Maximal:{" "}
               <strong className="font-mono text-black">
                 {liveMaxLine.effectiveValueM.toFixed(2)} m
@@ -350,7 +351,7 @@ export default function WhatsappStationCard({
               </span>
             </span>
             {summary.hasAnyData ? (
-              <span className="text-xs font-bold text-slate-700">
+              <span className="text-xs font-bold text-slate-700 tabular-nums">
                 Min/Max:{" "}
                 <strong className="font-mono text-black">
                   {summary.minValueM?.toFixed(2)} m / {summary.maxValueM?.toFixed(2)} m
@@ -371,9 +372,9 @@ export default function WhatsappStationCard({
           </button>
         }
       >
-        <div className="space-y-4">
-          {/* WhatsApp Action Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-black bg-[#F4F0EA] p-3">
+        <div>
+          {/* Band 1: Canonical WhatsApp Action Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-[#F4F0EA] px-4 py-3">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -431,7 +432,7 @@ export default function WhatsappStationCard({
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-black uppercase">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-black uppercase tabular-nums">
               <span className="rounded border border-black bg-[#86EFAC] px-2 py-0.5 text-black">
                 {summary.sensorCount} Sensor
               </span>
@@ -464,47 +465,51 @@ export default function WhatsappStationCard({
                 : ""}
           </span>
 
-          {feedbackError ? (
-            <InlineAlert
-              variant="error"
-              title="Aksi belum berhasil"
-              message={feedbackError}
-              onDismiss={() => setFeedbackError(null)}
-            />
+          {feedbackError || saveFeedback || dirtyHours.length > 0 ? (
+            <div className="border-t-2 border-black bg-[#FFFDF5] p-3 space-y-2">
+              {feedbackError ? (
+                <InlineAlert
+                  variant="error"
+                  title="Aksi belum berhasil"
+                  message={feedbackError}
+                  onDismiss={() => setFeedbackError(null)}
+                />
+              ) : null}
+
+              {saveFeedback ? (
+                <InlineAlert
+                  variant="success"
+                  message={saveFeedback}
+                  onDismiss={() => setSaveFeedback(null)}
+                />
+              ) : null}
+
+              {dirtyHours.length > 0 ? (
+                <InlineAlert
+                  variant="warning"
+                  title="Ada perubahan data belum disimpan"
+                  message="Grafik sudah menampilkan pratinjau editan Anda. Klik Simpan Editan di tabel 24 jam agar perubahan tersimpan permanen di database."
+                />
+              ) : null}
+            </div>
           ) : null}
 
-          {saveFeedback ? (
-            <InlineAlert
-              variant="success"
-              message={saveFeedback}
-              onDismiss={() => setSaveFeedback(null)}
-            />
-          ) : null}
-
-          {dirtyHours.length > 0 ? (
-            <InlineAlert
-              variant="warning"
-              title="Ada perubahan data belum disimpan"
-              message="Grafik sudah menampilkan pratinjau editan Anda. Klik Simpan Editan di tabel 24 jam agar perubahan tersimpan permanen di database."
-            />
-          ) : null}
-
-          {/* Chart Preview */}
-          <div className="rounded-xl border-2 border-black bg-white p-2 sm:p-4 shadow-[3px_3px_0px_0px_#000]">
+          {/* Band 2: Chart Preview */}
+          <div className="border-t-2 border-black bg-white p-3 sm:p-4">
             <div
-              className="w-full max-w-[900px] mx-auto [&>svg]:w-full [&>svg]:h-auto [&>svg]:block"
+              className="w-full max-w-[920px] mx-auto [&>svg]:w-full [&>svg]:h-auto [&>svg]:block"
               dangerouslySetInnerHTML={{ __html: chartSvg }}
             />
           </div>
 
-          {/* Caption Box */}
-          <div className="rounded-xl border-2 border-black bg-white p-3.5 shadow-[2px_2px_0px_0px_#000] space-y-2">
+          {/* Band 3: Caption Box (no duplicate Copy button) */}
+          <div className="border-t-2 border-black bg-[#FAF8F3] px-4 py-3 space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor={`${idPrefix}-caption`}
                 className="text-[11px] font-black uppercase tracking-wider text-black"
               >
-                Teks Caption WhatsApp
+                Teks Caption WhatsApp (Disalin lewat tombol Copy Text di atas)
               </label>
               {captionText !== defaultCaption ? (
                 <button
@@ -517,35 +522,17 @@ export default function WhatsappStationCard({
                 </button>
               ) : null}
             </div>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <input
-                id={`${idPrefix}-caption`}
-                type="text"
-                value={captionText}
-                onChange={(e) => setCaptionText(e.target.value)}
-                className="flex-1 min-h-[44px] rounded-lg border-2 border-black bg-white px-3 py-2 text-xs sm:text-sm font-bold text-black focus:bg-[#FFF385]"
-              />
-              <button
-                type="button"
-                onClick={handleCopyText}
-                className={`min-h-[44px] shrink-0 inline-flex items-center justify-center gap-1.5 rounded-lg border-2 border-black px-4 py-2 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition ${
-                  textCopyState === "copied"
-                    ? "bg-[#86EFAC]"
-                    : "bg-[#FFE600] hover:bg-[#FFF385]"
-                }`}
-              >
-                {textCopyState === "copied" ? (
-                  <Check className="h-4 w-4 stroke-[3]" aria-hidden="true" />
-                ) : (
-                  <Copy className="h-4 w-4 stroke-[2.5]" aria-hidden="true" />
-                )}
-                <span>{textCopyState === "copied" ? "Tersalin" : "Copy Text"}</span>
-              </button>
-            </div>
+            <input
+              id={`${idPrefix}-caption`}
+              type="text"
+              value={captionText}
+              onChange={(e) => setCaptionText(e.target.value)}
+              className="w-full min-h-[42px] rounded-lg border-2 border-black bg-white px-3 py-2 text-xs sm:text-sm font-bold text-black focus:bg-[#FFF385]"
+            />
           </div>
 
-          {/* Expandable 24-Hour Data Editor */}
-          <div className="rounded-xl border-2 border-black bg-white overflow-hidden shadow-[2px_2px_0px_0px_#000]">
+          {/* Band 4: Expandable 24-Hour Data Editor */}
+          <div className="border-t-2 border-black bg-white">
             <button
               type="button"
               aria-expanded={isEditorOpen}
@@ -573,7 +560,7 @@ export default function WhatsappStationCard({
             {isEditorOpen ? (
               <div className="border-t-2 border-black p-4 space-y-4">
                 <div className="text-xs font-bold text-slate-700">
-                  Isi kolom <strong>Edit Manual (m)</strong> untuk menimpa nilai sensor atau mengisi jam kosong. Kosongkan kolom untuk kembali ke nilai sensor atau interpolasi linear.
+                  Isi kolom <strong>Edit Manual (m)</strong> untuk menimpa nilai sensor atau mengisi jam kosong. Kosongkan kolom untuk kembali ke nilai sensor atau interpolasi.
                 </div>
 
                 {hasInvalidDraft ? (
@@ -590,7 +577,7 @@ export default function WhatsappStationCard({
                         key={halfIdx}
                         className="overflow-x-auto border-2 border-black rounded-lg"
                       >
-                        <table className="w-full text-left text-xs border-collapse">
+                        <table className="w-full text-left text-xs border-collapse tabular-nums">
                           <thead className="bg-[#F4F0EA] border-b-2 border-black text-[11px] font-black uppercase text-black">
                             <tr>
                               <th className="py-2 px-2.5 border-r border-black">Jam</th>

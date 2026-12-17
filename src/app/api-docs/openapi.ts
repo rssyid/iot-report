@@ -2426,5 +2426,140 @@ export const openApiSpec: OpenApiSpec = {
         },
       },
     },
+    "/api/report/whatsapp-daily/wlr": {
+      get: {
+        tags: ["Laporan Harian WhatsApp"],
+        summary: "Muat laporan harian WLP Flow Utama (30 hari)",
+        description:
+          "Mengambil konfigurasi grafik WLP aktif per region, seri elevasi Rambu Air 30 hari, rata-rata curah hujan ombrometer, perbandingan Kemaren vs Hari ini beserta selisih (cm), dan teks WhatsApp siap salin.",
+        operationId: "getWhatsappDailyWlrReport",
+        parameters: [
+          {
+            name: "date",
+            in: "query",
+            required: false,
+            schema: { type: "string", format: "date", example: "2026-12-17" },
+            description: "Tanggal pelaporan WLP (Hari ini) format YYYY-MM-DD.",
+          },
+          {
+            name: "region",
+            in: "query",
+            required: false,
+            schema: { type: "string", example: "region_1" },
+            description: "Kode region laporan.",
+          },
+        ],
+        responses: {
+          "200": { description: "Data laporan WLP berhasil dimuat." },
+          "400": { description: "Format tanggal tidak valid." },
+          "500": { description: "Gagal memuat data laporan WLP." },
+        },
+      },
+    },
+    "/api/report/whatsapp-daily/wlr/sync": {
+      post: {
+        tags: ["Laporan Harian WhatsApp"],
+        summary: "Sinkronisasi data Rambu Air dan Curah Hujan WLR GIS",
+        description:
+          "Autentikasi ke portal WLR GIS menggunakan kredensial GIS, menarik seri elevasi Rambu Air 30 hari serta data curah hujan harian ombrometer, dan menyimpannya ke database tanpa menimpa koreksi manual.",
+        operationId: "syncWhatsappDailyWlrData",
+        requestBody: {
+          required: false,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  date: { type: "string", format: "date", example: "2026-12-17" },
+                  regionCode: { type: "string", example: "region_1" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "Sinkronisasi data WLP selesai." },
+          "400": { description: "Payload tidak valid." },
+          "500": { description: "Gagal menyinkronkan data WLP." },
+        },
+      },
+    },
+    "/api/report/whatsapp-daily/wlr/values": {
+      put: {
+        tags: ["Laporan Harian WhatsApp"],
+        summary: "Simpan atau reset koreksi manual elevasi WLP",
+        description:
+          "Memperbarui atau mereset nilai koreksi manual elevasi Rambu Air (Mdpl) pada tanggal Kemaren atau Hari ini secara per-stasiun.",
+        operationId: "updateWhatsappDailyWlrValues",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["graphKey"],
+                properties: {
+                  graphKey: { type: "string", example: "kut2_kut1" },
+                  reportDate: { type: "string", format: "date", example: "2026-12-17" },
+                  resetAll: { type: "boolean" },
+                  resetDates: { type: "array", items: { type: "string", format: "date" } },
+                  updates: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      required: ["stationId", "recordDate", "manualLevelMdpl"],
+                      properties: {
+                        stationId: { type: "string" },
+                        stationName: { type: "string" },
+                        recordDate: { type: "string", format: "date" },
+                        manualLevelMdpl: { type: "number" },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "Nilai elevasi WLP diperbarui." },
+          "400": { description: "Payload tidak valid." },
+          "404": { description: "Grafik WLP tidak ditemukan." },
+          "500": { description: "Gagal menyimpan koreksi elevasi WLP." },
+        },
+      },
+    },
+    "/api/report/whatsapp-daily/wlr/config": {
+      put: {
+        tags: ["Laporan Harian WhatsApp"],
+        summary: "Simpan konfigurasi outlet notes dan target level WLP",
+        description:
+          "Memperbarui daftar kondisi pintu air/weir/outlet dan target level Mdpl pada grafik WLP.",
+        operationId: "updateWhatsappDailyWlrConfig",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["graphKey"],
+                properties: {
+                  graphKey: { type: "string", example: "kut2_kut1" },
+                  reportDate: { type: "string", format: "date", example: "2026-12-17" },
+                  tmasTarget: { type: "number", example: 5.55 },
+                  outletNotes: { type: "array", items: { type: "string" } },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "Konfigurasi WLP disimpan." },
+          "400": { description: "Payload tidak valid." },
+          "404": { description: "Grafik WLP tidak ditemukan." },
+          "500": { description: "Gagal menyimpan konfigurasi WLP." },
+        },
+      },
+    },
   },
 };

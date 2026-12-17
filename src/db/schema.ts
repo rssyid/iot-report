@@ -403,6 +403,7 @@ export const tmatAccuracySyncBatches = pgTable("tmat_accuracy_sync_batches", {
 export const tmasWaStations = pgTable("tmas_wa_stations", {
   id: uuid("id").defaultRandom().primaryKey(),
   stationKey: varchar("station_key", { length: 50 }).notNull().unique(),
+  regionCode: varchar("region_code", { length: 30 }).notNull().default("region_1"),
   displayOrder: integer("display_order").notNull().default(0),
   locationLabel: text("location_label").notNull(),
   chartTitle: text("chart_title").notNull(),
@@ -478,6 +479,65 @@ export const tmasWaMonthlyOverrides = pgTable(
       table.stationKey,
       table.yearMonth
     ),
+  ]
+);
+
+export const wlrWaGraphs = pgTable("wlr_wa_graphs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  graphKey: varchar("graph_key", { length: 50 }).notNull().unique(),
+  regionCode: varchar("region_code", { length: 30 }).notNull().default("region_1"),
+  displayOrder: integer("display_order").notNull().default(0),
+  wmAreaId: integer("wm_area_id").notNull().default(1),
+  wlrGraphId: integer("wlr_graph_id").notNull(),
+  title: text("title").notNull(),
+  waHeader: text("wa_header").notNull(),
+  yMin: numeric("y_min", { precision: 8, scale: 2 }).notNull(),
+  yMax: numeric("y_max", { precision: 8, scale: 2 }).notNull(),
+  yStep: numeric("y_step", { precision: 8, scale: 2 }).notNull().default("0.20"),
+  tmasTarget: numeric("tmas_target", { precision: 8, scale: 2 }).notNull(),
+  noteText: text("note_text").notNull().default(""),
+  rainEstates: jsonb("rain_estates").$type<string[]>().notNull(),
+  chartStations: jsonb("chart_stations")
+    .$type<Array<{ stationId: string; stationName: string; color: string; displayOrder: number; symbol?: string }>>()
+    .notNull(),
+  waGroups: jsonb("wa_groups")
+    .$type<Array<{ targetLabel: string; targetMdpl: number; stations: Array<{ label: string; stationId: string; stationName: string }> }>>()
+    .notNull(),
+  outletNotes: jsonb("outlet_notes").$type<string[]>().notNull(),
+  active: boolean("active").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const wlrWaDaily = pgTable(
+  "wlr_wa_daily",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    stationId: varchar("station_id", { length: 40 }).notNull(),
+    stationName: varchar("station_name", { length: 80 }).notNull().default(""),
+    recordDate: date("record_date").notNull(),
+    rawLevelMdpl: numeric("raw_level_mdpl", { precision: 8, scale: 4 }),
+    manualLevelMdpl: numeric("manual_level_mdpl", { precision: 8, scale: 4 }),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("wlr_wa_daily_station_date_unique").on(table.stationId, table.recordDate),
+    index("wlr_wa_daily_station_date_idx").on(table.stationId, table.recordDate),
+  ]
+);
+
+export const wlrWaRainfall = pgTable(
+  "wlr_wa_rainfall",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    estCode: varchar("est_code", { length: 20 }).notNull(),
+    recordDate: date("record_date").notNull(),
+    rainMm: numeric("rain_mm", { precision: 8, scale: 2 }).notNull().default("0"),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("wlr_wa_rainfall_est_date_unique").on(table.estCode, table.recordDate),
+    index("wlr_wa_rainfall_est_date_idx").on(table.estCode, table.recordDate),
   ]
 );
 
