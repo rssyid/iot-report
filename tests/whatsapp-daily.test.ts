@@ -5,10 +5,13 @@ import {
   buildWhatsappCaption,
   formatChartLegendDate,
   formatIndonesianDate,
+  formatShortDateHourId,
   getDefaultWhatsappReportDateWib,
   parseDotNetDate,
+  resolveEffectiveMaxLine,
   resolveHourlySeries,
   shiftYmdDate,
+  splitYmdIntoMonthlyChunks,
 } from "../src/lib/whatsapp-daily-engine";
 import { buildWhatsappDailyChartSvg } from "../src/lib/whatsapp-daily-chart";
 
@@ -112,6 +115,8 @@ describe("whatsapp-daily-chart", () => {
     expect(svg.endsWith("</svg>")).toBe(true);
     expect(svg).toContain("Posisi TMAS di POS KPP (Guest House)");
     expect(svg).toContain("2.35");
+    expect(svg).toContain('x1="68.00"');
+    expect(svg).toContain('x2="998.00"');
     expect(svg).toContain("16-Dec");
     expect(svg).toContain("Maximal");
     expect(svg).toContain("00:00");
@@ -120,7 +125,7 @@ describe("whatsapp-daily-chart", () => {
     expect(svg).not.toContain("-0.70");
   });
 
-  it("renders Sungai Guntung SVG with right axis, zero line, and Maximal 2.85", () => {
+  it("renders Sungai Guntung SVG with full-width Maximal 2.85, right axis, and zero line", () => {
     const cfg = DEFAULT_WHATSAPP_STATIONS[1];
     const slots: RawHourSlot[] = Array.from({ length: 24 }, (_, hour) => ({
       hour,
@@ -136,10 +141,20 @@ describe("whatsapp-daily-chart", () => {
 
     expect(svg).toContain("Posisi TMAS di OVERFLOW CENDANA");
     expect(svg).toContain("2.85");
+    expect(svg).toContain('x1="68.00"');
+    expect(svg).toContain('x2="956.00"');
     expect(svg).toContain("-0.70");
     expect(svg).toContain("3.80");
     expect(svg).toContain('stroke="#BFBFBF"');
     expect(svg).not.toContain("\u2014");
+  });
+
+  it("auto-expands yMax when monthly maxLineValue exceeds configured yMax", () => {
+    const cfg = { ...DEFAULT_WHATSAPP_STATIONS[0], maxLineValue: 3.12 };
+    const { points } = resolveHourlySeries([], cfg.maxLineValue);
+    const svg = buildWhatsappDailyChartSvg(cfg, points, "2026-11-30");
+    expect(svg).toContain("3.12");
+    expect(svg).toContain("3.25");
   });
 
   it("renders empty-state message cleanly when no hourly points exist", () => {
@@ -149,3 +164,61 @@ describe("whatsapp-daily-chart", () => {
     expect(svg).toContain("Belum ada data TMAS untuk tanggal ini");
   });
 });
+
+describe("monthly maximal & backfill helpers", () => {
+  it("splits multi-month backfill ranges into exact calendar-month chunks", () => {
+    expect(splitYmdIntoMonthlyChunks("2026-11-01", "2026-12-16")).toEqual([
+      { start: "2026-11-01", end: "2026-11-30" },
+      { start: "2026-12-01", end: "2026-12-16" },
+    ]);
+    expect(splitYmdIntoMonthlyChunks("2026-12-01", "2026-12-16")).toEqual([
+      { start: "2026-12-01", end: "2026-12-16" },
+    ]);
+    expect(splitYmdIntoMonthlyChunks("2026-12-17", "2026-12-16")).toEqual([]);
+  });
+
+  it("resolves MTD auto max, reacts to today edits, and honors manual override", () => {
+    // Auto MTD from earlier in month (2.37) when today max is lower (2.27)
+    expect(
+      resolveEffectiveMaxLine({
+        manualOverrideM: null,
+        autoExcludingTodayM: 2.37,
+        todayMaxM: 2.27,
+        fallbackMaxM: 2.35,
+      })
+    ).toEqual({ effectiveValueM: 2.37, source: "auto_monthly", autoValueM: 2.37 });
+
+    // Auto MTD increases immediately when today's edit exceeds earlier MTD
+    expect(
+      resolveEffectiveMaxLine({
+        manualOverrideM: null,
+        autoExcludingTodayM: 2.37,
+        todayMaxM: 2.48,
+        fallbackMaxM: 2.35,
+      })
+    ).toEqual({ effectiveValueM: 2.48, source: "auto_monthly", autoValueM: 2.48 });
+
+    // Manual override takes precedence over Auto MTD
+    expect(
+      resolveEffectiveMaxLine({
+        manualOverrideM: 2.35,
+        autoExcludingTodayM: 2.48,
+        todayMaxM: 2.27,
+        fallbackMaxM: 2.35,
+      })
+    ).toEqual({ effectiveValueM: 2.35, source: "manual", autoValueM: 2.48 });
+
+    // Fallback when no monthly readings exist
+    expect(
+      resolveEffectiveMaxLine({
+        manualOverrideM: null,
+        autoExcludingTodayM: null,
+        todayMaxM: null,
+        fallbackMaxM: 2.85,
+      })
+    ).toEqual({ effectiveValueM: 2.85, source: "fallback", autoValueM: null });
+
+    expect(formatShortDateHourId("2026-12-12", 17)).toBe("12 Des 17:00");
+  });
+});
+

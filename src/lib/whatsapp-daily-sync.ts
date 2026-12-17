@@ -1,7 +1,8 @@
-import { and, asc, desc, eq, sql as drizzleSql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lte, sql as drizzleSql } from "drizzle-orm";
 import { db } from "../db";
 import {
   tmasWaHourly,
+  tmasWaMonthlyOverrides,
   tmasWaStations,
   tmasWaSyncLogs,
 } from "../db/schema";
@@ -9,6 +10,8 @@ import { hasGisCredentialsConfigured } from "./tmat-accuracy-query";
 import { GisIotSession, loginGisIot } from "./tmat-accuracy-scraper";
 import { ensureWhatsappDailyTables } from "./whatsapp-daily-ddl";
 import {
+  BACKFILL_START_DATE,
+  MonthlyMaxMeta,
   RawHourSlot,
   WhatsappDailyReportResponse,
   WhatsappStationConfig,
@@ -18,9 +21,12 @@ import {
   formatChartLegendDate,
   formatIndonesianDate,
   getDefaultWhatsappReportDateWib,
+  getMonthStartYmd,
+  getYearMonth,
   parseDotNetDate,
+  resolveEffectiveMaxLine,
   resolveHourlySeries,
-  shiftYmdDate,
+  splitYmdIntoMonthlyChunks,
 } from "./whatsapp-daily-engine";
 
 const GIS_IOT_BASE_URL = (
@@ -433,11 +439,16 @@ export async function fetchMonthlyTmasHolykell(
 }
 
 /**
- * Trigger upstream sync, fetch last 7 days of configured stations, and upsert raw_value_m
- * while preserving any existing manual_value_m edits.
+ * Trigger upstream sync, fetch monthly TMAS chunks (auto-backfilling from Nov 2026
+ * when November data is not yet present or mode === "backfill"), and bulk-upsert
+ * raw_value_m while preserving any existing manual_value_m edits.
  */
 export async function syncWhatsappDailyData(
-  reportDate: string
+  reportDate: string,
+  options: {
+    mode?: "month" | "backfill";
+    startDate?: string;
+  } = {}
 ): Promise<WhatsappSyncMeta> {
   await ensureWhatsappDailyTables();
 
@@ -448,87 +459,121 @@ export async function syncWhatsappDailyData(
     .where(eq(tmasWaStations.active, true))
     .orderBy(asc(tmasWaStations.displayOrder));
 
-  const startDate = shiftYmdDate(reportDate, -6);
-  const endDate = reportDate;
+  const defaultYesterday = getDefaultWhatsappReportDateWib();
+  const syncEndDate =
+    options.mode === "backfill" && defaultYesterday > reportDate
+      ? defaultYesterday
+      : reportDate;
 
-  const fetchResults = await Promise.allSettled(
-    stations.map(async (st) => {
-      const rows = await fetchMonthlyTmasHolykell(
-        st.companyCode,
-        st.deviceId,
-        startDate,
-        endDate
-      );
-      return { stationKey: st.stationKey, rows };
-    })
+  let syncStartDate: string;
+  if (options.mode === "backfill") {
+    const requestedStart = options.startDate ?? BACKFILL_START_DATE;
+    syncStartDate = requestedStart <= syncEndDate ? requestedStart : syncEndDate;
+  } else {
+    let hasNovData = true;
+    if (reportDate >= BACKFILL_START_DATE) {
+      const novCheck = await db
+        .select({ id: tmasWaHourly.id })
+        .from(tmasWaHourly)
+        .where(
+          and(
+            gte(tmasWaHourly.recordDate, BACKFILL_START_DATE),
+            lte(tmasWaHourly.recordDate, "2026-11-30")
+          )
+        )
+        .limit(1);
+      hasNovData = novCheck.length > 0;
+    }
+
+    syncStartDate =
+      !hasNovData && reportDate >= BACKFILL_START_DATE
+        ? BACKFILL_START_DATE
+        : getMonthStartYmd(reportDate);
+  }
+
+  const chunks = splitYmdIntoMonthlyChunks(syncStartDate, syncEndDate);
+  const fetchJobs = stations.flatMap((st) =>
+    chunks.map((chunk) => ({ station: st, chunk }))
   );
 
-  const upstreamLastSync = await fetchUpstreamLastSync("PT.THIP");
+  const [fetchResults, upstreamLastSync] = await Promise.all([
+    Promise.allSettled(
+      fetchJobs.map(async (job) => {
+        const rows = await fetchMonthlyTmasHolykell(
+          job.station.companyCode,
+          job.station.deviceId,
+          job.chunk.start,
+          job.chunk.end
+        );
+        return { stationKey: job.station.stationKey, rows };
+      })
+    ),
+    fetchUpstreamLastSync("PT.THIP"),
+  ]);
 
   let rowsUpserted = 0;
   const fetchErrors: string[] = [];
   const now = new Date();
-  const rowsToUpsert: Array<{
-    stationKey: string;
-    recordDate: string;
-    recordHour: number;
-    rawValueM: string | null;
-    battery: string | null;
-    signal: string | null;
-    syncedAt: Date;
-    updatedAt: Date;
-  }> = [];
+  const dedupedRows = new Map<
+    string,
+    {
+      stationKey: string;
+      recordDate: string;
+      recordHour: number;
+      rawValueM: string | null;
+      battery: string | null;
+      signal: string | null;
+      syncedAt: Date;
+      updatedAt: Date;
+    }
+  >();
 
   for (let i = 0; i < fetchResults.length; i++) {
     const res = fetchResults[i];
-    const station = stations[i];
+    const job = fetchJobs[i];
     if (res.status === "rejected") {
       fetchErrors.push(
-        `${station.locationLabel}: ${
+        `${job.station.locationLabel} (${job.chunk.start}..${job.chunk.end}): ${
           res.reason instanceof Error ? res.reason.message : String(res.reason)
         }`
       );
       continue;
     }
 
-    const validRows = res.value.rows.filter(
-      (r) =>
-        typeof r.dateformatted === "string" &&
-        /^\d{4}-\d{2}-\d{2}$/.test(r.dateformatted) &&
-        typeof r.jam === "number" &&
-        Number.isInteger(r.jam) &&
-        r.jam >= 0 &&
-        r.jam <= 23
-    );
-
-    if (validRows.length === 0) continue;
-
-    // Deduplicate by date+hour before bulk batching upsert
-    const dedup = new Map<string, MonthlyTmasRow>();
-    for (const r of validRows) {
-      dedup.set(`${r.dateformatted}|${r.jam}`, r);
-    }
-
-    for (const r of dedup.values()) {
+    for (const r of res.value.rows) {
+      if (
+        typeof r.dateformatted !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(r.dateformatted) ||
+        typeof r.jam !== "number" ||
+        !Number.isInteger(r.jam) ||
+        r.jam < 0 ||
+        r.jam > 23
+      ) {
+        continue;
+      }
       const rawCm = toNullableNum(r.data);
       const rawMeter =
         rawCm !== null ? Number((rawCm / 100).toFixed(4)).toFixed(4) : null;
       const bat = toNullableNum(r.battery);
       const sig = toNullableNum(r.sinyal);
 
-      rowsToUpsert.push({
-        stationKey: res.value.stationKey,
-        recordDate: r.dateformatted!,
-        recordHour: r.jam!,
-        rawValueM: rawMeter,
-        battery: bat !== null ? bat.toFixed(2) : null,
-        signal: sig !== null ? sig.toFixed(2) : null,
-        syncedAt: now,
-        updatedAt: now,
-      });
+      dedupedRows.set(
+        `${res.value.stationKey}|${r.dateformatted}|${r.jam}`,
+        {
+          stationKey: res.value.stationKey,
+          recordDate: r.dateformatted,
+          recordHour: r.jam,
+          rawValueM: rawMeter,
+          battery: bat !== null ? bat.toFixed(2) : null,
+          signal: sig !== null ? sig.toFixed(2) : null,
+          syncedAt: now,
+          updatedAt: now,
+        }
+      );
     }
   }
 
+  const rowsToUpsert = Array.from(dedupedRows.values());
   for (let i = 0; i < rowsToUpsert.length; i += UPSERT_CHUNK_SIZE) {
     const slice = rowsToUpsert.slice(i, i + UPSERT_CHUNK_SIZE);
     await db
@@ -555,7 +600,7 @@ export async function syncWhatsappDailyData(
     .filter(Boolean)
     .join(" | ");
   const status =
-    fetchErrors.length === stations.length && stations.length > 0
+    fetchJobs.length > 0 && fetchErrors.length === fetchJobs.length
       ? "failed"
       : fetchErrors.length > 0 || !upstreamRes.triggered
         ? "partial"
@@ -587,7 +632,8 @@ export async function syncWhatsappDailyData(
 }
 
 /**
- * Load station configs, 24-hour resolved series, and sync metadata for a given YYYY-MM-DD date.
+ * Load station configs, 24-hour resolved series, MTD monthly max metadata,
+ * and sync metadata for a given YYYY-MM-DD date.
  */
 export async function loadWhatsappDailyReport(
   reportDate: string,
@@ -598,49 +644,134 @@ export async function loadWhatsappDailyReport(
 ): Promise<WhatsappDailyReportResponse> {
   await ensureWhatsappDailyTables();
 
-  const [stationRows, hourlyRows, latestLogRows, liveLastSync] = await Promise.all([
-    db
-      .select()
-      .from(tmasWaStations)
-      .where(eq(tmasWaStations.active, true))
-      .orderBy(asc(tmasWaStations.displayOrder)),
-    db
-      .select()
-      .from(tmasWaHourly)
-      .where(eq(tmasWaHourly.recordDate, reportDate)),
-    db
-      .select()
-      .from(tmasWaSyncLogs)
-      .orderBy(desc(tmasWaSyncLogs.createdAt))
-      .limit(1),
-    options.skipLiveLastSync
-      ? Promise.resolve(options.preloadedLastSync ?? null)
-      : fetchUpstreamLastSync("PT.THIP").catch(() => null),
-  ]);
+  const monthStart = getMonthStartYmd(reportDate);
+  const yearMonth = getYearMonth(reportDate);
 
-  const hourlyByStation = new Map<string, RawHourSlot[]>();
-  for (const row of hourlyRows) {
-    const list = hourlyByStation.get(row.stationKey) ?? [];
-    list.push({
-      hour: row.recordHour,
-      rawValueM: toNullableNum(row.rawValueM),
-      manualValueM: toNullableNum(row.manualValueM),
-      battery: toNullableNum(row.battery),
-      signal: toNullableNum(row.signal),
-      syncedAt: row.syncedAt ? row.syncedAt.toISOString() : null,
-      updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,
-    });
-    hourlyByStation.set(row.stationKey, list);
+  const [stationRows, mtdRows, overrideRows, latestLogRows, liveLastSync] =
+    await Promise.all([
+      db
+        .select()
+        .from(tmasWaStations)
+        .where(eq(tmasWaStations.active, true))
+        .orderBy(asc(tmasWaStations.displayOrder)),
+      db
+        .select()
+        .from(tmasWaHourly)
+        .where(
+          and(
+            gte(tmasWaHourly.recordDate, monthStart),
+            lte(tmasWaHourly.recordDate, reportDate)
+          )
+        ),
+      db
+        .select()
+        .from(tmasWaMonthlyOverrides)
+        .where(eq(tmasWaMonthlyOverrides.yearMonth, yearMonth)),
+      db
+        .select()
+        .from(tmasWaSyncLogs)
+        .orderBy(desc(tmasWaSyncLogs.createdAt))
+        .limit(1),
+      options.skipLiveLastSync
+        ? Promise.resolve(options.preloadedLastSync ?? null)
+        : fetchUpstreamLastSync("PT.THIP").catch(() => null),
+    ]);
+
+  const todayByStation = new Map<string, RawHourSlot[]>();
+  const mtdStatsByStation = new Map<
+    string,
+    {
+      maxOverall: { val: number; date: string; hour: number } | null;
+      maxExcludingToday: number | null;
+    }
+  >();
+
+  for (const row of mtdRows) {
+    const rawVal = toNullableNum(row.rawValueM);
+    const manualVal = toNullableNum(row.manualValueM);
+    const effective = manualVal ?? rawVal;
+
+    if (row.recordDate === reportDate) {
+      const list = todayByStation.get(row.stationKey) ?? [];
+      list.push({
+        hour: row.recordHour,
+        rawValueM: rawVal,
+        manualValueM: manualVal,
+        battery: toNullableNum(row.battery),
+        signal: toNullableNum(row.signal),
+        syncedAt: row.syncedAt ? row.syncedAt.toISOString() : null,
+        updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,
+      });
+      todayByStation.set(row.stationKey, list);
+    }
+
+    if (effective !== null && Number.isFinite(effective)) {
+      const cur = mtdStatsByStation.get(row.stationKey) ?? {
+        maxOverall: null,
+        maxExcludingToday: null,
+      };
+      if (!cur.maxOverall || effective > cur.maxOverall.val) {
+        cur.maxOverall = {
+          val: effective,
+          date: row.recordDate,
+          hour: row.recordHour,
+        };
+      }
+      if (
+        row.recordDate < reportDate &&
+        (cur.maxExcludingToday === null || effective > cur.maxExcludingToday)
+      ) {
+        cur.maxExcludingToday = effective;
+      }
+      mtdStatsByStation.set(row.stationKey, cur);
+    }
+  }
+
+  const overrideByStation = new Map<string, number>();
+  for (const ov of overrideRows) {
+    const num = toNullableNum(ov.maxLineValue);
+    if (num !== null) {
+      overrideByStation.set(ov.stationKey, num);
+    }
   }
 
   const stations: WhatsappStationReport[] = stationRows.map((stRow) => {
     const config = mapStationConfig(stRow);
-    const slots = hourlyByStation.get(config.stationKey) ?? [];
-    const resolved = resolveHourlySeries(slots, config.maxLineValue);
+    const slots = todayByStation.get(config.stationKey) ?? [];
+    const mtdStats = mtdStatsByStation.get(config.stationKey);
+    const manualOverrideM = overrideByStation.get(config.stationKey) ?? null;
+
+    const prelimResolved = resolveHourlySeries(slots);
+    const resolvedMaxLine = resolveEffectiveMaxLine({
+      manualOverrideM,
+      autoExcludingTodayM: mtdStats?.maxExcludingToday ?? null,
+      todayMaxM: prelimResolved.summary.maxValueM,
+      fallbackMaxM: config.maxLineValue,
+    });
+
+    const exceedsMaxLine =
+      prelimResolved.summary.maxValueM !== null &&
+      prelimResolved.summary.maxValueM > resolvedMaxLine.effectiveValueM;
+
+    const monthlyMax: MonthlyMaxMeta = {
+      yearMonth,
+      effectiveValueM: resolvedMaxLine.effectiveValueM,
+      source: resolvedMaxLine.source,
+      autoValueM: resolvedMaxLine.autoValueM,
+      autoOccurredDate: mtdStats?.maxOverall?.date ?? null,
+      autoOccurredHour: mtdStats?.maxOverall?.hour ?? null,
+      autoExcludingReportDateM: mtdStats?.maxExcludingToday ?? null,
+      manualOverrideM,
+    };
+
     return {
       config,
-      points: resolved.points,
-      summary: resolved.summary,
+      points: prelimResolved.points,
+      summary: {
+        ...prelimResolved.summary,
+        exceedsMaxLine,
+      },
+      monthlyMax,
       caption: buildWhatsappCaption(
         config.captionTemplate,
         config.locationLabel,

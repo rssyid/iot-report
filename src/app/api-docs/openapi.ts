@@ -2248,6 +2248,8 @@ export const openApiSpec: OpenApiSpec = {
                 type: "object",
                 properties: {
                   date: { type: "string", format: "date", example: "2026-12-16" },
+                  mode: { type: "string", enum: ["month", "backfill"], default: "month" },
+                  startDate: { type: "string", format: "date", example: "2026-11-01" },
                 },
               },
             },
@@ -2342,6 +2344,9 @@ export const openApiSpec: OpenApiSpec = {
                   bandMin: { type: "number" },
                   bandMax: { type: "number" },
                   captionTemplate: { type: "string" },
+                  yearMonth: { type: "string", example: "2026-12" },
+                  maxLineMode: { type: "string", enum: ["auto", "manual"] },
+                  date: { type: "string", format: "date", example: "2026-12-16" },
                 },
               },
             },

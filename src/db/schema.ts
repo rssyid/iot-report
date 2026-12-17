@@ -462,6 +462,26 @@ export const tmasWaSyncLogs = pgTable("tmas_wa_sync_logs", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const tmasWaMonthlyOverrides = pgTable(
+  "tmas_wa_monthly_overrides",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    stationKey: varchar("station_key", { length: 50 })
+      .notNull()
+      .references(() => tmasWaStations.stationKey, { onDelete: "cascade" }),
+    yearMonth: varchar("year_month", { length: 7 }).notNull(),
+    maxLineValue: numeric("max_line_value", { precision: 8, scale: 2 }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("tmas_wa_monthly_overrides_station_ym_unique").on(
+      table.stationKey,
+      table.yearMonth
+    ),
+  ]
+);
+
+
 
 
 

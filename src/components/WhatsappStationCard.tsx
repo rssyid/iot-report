@@ -18,10 +18,13 @@ import InlineAlert from "@/components/ui/InlineAlert";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import {
   HourValueSource,
+  MonthlyMaxMeta,
   RawHourSlot,
   WhatsappStationConfig,
   WhatsappStationReport,
   buildWhatsappCaption,
+  formatShortDateHourId,
+  resolveEffectiveMaxLine,
   resolveHourlySeries,
 } from "@/lib/whatsapp-daily-engine";
 import { buildWhatsappDailyChartSvg } from "@/lib/whatsapp-daily-chart";
@@ -34,7 +37,10 @@ import {
 interface WhatsappStationCardProps {
   station: WhatsappStationReport;
   reportDate: string;
-  onOpenSettings: (config: WhatsappStationConfig) => void;
+  onOpenSettings: (
+    config: WhatsappStationConfig,
+    monthlyMax: MonthlyMaxMeta
+  ) => void;
   onReportUpdated: (
     updatedReport: import("@/lib/whatsapp-daily-engine").WhatsappDailyReportResponse
   ) => void;
@@ -158,13 +164,33 @@ export default function WhatsappStationCard({
         updatedAt: pt.updatedAt,
       };
     });
-    return resolveHourlySeries(slots, config.maxLineValue);
-  }, [points, draftManuals, config.maxLineValue]);
+    return resolveHourlySeries(slots);
+  }, [points, draftManuals]);
+
+  const liveMaxLine = useMemo(
+    () =>
+      resolveEffectiveMaxLine({
+        manualOverrideM: station.monthlyMax.manualOverrideM,
+        autoExcludingTodayM: station.monthlyMax.autoExcludingReportDateM,
+        todayMaxM: previewResolved.summary.maxValueM,
+        fallbackMaxM: config.maxLineValue,
+      }),
+    [
+      station.monthlyMax.manualOverrideM,
+      station.monthlyMax.autoExcludingReportDateM,
+      previewResolved.summary.maxValueM,
+      config.maxLineValue,
+    ]
+  );
 
   const chartSvg = useMemo(
     () =>
-      buildWhatsappDailyChartSvg(config, previewResolved.points, reportDate),
-    [config, previewResolved.points, reportDate]
+      buildWhatsappDailyChartSvg(
+        { ...config, maxLineValue: liveMaxLine.effectiveValueM },
+        previewResolved.points,
+        reportDate
+      ),
+    [config, liveMaxLine.effectiveValueM, previewResolved.points, reportDate]
   );
 
   const handleCopyImage = async () => {
@@ -296,7 +322,25 @@ export default function WhatsappStationCard({
               {config.deviceName}
             </span>
             <span className="text-xs font-bold text-slate-700">
-              Maximal: <strong className="font-mono text-black">{config.maxLineValue.toFixed(2)} m</strong>
+              Maximal:{" "}
+              <strong className="font-mono text-black">
+                {liveMaxLine.effectiveValueM.toFixed(2)} m
+              </strong>{" "}
+              <span className="text-[11px]">
+                {liveMaxLine.source === "manual"
+                  ? "(Edit manual)"
+                  : liveMaxLine.source === "auto_monthly"
+                    ? (() => {
+                        const when = formatShortDateHourId(
+                          station.monthlyMax.autoOccurredDate,
+                          station.monthlyMax.autoOccurredHour
+                        );
+                        return when
+                          ? `(Otomatis bulan ini, ${when})`
+                          : "(Otomatis bulan ini)";
+                      })()
+                    : "(Default)"}
+              </span>
             </span>
             {summary.hasAnyData ? (
               <span className="text-xs font-bold text-slate-700">
@@ -312,7 +356,7 @@ export default function WhatsappStationCard({
         actions={
           <button
             type="button"
-            onClick={() => onOpenSettings(config)}
+            onClick={() => onOpenSettings(config, station.monthlyMax)}
             className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border-2 border-black bg-white hover:bg-[#FFE600] px-3 py-2 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition"
           >
             <Sliders className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />

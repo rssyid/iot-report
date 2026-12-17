@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Database,
   MessageSquare,
   RefreshCw,
 } from "lucide-react";
@@ -15,6 +16,8 @@ import InlineAlert from "@/components/ui/InlineAlert";
 import WhatsappStationCard from "@/components/WhatsappStationCard";
 import WhatsappChartConfigModal from "@/components/WhatsappChartConfigModal";
 import {
+  BACKFILL_START_DATE,
+  MonthlyMaxMeta,
   WhatsappDailyReportResponse,
   WhatsappStationConfig,
   formatIndonesianDate,
@@ -34,14 +37,19 @@ export default function WhatsappDailyReportPage() {
   const [report, setReport] = useState<WhatsappDailyReportResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [syncModeActive, setSyncModeActive] = useState<"month" | "backfill" | null>(
+    null
+  );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<{
     variant: "success" | "warning" | "error";
     text: string;
   } | null>(null);
 
-  const [editingConfig, setEditingConfig] =
-    useState<WhatsappStationConfig | null>(null);
+  const [editingTarget, setEditingTarget] = useState<{
+    config: WhatsappStationConfig;
+    monthlyMax: MonthlyMaxMeta;
+  } | null>(null);
 
   const fetchReport = useCallback(async (targetDate: string) => {
     setIsLoading(true);
@@ -73,16 +81,21 @@ export default function WhatsappDailyReportPage() {
     void fetchReport(reportDate);
   }, [fetchReport, reportDate]);
 
-  const handleSyncAndLoad = async () => {
+  const handleSyncAndLoad = async (mode: "month" | "backfill" = "month") => {
     if (isSyncing) return;
     setIsSyncing(true);
+    setSyncModeActive(mode);
     setErrorMsg(null);
     setSyncNotice(null);
     try {
+      const payload =
+        mode === "backfill"
+          ? { date: reportDate, mode: "backfill", startDate: BACKFILL_START_DATE }
+          : { date: reportDate, mode: "month" };
       const res = await fetch("/api/report/whatsapp-daily/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date: reportDate }),
+        body: JSON.stringify(payload),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -96,15 +109,16 @@ export default function WhatsappDailyReportPage() {
       }
 
       const syncInfo = json.sync;
+      const prefix = mode === "backfill" ? "Backfill sejak Nov 2026" : "Sinkronisasi";
       if (syncInfo?.warningMessage) {
         setSyncNotice({
           variant: "warning",
-          text: `${syncInfo.rowsUpserted ?? 0} baris ditarik. Catatan: ${syncInfo.warningMessage}`,
+          text: `${prefix}: ${syncInfo.rowsUpserted ?? 0} baris ditarik. Catatan: ${syncInfo.warningMessage}`,
         });
       } else {
         setSyncNotice({
           variant: "success",
-          text: `Sinkronisasi selesai (${syncInfo?.rowsUpserted ?? 0} baris diperbarui, upstream sync: ${
+          text: `${prefix} selesai (${syncInfo?.rowsUpserted ?? 0} baris diperbarui, upstream sync: ${
             syncInfo?.upstreamSyncTriggered ? "terpicu" : "dilewati"
           }).`,
         });
@@ -119,6 +133,7 @@ export default function WhatsappDailyReportPage() {
       }
     } finally {
       setIsSyncing(false);
+      setSyncModeActive(null);
     }
   };
 
@@ -128,7 +143,14 @@ export default function WhatsappDailyReportPage() {
     setReportDate(nextDate);
   };
 
-  const handleConfigSaved = (updated: WhatsappStationConfig) => {
+  const handleConfigSaved = (
+    updated: WhatsappStationConfig,
+    updatedReport?: WhatsappDailyReportResponse
+  ) => {
+    if (updatedReport) {
+      setReport(updatedReport);
+      return;
+    }
     setReport((prev) => {
       if (!prev) return prev;
       return {
@@ -204,17 +226,45 @@ export default function WhatsappDailyReportPage() {
 
             <button
               type="button"
-              onClick={handleSyncAndLoad}
+              onClick={() => void handleSyncAndLoad("backfill")}
+              disabled={isSyncing}
+              title="Unduh semua data TMAS mulai 1 November 2026 sampai kemarin"
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border-2 border-black bg-white hover:bg-[#FFE600] px-3.5 py-2 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none disabled:opacity-50 transition"
+            >
+              <Database
+                className={`h-4 w-4 stroke-[2.5] ${
+                  isSyncing && syncModeActive === "backfill"
+                    ? "animate-pulse motion-reduce:animate-none"
+                    : ""
+                }`}
+                aria-hidden="true"
+              />
+              <span>
+                {isSyncing && syncModeActive === "backfill"
+                  ? "Mengunduh Nov..."
+                  : "Backfill Nov 2026"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleSyncAndLoad("month")}
               disabled={isSyncing}
               className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#00E599] px-4 py-2 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:translate-x-[-1px] hover:translate-y-[-1px] hover:shadow-[4px_4px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none disabled:opacity-50 transition"
             >
               <RefreshCw
                 className={`h-4 w-4 stroke-[2.5] ${
-                  isSyncing ? "animate-spin motion-reduce:animate-none" : ""
+                  isSyncing && syncModeActive === "month"
+                    ? "animate-spin motion-reduce:animate-none"
+                    : ""
                 }`}
                 aria-hidden="true"
               />
-              <span>{isSyncing ? "Menyinkronkan..." : "Sync & Muat Data"}</span>
+              <span>
+                {isSyncing && syncModeActive === "month"
+                  ? "Menyinkronkan..."
+                  : "Sync & Muat Data"}
+              </span>
             </button>
           </div>
         }
@@ -319,7 +369,7 @@ export default function WhatsappDailyReportPage() {
               </p>
               <button
                 type="button"
-                onClick={handleSyncAndLoad}
+                onClick={() => void handleSyncAndLoad("month")}
                 disabled={isSyncing}
                 className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border-2 border-black bg-[#00E599] px-4 py-2.5 text-xs font-black uppercase text-black shadow-[3px_3px_0px_0px_#000] hover:translate-x-[-1px] hover:translate-y-[-1px] hover:shadow-[4px_4px_0px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none disabled:opacity-50 transition"
               >
@@ -345,7 +395,9 @@ export default function WhatsappDailyReportPage() {
                 key={st.config.stationKey}
                 station={st}
                 reportDate={report.reportDate}
-                onOpenSettings={(cfg) => setEditingConfig(cfg)}
+                onOpenSettings={(cfg, monthlyMax) =>
+                  setEditingTarget({ config: cfg, monthlyMax })
+                }
                 onReportUpdated={(updated) => setReport(updated)}
               />
             ))}
@@ -354,9 +406,11 @@ export default function WhatsappDailyReportPage() {
       </main>
 
       <WhatsappChartConfigModal
-        isOpen={editingConfig !== null}
-        station={editingConfig}
-        onClose={() => setEditingConfig(null)}
+        isOpen={editingTarget !== null}
+        station={editingTarget?.config ?? null}
+        monthlyMax={editingTarget?.monthlyMax ?? null}
+        reportDate={reportDate}
+        onClose={() => setEditingTarget(null)}
         onSaved={handleConfigSaved}
       />
     </div>

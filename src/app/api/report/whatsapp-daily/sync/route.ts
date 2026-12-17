@@ -20,6 +20,12 @@ const syncRequestSchema = z.object({
     .trim()
     .refine(isValidYmd, "Format tanggal tidak valid. Gunakan pola YYYY-MM-DD.")
     .optional(),
+  mode: z.enum(["month", "backfill"]).optional(),
+  startDate: z
+    .string()
+    .trim()
+    .refine(isValidYmd, "Format startDate tidak valid. Gunakan pola YYYY-MM-DD.")
+    .optional(),
 });
 
 export async function POST(req: Request) {
@@ -28,7 +34,10 @@ export async function POST(req: Request) {
     const body = syncRequestSchema.parse(rawBody);
     const reportDate = body.date ?? getDefaultWhatsappReportDateWib();
 
-    const sync = await syncWhatsappDailyData(reportDate);
+    const sync = await syncWhatsappDailyData(reportDate, {
+      mode: body.mode,
+      startDate: body.startDate,
+    });
     const report = await loadWhatsappDailyReport(reportDate, {
       skipLiveLastSync: true,
       preloadedLastSync: sync.upstreamLastSyncAt

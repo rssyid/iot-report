@@ -56,10 +56,24 @@ export interface ResolvedSeriesSummary {
   exceedsMaxLine: boolean;
 }
 
+export type MaxLineSource = "auto_monthly" | "manual" | "fallback";
+
+export interface MonthlyMaxMeta {
+  yearMonth: string;
+  effectiveValueM: number;
+  source: MaxLineSource;
+  autoValueM: number | null;
+  autoOccurredDate: string | null;
+  autoOccurredHour: number | null;
+  autoExcludingReportDateM: number | null;
+  manualOverrideM: number | null;
+}
+
 export interface WhatsappStationReport {
   config: WhatsappStationConfig;
   points: ResolvedHourPoint[];
   summary: ResolvedSeriesSummary;
+  monthlyMax: MonthlyMaxMeta;
   caption: string;
 }
 
@@ -154,6 +168,22 @@ const EN_SHORT_MONTHS = [
   "Dec",
 ];
 
+const ID_SHORT_MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "Mei",
+  "Jun",
+  "Jul",
+  "Agu",
+  "Sep",
+  "Okt",
+  "Nov",
+  "Des",
+];
+
+export const BACKFILL_START_DATE = "2026-11-01";
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -231,6 +261,133 @@ export function buildWhatsappCaption(
   return safeTemplate
     .replace(/\{location\}/gi, locationLabel)
     .replace(/\{date\}/gi, formattedDate);
+}
+
+/**
+ * Return the first day of the month ("YYYY-MM-01") for a valid YYYY-MM-DD date.
+ */
+export function getMonthStartYmd(ymd: string): string {
+  if (!isValidYmd(ymd)) {
+    throw new Error(`Tanggal tidak valid: ${ymd}`);
+  }
+  return `${ymd.slice(0, 7)}-01`;
+}
+
+/**
+ * Return "YYYY-MM" for a YYYY-MM-DD date.
+ */
+export function getYearMonth(ymd: string): string {
+  if (!isValidYmd(ymd)) {
+    throw new Error(`Tanggal tidak valid: ${ymd}`);
+  }
+  return ymd.slice(0, 7);
+}
+
+/**
+ * Split an inclusive [startYmd, endYmd] range into calendar-month chunks.
+ */
+export function splitYmdIntoMonthlyChunks(
+  startYmd: string,
+  endYmd: string
+): Array<{ start: string; end: string }> {
+  if (!isValidYmd(startYmd) || !isValidYmd(endYmd) || startYmd > endYmd) {
+    return [];
+  }
+  const chunks: Array<{ start: string; end: string }> = [];
+  let [curY, curM, curD] = startYmd.split("-").map(Number);
+  const [endY, endM, endD] = endYmd.split("-").map(Number);
+
+  while (curY < endY || (curY === endY && curM <= endM)) {
+    const startStr = `${curY}-${String(curM).padStart(2, "0")}-${String(
+      curD
+    ).padStart(2, "0")}`;
+    const isEndMonth = curY === endY && curM === endM;
+    const lastDayOfMonth = new Date(Date.UTC(curY, curM, 0)).getUTCDate();
+    const chunkEndDay = isEndMonth ? endD : lastDayOfMonth;
+    const endStr = `${curY}-${String(curM).padStart(2, "0")}-${String(
+      chunkEndDay
+    ).padStart(2, "0")}`;
+    chunks.push({ start: startStr, end: endStr });
+
+    if (curM === 12) {
+      curY += 1;
+      curM = 1;
+    } else {
+      curM += 1;
+    }
+    curD = 1;
+  }
+
+  return chunks;
+}
+
+/**
+ * Resolve effective Maximal reference line:
+ * manual override (for YYYY-MM) -> MTD auto monthly max -> station fallback default.
+ */
+export function resolveEffectiveMaxLine(params: {
+  manualOverrideM: number | null;
+  autoExcludingTodayM: number | null;
+  todayMaxM: number | null;
+  fallbackMaxM: number;
+}): { effectiveValueM: number; source: MaxLineSource; autoValueM: number | null } {
+  const candidates: number[] = [];
+  if (
+    params.autoExcludingTodayM !== null &&
+    Number.isFinite(params.autoExcludingTodayM)
+  ) {
+    candidates.push(params.autoExcludingTodayM);
+  }
+  if (params.todayMaxM !== null && Number.isFinite(params.todayMaxM)) {
+    candidates.push(params.todayMaxM);
+  }
+
+  const autoValueM =
+    candidates.length > 0
+      ? Number(Math.max(...candidates).toFixed(2))
+      : null;
+
+  if (
+    params.manualOverrideM !== null &&
+    Number.isFinite(params.manualOverrideM)
+  ) {
+    return {
+      effectiveValueM: Number(params.manualOverrideM.toFixed(2)),
+      source: "manual",
+      autoValueM,
+    };
+  }
+
+  if (autoValueM !== null) {
+    return {
+      effectiveValueM: autoValueM,
+      source: "auto_monthly",
+      autoValueM,
+    };
+  }
+
+  return {
+    effectiveValueM: Number(params.fallbackMaxM.toFixed(2)),
+    source: "fallback",
+    autoValueM: null,
+  };
+}
+
+/**
+ * Format short Indonesian date + hour for Maximal badge, e.g. "12 Des 17:00".
+ */
+export function formatShortDateHourId(
+  ymd: string | null,
+  hour: number | null
+): string | null {
+  if (!ymd || !isValidYmd(ymd)) return null;
+  const [, m, d] = ymd.split("-").map(Number);
+  const mon = ID_SHORT_MONTHS[m - 1] ?? "";
+  const hourStr =
+    hour !== null && Number.isInteger(hour) && hour >= 0 && hour <= 23
+      ? ` ${String(hour).padStart(2, "0")}:00`
+      : "";
+  return `${d} ${mon}${hourStr}`;
 }
 
 /**

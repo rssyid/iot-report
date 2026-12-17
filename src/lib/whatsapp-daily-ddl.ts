@@ -8,9 +8,10 @@ async function checkAllTablesExist(): Promise<boolean> {
     SELECT
       to_regclass('public.tmas_wa_stations') AS s,
       to_regclass('public.tmas_wa_hourly') AS h,
-      to_regclass('public.tmas_wa_sync_logs') AS l
+      to_regclass('public.tmas_wa_sync_logs') AS l,
+      to_regclass('public.tmas_wa_monthly_overrides') AS o
   `;
-  return Boolean(row?.s && row?.h && row?.l);
+  return Boolean(row?.s && row?.h && row?.l && row?.o);
 }
 
 async function seedDefaultStations(): Promise<void> {
@@ -140,6 +141,17 @@ async function runDdlStatements(): Promise<void> {
         status VARCHAR(20) NOT NULL DEFAULT 'completed',
         warning_message TEXT,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS tmas_wa_monthly_overrides (
+        id BIGSERIAL PRIMARY KEY,
+        station_key VARCHAR(50) NOT NULL REFERENCES tmas_wa_stations(station_key) ON DELETE CASCADE,
+        year_month VARCHAR(7) NOT NULL,
+        max_line_value NUMERIC(8, 2) NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        CONSTRAINT tmas_wa_monthly_overrides_station_ym_unique UNIQUE (station_key, year_month)
       )
     `;
 

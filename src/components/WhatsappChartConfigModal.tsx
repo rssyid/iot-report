@@ -4,18 +4,31 @@ import React, { useEffect, useId, useState } from "react";
 import { Loader2, Save, Sliders } from "lucide-react";
 import NeoModal from "@/components/ui/NeoModal";
 import InlineAlert from "@/components/ui/InlineAlert";
-import { WhatsappStationConfig } from "@/lib/whatsapp-daily-engine";
+import {
+  MonthlyMaxMeta,
+  WhatsappDailyReportResponse,
+  WhatsappStationConfig,
+  formatShortDateHourId,
+  getYearMonth,
+} from "@/lib/whatsapp-daily-engine";
 
 interface WhatsappChartConfigModalProps {
   isOpen: boolean;
   station: WhatsappStationConfig | null;
+  monthlyMax: MonthlyMaxMeta | null;
+  reportDate: string;
   onClose: () => void;
-  onSaved: (updated: WhatsappStationConfig) => void;
+  onSaved: (
+    updated: WhatsappStationConfig,
+    updatedReport?: WhatsappDailyReportResponse
+  ) => void;
 }
 
 export default function WhatsappChartConfigModal({
   isOpen,
   station,
+  monthlyMax,
+  reportDate,
   onClose,
   onSaved,
 }: WhatsappChartConfigModalProps) {
@@ -23,6 +36,7 @@ export default function WhatsappChartConfigModal({
   const [locationLabel, setLocationLabel] = useState("");
   const [chartTitle, setChartTitle] = useState("");
   const [captionTemplate, setCaptionTemplate] = useState("");
+  const [maxLineMode, setMaxLineMode] = useState<"auto" | "manual">("auto");
   const [maxLineValue, setMaxLineValue] = useState("2.35");
   const [bandMin, setBandMin] = useState("2.00");
   const [bandMax, setBandMax] = useState("2.10");
@@ -39,7 +53,12 @@ export default function WhatsappChartConfigModal({
     setLocationLabel(station.locationLabel);
     setChartTitle(station.chartTitle);
     setCaptionTemplate(station.captionTemplate);
-    setMaxLineValue(station.maxLineValue.toFixed(2));
+    const initialMode: "auto" | "manual" =
+      monthlyMax?.source === "manual" ? "manual" : "auto";
+    setMaxLineMode(initialMode);
+    const initialMaxVal =
+      monthlyMax?.effectiveValueM ?? station.maxLineValue;
+    setMaxLineValue(initialMaxVal.toFixed(2));
     setBandMin(station.bandMin.toFixed(2));
     setBandMax(station.bandMax.toFixed(2));
     setYMin(station.yMin.toFixed(2));
@@ -48,7 +67,7 @@ export default function WhatsappChartConfigModal({
     setShowRightAxis(station.showRightAxis);
     setShowZeroLine(station.showZeroLine);
     setErrorMsg(null);
-  }, [station, isOpen]);
+  }, [station, monthlyMax, isOpen]);
 
   if (!station) return null;
 
@@ -114,9 +133,15 @@ export default function WhatsappChartConfigModal({
           yStep: parsedYStep,
           showRightAxis,
           showZeroLine,
-          maxLineValue: parsedMaxLine,
+          maxLineValue:
+            maxLineMode === "auto" && monthlyMax?.autoValueM !== null && monthlyMax?.autoValueM !== undefined
+              ? monthlyMax.autoValueM
+              : parsedMaxLine,
           bandMin: parsedBandMin,
           bandMax: parsedBandMax,
+          yearMonth: getYearMonth(reportDate),
+          maxLineMode,
+          date: reportDate,
         }),
       });
 
@@ -125,7 +150,10 @@ export default function WhatsappChartConfigModal({
         throw new Error(json?.error || "Gagal menyimpan pengaturan grafik.");
       }
 
-      onSaved(json.station as WhatsappStationConfig);
+      onSaved(
+        json.station as WhatsappStationConfig,
+        json.report as WhatsappDailyReportResponse | undefined
+      );
       onClose();
     } catch (err) {
       setErrorMsg(
@@ -205,7 +233,83 @@ export default function WhatsappChartConfigModal({
             />
           </div>
 
-          <div>
+          <div className="sm:col-span-2 rounded-xl border-2 border-black bg-[#F4F0EA] p-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-black uppercase tracking-wider text-black">
+                Garis Hitam Maximal ({getYearMonth(reportDate)})
+              </span>
+              {monthlyMax?.autoValueM !== null && monthlyMax?.autoValueM !== undefined ? (
+                <span className="text-[11px] font-bold text-slate-700">
+                  Otomatis MTD:{" "}
+                  <strong className="font-mono text-black">
+                    {monthlyMax.autoValueM.toFixed(2)} m
+                  </strong>
+                  {formatShortDateHourId(
+                    monthlyMax.autoOccurredDate,
+                    monthlyMax.autoOccurredHour
+                  )
+                    ? ` (${formatShortDateHourId(
+                        monthlyMax.autoOccurredDate,
+                        monthlyMax.autoOccurredHour
+                      )})`
+                    : ""}
+                </span>
+              ) : null}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMaxLineMode("auto");
+                  if (
+                    monthlyMax?.autoValueM !== null &&
+                    monthlyMax?.autoValueM !== undefined
+                  ) {
+                    setMaxLineValue(monthlyMax.autoValueM.toFixed(2));
+                  }
+                }}
+                className={`min-h-[44px] rounded-lg border-2 border-black px-3 py-2 text-xs font-black uppercase text-black text-left transition ${
+                  maxLineMode === "auto"
+                    ? "bg-[#FFE600] shadow-[2px_2px_0px_0px_#000]"
+                    : "bg-white hover:bg-slate-100"
+                }`}
+              >
+                Otomatis (Maksimal Bulan Ini)
+              </button>
+              <button
+                type="button"
+                onClick={() => setMaxLineMode("manual")}
+                className={`min-h-[44px] rounded-lg border-2 border-black px-3 py-2 text-xs font-black uppercase text-black text-left transition ${
+                  maxLineMode === "manual"
+                    ? "bg-[#FFE600] shadow-[2px_2px_0px_0px_#000]"
+                    : "bg-white hover:bg-slate-100"
+                }`}
+              >
+                Edit Manual (Override Bulan Ini)
+              </button>
+            </div>
+
+            <div>
+              <label
+                htmlFor={`${idPrefix}-maxLine`}
+                className="block text-[11px] font-black uppercase tracking-wider text-black mb-1"
+              >
+                Nilai Garis Maximal (m)
+              </label>
+              <input
+                id={`${idPrefix}-maxLine`}
+                type="number"
+                step="0.01"
+                disabled={maxLineMode === "auto"}
+                value={maxLineValue}
+                onChange={(e) => setMaxLineValue(e.target.value)}
+                className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-mono font-bold text-black shadow-[2px_2px_0px_0px_#000] focus:bg-[#FFF385] disabled:bg-slate-100 disabled:text-slate-700"
+              />
+            </div>
+          </div>
+
+          <div className="sm:col-span-2">
             <label
               htmlFor={`${idPrefix}-locationLabel`}
               className="block text-[11px] font-black uppercase tracking-wider text-black mb-1"
@@ -218,23 +322,6 @@ export default function WhatsappChartConfigModal({
               value={locationLabel}
               onChange={(e) => setLocationLabel(e.target.value)}
               className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-bold text-black shadow-[2px_2px_0px_0px_#000] focus:bg-[#FFF385]"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor={`${idPrefix}-maxLine`}
-              className="block text-[11px] font-black uppercase tracking-wider text-black mb-1"
-            >
-              Garis Maximal (m)
-            </label>
-            <input
-              id={`${idPrefix}-maxLine`}
-              type="number"
-              step="0.01"
-              value={maxLineValue}
-              onChange={(e) => setMaxLineValue(e.target.value)}
-              className="w-full rounded-lg border-2 border-black bg-white px-3 py-2 text-xs font-mono font-bold text-black shadow-[2px_2px_0px_0px_#000] focus:bg-[#FFF385]"
             />
           </div>
 

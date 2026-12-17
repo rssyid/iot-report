@@ -35,10 +35,19 @@ export function buildWhatsappDailyChartSvg(
   const PH = H - PT - PB;
 
   const yMin = Number.isFinite(config.yMin) ? config.yMin : 0;
-  const yMax =
+  const baseYMax =
     Number.isFinite(config.yMax) && config.yMax > yMin ? config.yMax : yMin + 3;
   const rawStep =
     Number.isFinite(config.yStep) && config.yStep > 0 ? config.yStep : 0.5;
+  const yMax =
+    Number.isFinite(config.maxLineValue) && config.maxLineValue > baseYMax
+      ? Number(
+          (
+            yMin +
+            Math.ceil((config.maxLineValue - yMin) / rawStep) * rawStep
+          ).toFixed(2)
+        )
+      : baseYMax;
   const ySpan = yMax - yMin;
   const yStep = ySpan / rawStep > 40 ? Number((ySpan / 10).toFixed(2)) : rawStep;
 
@@ -145,15 +154,15 @@ export function buildWhatsappDailyChartSvg(
     `<rect x="${PL}" y="${PT}" width="${PW}" height="${PH}" fill="none" stroke="#000000" stroke-width="1.3" />`
   );
 
-  // Maximal horizontal reference line + centered label breaking the line
+  // Maximal horizontal reference line spanning full 1-day plot width + centered label breaking the line
   if (
     Number.isFinite(config.maxLineValue) &&
     config.maxLineValue >= yMin &&
     config.maxLineValue <= yMax
   ) {
     const yMaxLine = yToPx(config.maxLineValue);
-    const xStart = xToPx(0);
-    const xEnd = xToPx(23);
+    const xStart = PL;
+    const xEnd = PL + PW;
     const midX = (xStart + xEnd) / 2;
     const maxText = config.maxLineValue.toFixed(2);
     const boxW = maxText.length * 9.5 + 12;

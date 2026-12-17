@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq, sql as drizzleSql } from "drizzle-orm";
 import { z, ZodError } from "zod";
 import { db } from "@/db";
-import { tmasWaStations } from "@/db/schema";
+import { tmasWaMonthlyOverrides, tmasWaStations } from "@/db/schema";
 import { ensureWhatsappDailyTables } from "@/lib/whatsapp-daily-ddl";
+import { isValidYmd } from "@/lib/whatsapp-daily-engine";
+import { loadWhatsappDailyReport } from "@/lib/whatsapp-daily-sync";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -27,6 +29,17 @@ const configUpdateSchema = z
       .trim()
       .min(1, "Template caption wajib diisi.")
       .max(240),
+    yearMonth: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{2}$/, "Format yearMonth harus YYYY-MM.")
+      .optional(),
+    maxLineMode: z.enum(["auto", "manual"]).optional(),
+    date: z
+      .string()
+      .trim()
+      .refine(isValidYmd, "Format tanggal tidak valid. Gunakan pola YYYY-MM-DD.")
+      .optional(),
   })
   .refine((d) => d.yMax > d.yMin, {
     message: "Batas atas sumbu Y harus lebih besar dari batas bawah sumbu Y.",
@@ -43,22 +56,26 @@ export async function PATCH(req: Request) {
     const rawBody = await req.json().catch(() => ({}));
     const body = configUpdateSchema.parse(rawBody);
 
+    const updateSet: Partial<typeof tmasWaStations.$inferInsert> = {
+      locationLabel: body.locationLabel,
+      chartTitle: body.chartTitle,
+      yMin: body.yMin.toFixed(2),
+      yMax: body.yMax.toFixed(2),
+      yStep: body.yStep.toFixed(2),
+      showRightAxis: body.showRightAxis,
+      showZeroLine: body.showZeroLine,
+      bandMin: body.bandMin.toFixed(2),
+      bandMax: body.bandMax.toFixed(2),
+      captionTemplate: body.captionTemplate,
+      updatedAt: new Date(),
+    };
+    if (body.maxLineMode !== "auto") {
+      updateSet.maxLineValue = body.maxLineValue.toFixed(2);
+    }
+
     const [updated] = await db
       .update(tmasWaStations)
-      .set({
-        locationLabel: body.locationLabel,
-        chartTitle: body.chartTitle,
-        yMin: body.yMin.toFixed(2),
-        yMax: body.yMax.toFixed(2),
-        yStep: body.yStep.toFixed(2),
-        showRightAxis: body.showRightAxis,
-        showZeroLine: body.showZeroLine,
-        maxLineValue: body.maxLineValue.toFixed(2),
-        bandMin: body.bandMin.toFixed(2),
-        bandMax: body.bandMax.toFixed(2),
-        captionTemplate: body.captionTemplate,
-        updatedAt: new Date(),
-      })
+      .set(updateSet)
       .where(eq(tmasWaStations.stationKey, body.stationKey))
       .returning();
 
@@ -68,6 +85,43 @@ export async function PATCH(req: Request) {
         { status: 404 }
       );
     }
+
+    if (body.yearMonth && body.maxLineMode) {
+      if (body.maxLineMode === "auto") {
+        await db
+          .delete(tmasWaMonthlyOverrides)
+          .where(
+            and(
+              eq(tmasWaMonthlyOverrides.stationKey, body.stationKey),
+              eq(tmasWaMonthlyOverrides.yearMonth, body.yearMonth)
+            )
+          );
+      } else {
+        const now = new Date();
+        await db
+          .insert(tmasWaMonthlyOverrides)
+          .values({
+            stationKey: body.stationKey,
+            yearMonth: body.yearMonth,
+            maxLineValue: body.maxLineValue.toFixed(2),
+            updatedAt: now,
+          })
+          .onConflictDoUpdate({
+            target: [
+              tmasWaMonthlyOverrides.stationKey,
+              tmasWaMonthlyOverrides.yearMonth,
+            ],
+            set: {
+              maxLineValue: drizzleSql`EXCLUDED.max_line_value`,
+              updatedAt: now,
+            },
+          });
+      }
+    }
+
+    const report = body.date
+      ? await loadWhatsappDailyReport(body.date, { skipLiveLastSync: true })
+      : undefined;
 
     return NextResponse.json(
       {
@@ -91,6 +145,7 @@ export async function PATCH(req: Request) {
           captionTemplate: updated.captionTemplate,
           active: updated.active,
         },
+        ...(report ? { report } : {}),
       },
       {
         headers: {
