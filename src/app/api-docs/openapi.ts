@@ -1941,6 +1941,99 @@ export const openApiSpec: OpenApiSpec = {
       },
     },
 
+    "/api/report/iot-completeness": {
+      get: {
+        tags: ["Laporan"],
+        summary: "Matriks kelengkapan data TMAT per jam",
+        description:
+          "Menghitung jumlah jam terisi per hari (target 24 jam dari 00.00 sampai 23.00 WIB) untuk setiap perangkat TMAT pada rentang tanggal paling lama 90 hari.",
+        operationId: "getIotCompletenessMatrix",
+        parameters: [
+          {
+            name: "startDate",
+            in: "query",
+            schema: { type: "string", format: "date" },
+            description: "Tanggal mulai format YYYY-MM-DD (default 14 hari terakhir WIB).",
+          },
+          {
+            name: "endDate",
+            in: "query",
+            schema: { type: "string", format: "date" },
+            description: "Tanggal selesai format YYYY-MM-DD (default hari ini WIB).",
+          },
+          {
+            name: "companyCode",
+            in: "query",
+            schema: { type: "string", default: "ALL" },
+            description: "Filter kode perusahaan atau ALL untuk semua perusahaan.",
+          },
+          {
+            name: "estate",
+            in: "query",
+            schema: { type: "string", default: "ALL" },
+            description: "Filter kode estate atau ALL untuk semua estate.",
+          },
+          {
+            name: "includeInactive",
+            in: "query",
+            schema: { type: "string", enum: ["true", "false"], default: "false" },
+            description: "Sertakan perangkat nonaktif jika bernilai true.",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Matriks kelengkapan data IoT berhasil diambil.",
+          },
+          "400": {
+            description: "Parameter rentang tanggal atau filter tidak valid.",
+          },
+          "500": {
+            description: "Terjadi gangguan pada server.",
+          },
+        },
+      },
+    },
+
+    "/api/report/iot-completeness/detail": {
+      get: {
+        tags: ["Laporan"],
+        summary: "Rincian kelengkapan 24 jam untuk satu perangkat TMAT",
+        description:
+          "Menampilkan status 24 slot jam (00.00 sampai 23.00 WIB) untuk satu perangkat TMAT pada satu tanggal, termasuk nilai TMAT, baterai, sinyal, curah hujan, dan daftar rentang jam yang belum terisi.",
+        operationId: "getIotCompletenessDetail",
+        parameters: [
+          {
+            name: "deviceId",
+            in: "query",
+            required: true,
+            schema: { type: "string", format: "uuid" },
+            description: "UUID perangkat dari kolom id pada tabel tmat_devices.",
+          },
+          {
+            name: "date",
+            in: "query",
+            required: true,
+            schema: { type: "string", format: "date" },
+            description: "Tanggal rincian dengan format YYYY-MM-DD.",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Rincian 24 jam perangkat berhasil diambil.",
+          },
+          "400": {
+            description: "Parameter deviceId atau date tidak valid.",
+          },
+          "404": {
+            description: "Perangkat tidak ditemukan di database.",
+          },
+          "500": {
+            description: "Terjadi gangguan pada server.",
+          },
+        },
+      },
+    },
+
     "/api/report/tmat-accuracy": {
       get: {
         tags: ["Laporan"],

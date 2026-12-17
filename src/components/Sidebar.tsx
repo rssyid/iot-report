@@ -22,6 +22,7 @@ import {
   Code2,
   Clock,
   Activity,
+  ClipboardCheck,
 } from "lucide-react";
 
 type SubMenuItem = {
@@ -64,6 +65,7 @@ const navigationConfig: MenuItem[] = [
     subMenus: [
       { title: "Laporan IoT", href: "/report/iot", icon: Database },
       { title: "Akurasi TMAT", href: "/report/tmat-accuracy", icon: Activity },
+      { title: "Kelengkapan IoT", href: "/report/iot-completeness", icon: ClipboardCheck },
     ],
   },
   {
@@ -148,7 +150,7 @@ function isSubPathActive(pathname: string, href: string): boolean {
       pathname === "/rainfall/data"
     );
   }
-  return pathname.startsWith(href);
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 function getActiveSectionsForPath(pathname: string): Record<string, boolean> {
