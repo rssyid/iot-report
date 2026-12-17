@@ -1941,6 +1941,182 @@ export const openApiSpec: OpenApiSpec = {
       },
     },
 
+    "/api/report/tmat-accuracy": {
+      get: {
+        tags: ["Laporan"],
+        summary: "Laporan akurasi TMAT dan respon hujan",
+        description:
+          "Menghitung ringkasan akurasi sensor TMAT IoT terhadap pengukuran manual mingguan (batas toleransi 3 cm), evaluasi respon hujan 6 jam, rekap per coverage, dan tren mingguan dari data tersimpan.",
+        operationId: "getTmatAccuracyReport",
+        parameters: [
+          {
+            name: "coverage",
+            in: "query",
+            schema: { type: "string", default: "Semua Coverage" },
+            description: "Filter coverage atau Semua Coverage.",
+          },
+          {
+            name: "startDate",
+            in: "query",
+            schema: { type: "string", format: "date" },
+            description: "Tanggal mulai format YYYY-MM-DD (default 30 hari terakhir WIB).",
+          },
+          {
+            name: "endDate",
+            in: "query",
+            schema: { type: "string", format: "date" },
+            description: "Tanggal selesai format YYYY-MM-DD (default hari ini WIB).",
+          },
+          {
+            name: "rainEstateOnly",
+            in: "query",
+            schema: { type: "string", enum: ["true", "false"], default: "true" },
+            description: "Jika false, memakai data hujan tingkat coverage saat data kebun kosong.",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Laporan akurasi TMAT berhasil dihitung.",
+          },
+          "400": { description: "Parameter rentang tanggal tidak valid." },
+          "503": { description: "Tabel database akurasi TMAT belum dimigrasi." },
+        },
+      },
+    },
+
+    "/api/report/tmat-accuracy/station/{pieRecordId}": {
+      get: {
+        tags: ["Laporan"],
+        summary: "Detail pergerakan satu stasiun akurasi TMAT",
+        description:
+          "Mengembalikan rangkaian bacaan IoT, pengukuran manual, riwayat kalibrasi, curah hujan per jam, dan hasil evaluasi untuk satu piezometer.",
+        operationId: "getTmatAccuracyStationDetail",
+        parameters: [
+          {
+            name: "pieRecordId",
+            in: "path",
+            required: true,
+            schema: { type: "string" },
+            description: "ID piezometer stasiun TMAT.",
+          },
+          {
+            name: "startDate",
+            in: "query",
+            schema: { type: "string", format: "date" },
+            description: "Tanggal mulai format YYYY-MM-DD.",
+          },
+          {
+            name: "endDate",
+            in: "query",
+            schema: { type: "string", format: "date" },
+            description: "Tanggal selesai format YYYY-MM-DD.",
+          },
+          {
+            name: "rainEstateOnly",
+            in: "query",
+            schema: { type: "string", enum: ["true", "false"], default: "true" },
+            description: "Filter data hujan per kebun atau fallback coverage.",
+          },
+        ],
+        responses: {
+          "200": { description: "Detail stasiun berhasil diambil." },
+          "400": { description: "Parameter permintaan tidak valid." },
+          "404": { description: "Stasiun tidak ditemukan di database." },
+        },
+      },
+    },
+
+    "/api/report/tmat-accuracy/anomalies": {
+      get: {
+        tags: ["Laporan"],
+        summary: "Bundle lengkap stasiun anomali akurasi TMAT",
+        description:
+          "Mengembalikan data lengkap seluruh stasiun berstatus perlu kalibrasi ulang atau anomali respon hujan untuk penyusunan dokumen PDF anomali.",
+        operationId: "getTmatAccuracyAnomalies",
+        parameters: [
+          {
+            name: "coverage",
+            in: "query",
+            schema: { type: "string", default: "Semua Coverage" },
+            description: "Filter coverage atau Semua Coverage.",
+          },
+          {
+            name: "startDate",
+            in: "query",
+            schema: { type: "string", format: "date" },
+            description: "Tanggal mulai format YYYY-MM-DD.",
+          },
+          {
+            name: "endDate",
+            in: "query",
+            schema: { type: "string", format: "date" },
+            description: "Tanggal selesai format YYYY-MM-DD.",
+          },
+          {
+            name: "rainEstateOnly",
+            in: "query",
+            schema: { type: "string", enum: ["true", "false"], default: "true" },
+            description: "Filter data hujan per kebun atau fallback coverage.",
+          },
+        ],
+        responses: {
+          "200": { description: "Data stasiun anomali berhasil diambil." },
+          "400": { description: "Parameter tidak valid." },
+        },
+      },
+    },
+
+    "/api/report/tmat-accuracy/sync": {
+      get: {
+        tags: ["Laporan"],
+        summary: "Riwayat sinkronisasi data akurasi TMAT",
+        description:
+          "Mengambil 10 riwayat batch sinkronisasi akurasi TMAT terakhir serta ringkasan jumlah stasiun dan baris data di database.",
+        operationId: "getTmatAccuracySyncStatus",
+        responses: {
+          "200": { description: "Riwayat sinkronisasi berhasil diambil." },
+          "503": { description: "Tabel database akurasi TMAT belum dimigrasi." },
+        },
+      },
+      post: {
+        tags: ["Laporan"],
+        summary: "Jalankan sinkronisasi data akurasi TMAT dari GIS-IoT",
+        description:
+          "Melakukan autentikasi server-side ke portal GIS-IoT dan menyimpan stasiun, riwayat kalibrasi, bacaan IoT, manual mingguan, dan data hujan secara idempoten. Mendukung mode bertahap (start, sync-coverage, finish) maupun panggilan tunggal.",
+        operationId: "runTmatAccuracySync",
+        requestBody: {
+          required: false,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  action: {
+                    type: "string",
+                    enum: ["start", "sync-coverage", "finish"],
+                  },
+                  coverage: { type: "string", default: "Semua Coverage" },
+                  startDate: { type: "string", format: "date" },
+                  endDate: { type: "string", format: "date" },
+                  batchId: { type: "string", format: "uuid" },
+                  status: {
+                    type: "string",
+                    enum: ["completed", "partial", "failed"],
+                  },
+                  errorMessage: { type: "string" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "Tahap sinkronisasi selesai dijalankan." },
+          "400": { description: "Parameter sinkronisasi tidak valid." },
+          "500": { description: "Login atau penarikan data GIS-IoT gagal." },
+        },
+      },
+    },
+
     "/api/system/status": {
       get: {
         tags: ["Sistem"],

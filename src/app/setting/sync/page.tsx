@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import SyncModal from "@/components/SyncModal";
 import TmatSyncModal from "@/components/TmatSyncModal";
+import TmatAccuracySyncModal from "@/components/TmatAccuracySyncModal";
 import SettingNavTabs from "@/components/SettingNavTabs";
 import PageHeader from "@/components/ui/PageHeader";
 import PanelCard from "@/components/ui/PanelCard";
@@ -52,9 +53,28 @@ interface TmatBatch {
   finishedAt: string | null;
 }
 
+interface TmatAccuracyBatch {
+  id: string;
+  requestedStartDate: string;
+  requestedEndDate: string;
+  coverageFilter: string;
+  coverageCount: number;
+  successCount: number;
+  failedCount: number;
+  stationsCount: number;
+  iotRows: number;
+  manualRows: number;
+  rainRows: number;
+  status: "running" | "completed" | "partial" | "failed";
+  errorMessage: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
 export default function SettingSyncPage() {
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
   const [isTmatModalOpen, setIsTmatModalOpen] = useState(false);
+  const [isAccuracyModalOpen, setIsAccuracyModalOpen] = useState(false);
   const [companies, setCompanies] = useState<CompanyOption[]>([]);
   const [stats, setStats] = useState<{
     records: number;
@@ -82,6 +102,24 @@ export default function SettingSyncPage() {
 
   const [rainBatches, setRainBatches] = useState<RainBatch[]>([]);
   const [tmatBatches, setTmatBatches] = useState<TmatBatch[]>([]);
+  const [accBatches, setAccBatches] = useState<TmatAccuracyBatch[]>([]);
+  const [accStats, setAccStats] = useState<{
+    stationsCount: number;
+    iotRows: number;
+    manualRows: number;
+    rainRows: number;
+    latestRecordAt: string | null;
+    credentialsConfigured: boolean;
+    needsMigration: boolean;
+  }>({
+    stationsCount: 0,
+    iotRows: 0,
+    manualRows: 0,
+    rainRows: 0,
+    latestRecordAt: null,
+    credentialsConfigured: true,
+    needsMigration: false,
+  });
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLocalSyncingRain, setIsLocalSyncingRain] = useState(false);
   const [isLocalSyncingTmat, setIsLocalSyncingTmat] = useState(false);
@@ -93,12 +131,13 @@ export default function SettingSyncPage() {
     setFetchError(null);
     try {
       const now = Date.now();
-      const [cRes, sRes, tRes, bRes, rRes] = await Promise.all([
+      const [cRes, sRes, tRes, bRes, rRes, accRes] = await Promise.all([
         fetch("/api/companies"),
         fetch(`/api/rainfall/summary?_t=${now}`),
         fetch("/api/tmat/devices"),
         fetch(`/api/tmat/sync?_t=${now}`),
         fetch(`/api/sync?_t=${now}`),
+        fetch(`/api/report/tmat-accuracy/sync?_t=${now}`),
       ]);
       const responses = [
         { name: "perusahaan", res: cRes },
@@ -163,6 +202,25 @@ export default function SettingSyncPage() {
       }
       if (rJson.data && Array.isArray(rJson.data)) {
         setRainBatches(rJson.data);
+      }
+      if (accRes.ok) {
+        const accJson = await accRes.json();
+        if (Array.isArray(accJson.data)) {
+          setAccBatches(accJson.data);
+        }
+        if (accJson.summary) {
+          setAccStats({
+            stationsCount: accJson.summary.stationsCount ?? 0,
+            iotRows: accJson.summary.iotRows ?? 0,
+            manualRows: accJson.summary.manualRows ?? 0,
+            rainRows: accJson.summary.rainRows ?? 0,
+            latestRecordAt: accJson.summary.latestRecordAt ?? null,
+            credentialsConfigured: accJson.summary.credentialsConfigured ?? true,
+            needsMigration: false,
+          });
+        }
+      } else if (accRes.status === 503) {
+        setAccStats((prev) => ({ ...prev, needsMigration: true }));
       }
     } catch (err) {
       console.error("Error loading sync info:", err);
@@ -768,6 +826,199 @@ export default function SettingSyncPage() {
           </div>
           </div>
         </PanelCard>
+
+        {/* 3. Akurasi TMAT KLHK Synchronization Card */}
+        <PanelCard noPadding>
+          <div className="p-6 sm:p-8 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b-2 border-black pb-5">
+              <div>
+                <span className="inline-block bg-[#FBCFE8] border-2 border-black text-black text-[11px] font-black uppercase px-2.5 py-1 rounded shadow-[2px_2px_0px_0px_#000] mb-2">
+                  Laporan akurasi TMAT
+                </span>
+                <h2 className="text-2xl font-black uppercase text-black tracking-tight">
+                  Sinkronisasi akurasi TMAT (GIS-IoT)
+                </h2>
+                <p className="text-xs font-bold text-slate-700 max-w-xl mt-1">
+                  Ambil data stasiun KLHK, riwayat kalibrasi, bacaan IoT, pengukuran manual mingguan, dan curah hujan dari layanan <code>getAllIotTMATByRegionAllData</code> untuk evaluasi akurasi 3 cm dan respon hujan.
+                </p>
+              </div>
+
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setIsAccuracyModalOpen(true)}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-[#00E599] border-2 border-black px-6 py-3.5 text-xs font-black uppercase text-black shadow-[4px_4px_0px_0px_#000] hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_#000] active:translate-x-[4px] active:translate-y-[4px] active:shadow-none transition"
+                >
+                  <RefreshCw className="h-4 w-4 stroke-[2.5]" />
+                  Sinkronkan Akurasi TMAT
+                </button>
+              </div>
+            </div>
+
+            {accStats.needsMigration && (
+              <InlineAlert
+                variant="warning"
+                title="Tabel akurasi TMAT belum dimigrasi"
+                message="Jalankan skrip npx tsx scripts/migrate-tmat-accuracy-tables.ts pada database Neon PostgreSQL terlebih dahulu."
+              />
+            )}
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="rounded-xl border-2 border-black bg-[#93C5FD] p-3.5 shadow-[3px_3px_0px_0px_#000]">
+                <div className="text-[10px] font-black uppercase text-black flex items-center gap-1.5">
+                  <Radio className="h-3 w-3 text-black" />
+                  Stasiun KLHK
+                </div>
+                <div className="text-xl font-black text-black mt-1">
+                  {accStats.stationsCount.toLocaleString("id-ID")}
+                </div>
+                <div className="text-[10px] font-bold text-black">Piezometer terdaftar</div>
+              </div>
+
+              <div className="rounded-xl border-2 border-black bg-[#86EFAC] p-3.5 shadow-[3px_3px_0px_0px_#000]">
+                <div className="text-[10px] font-black uppercase text-black flex items-center gap-1.5">
+                  <Database className="h-3 w-3 text-black" />
+                  Bacaan IoT
+                </div>
+                <div className="text-xl font-black text-black mt-1">
+                  {accStats.iotRows.toLocaleString("id-ID")}
+                </div>
+                <div className="text-[10px] font-bold text-black">Titik sensor tersimpan</div>
+              </div>
+
+              <div className="rounded-xl border-2 border-black bg-[#FBCFE8] p-3.5 shadow-[3px_3px_0px_0px_#000]">
+                <div className="text-[10px] font-black uppercase text-black flex items-center gap-1.5">
+                  <Database className="h-3 w-3 text-black" />
+                  Manual dan hujan
+                </div>
+                <div className="text-xl font-black text-black mt-1">
+                  {accStats.manualRows.toLocaleString("id-ID")} / {accStats.rainRows.toLocaleString("id-ID")}
+                </div>
+                <div className="text-[10px] font-bold text-black">Baris manual / baris hujan</div>
+              </div>
+
+              <div className="rounded-xl border-2 border-black bg-[#FED7AA] p-3.5 shadow-[3px_3px_0px_0px_#000]">
+                <div className="text-[10px] font-black uppercase text-black flex items-center gap-1.5">
+                  <Clock className="h-3 w-3 text-black" />
+                  Data terbaru
+                </div>
+                <div className="text-base font-black text-black mt-1.5 truncate">
+                  {accStats.latestRecordAt
+                    ? new Date(accStats.latestRecordAt).toLocaleString("id-ID", {
+                        dateStyle: "short",
+                        timeStyle: "short",
+                      })
+                    : "-"}
+                </div>
+                <div className="text-[10px] font-bold text-black">Waktu bacaan IoT terakhir</div>
+              </div>
+            </div>
+
+            <div className="space-y-3 pt-2">
+              <div className="flex items-center justify-between">
+                <h3 className="font-black text-xs uppercase tracking-tight flex items-center gap-2">
+                  <Timer className="h-4 w-4" />
+                  Riwayat sinkronisasi akurasi TMAT
+                </h3>
+                <button
+                  type="button"
+                  onClick={loadInfo}
+                  disabled={isRefreshing}
+                  aria-label="Muat ulang riwayat sinkronisasi akurasi TMAT"
+                  className="px-2.5 py-1 border-2 border-black rounded-lg bg-white hover:bg-slate-100 text-[11px] font-bold shadow-[1.5px_1.5px_0px_0px_#000] flex items-center gap-1 active:translate-x-[0.5px] active:translate-y-[0.5px] disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`h-3 w-3 ${isRefreshing ? "animate-spin motion-reduce:animate-none" : ""}`}
+                  />
+                  Muat ulang
+                </button>
+              </div>
+
+              <div className="bg-white border-2 border-black rounded-xl overflow-hidden shadow-[3px_3px_0px_0px_#000]">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-100 border-b-2 border-black font-black uppercase tracking-tight text-slate-700">
+                      <tr>
+                        <th className="py-2.5 px-3">Waktu mulai</th>
+                        <th className="py-2.5 px-3">Periode dan cakupan</th>
+                        <th className="py-2.5 px-3">Status</th>
+                        <th className="py-2.5 px-3">Coverage berhasil</th>
+                        <th className="py-2.5 px-3">Baris IoT / manual / hujan</th>
+                        <th className="py-2.5 px-3">Durasi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 font-bold">
+                      {accBatches.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="py-8 text-center text-slate-600">
+                            Belum ada riwayat sinkronisasi akurasi TMAT.
+                          </td>
+                        </tr>
+                      ) : (
+                        accBatches.map((batch) => (
+                          <tr key={batch.id} className="hover:bg-slate-50">
+                            <td className="py-2.5 px-3 font-mono text-[11px]">
+                              {new Date(batch.startedAt).toLocaleString("id-ID", {
+                                dateStyle: "short",
+                                timeStyle: "medium",
+                              })}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-[11px] text-slate-700">
+                              {batch.requestedStartDate} sampai {batch.requestedEndDate} ({batch.coverageFilter})
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {batch.status === "running" && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#FEF08A] text-black font-black text-[10px]">
+                                  <RefreshCw className="h-3 w-3 animate-spin motion-reduce:animate-none" />
+                                  Berjalan
+                                </span>
+                              )}
+                              {batch.status === "completed" && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#86EFAC] text-black font-black text-[10px]">
+                                  <CheckCircle2 className="h-3 w-3 text-black" />
+                                  Selesai
+                                </span>
+                              )}
+                              {batch.status === "partial" && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#FEF08A] text-black font-black text-[10px]">
+                                  <AlertCircle className="h-3 w-3 text-black" />
+                                  Sebagian
+                                </span>
+                              )}
+                              {batch.status === "failed" && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-black bg-[#FFD1D1] text-black font-black text-[10px]">
+                                  <XCircle className="h-3 w-3 text-black" />
+                                  Gagal
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono">
+                              <span className="text-emerald-700 font-black">
+                                {batch.successCount}
+                              </span>{" "}
+                              / {batch.coverageCount}
+                              {batch.failedCount > 0 && (
+                                <span className="text-rose-700 font-bold ml-1.5">
+                                  ({batch.failedCount} gagal)
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-[11px]">
+                              {batch.iotRows.toLocaleString("id-ID")} / {batch.manualRows.toLocaleString("id-ID")} / {batch.rainRows.toLocaleString("id-ID")}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-slate-600 text-[11px]">
+                              {calculateDuration(batch.startedAt, batch.finishedAt)}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </PanelCard>
       </main>
 
       {/* Rainfall Sync Modal */}
@@ -787,6 +1038,16 @@ export default function SettingSyncPage() {
         onSuccess={() => {
           loadInfo();
         }}
+      />
+
+      {/* Akurasi TMAT Sync Modal */}
+      <TmatAccuracySyncModal
+        isOpen={isAccuracyModalOpen}
+        onClose={() => setIsAccuracyModalOpen(false)}
+        onSuccess={() => {
+          loadInfo();
+        }}
+        credentialsConfigured={accStats.credentialsConfigured}
       />
     </div>
   );

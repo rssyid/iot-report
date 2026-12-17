@@ -21,6 +21,7 @@ import {
   Sliders,
   Code2,
   Clock,
+  Activity,
 } from "lucide-react";
 
 type SubMenuItem = {
@@ -62,6 +63,7 @@ const navigationConfig: MenuItem[] = [
     color: "#FBCFE8", // pink
     subMenus: [
       { title: "Laporan IoT", href: "/report/iot", icon: Database },
+      { title: "Akurasi TMAT", href: "/report/tmat-accuracy", icon: Activity },
     ],
   },
   {

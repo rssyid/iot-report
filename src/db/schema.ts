@@ -266,4 +266,139 @@ export const iotReportBlocks = pgTable(
   ]
 );
 
+export const tmatAccuracyStations = pgTable(
+  "tmat_accuracy_stations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    pieRecordId: varchar("pie_record_id", { length: 80 }).notNull().unique(),
+    coverage: varchar("coverage", { length: 80 }).notNull(),
+    estCode: varchar("est_code", { length: 40 }).notNull().default(""),
+    estNewCode: varchar("est_new_code", { length: 40 }).notNull().default(""),
+    estDesc: text("est_desc").notNull().default(""),
+    block: varchar("block", { length: 40 }).notNull().default(""),
+    typeUnit: varchar("type_unit", { length: 60 }).notNull().default(""),
+    awlType: varchar("awl_type", { length: 60 }).notNull().default(""),
+    deviceId: varchar("device_id", { length: 80 }).notNull().default(""),
+    deviceName: text("device_name").notNull().default(""),
+    activeCalibrasiM: numeric("active_calibrasi_m", { precision: 10, scale: 4 }),
+    latestCalibStartAt: timestamp("latest_calib_start_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("tmat_acc_stations_coverage_idx").on(table.coverage),
+    index("tmat_acc_stations_est_code_idx").on(table.estCode),
+  ]
+);
+
+export const tmatAccuracyCalibrations = pgTable(
+  "tmat_accuracy_calibrations",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    pieRecordId: varchar("pie_record_id", { length: 80 }).notNull(),
+    pzoiotStationId: varchar("pzoiot_station_id", { length: 80 }).notNull().default(""),
+    deviceId: varchar("device_id", { length: 80 }).notNull().default(""),
+    startAt: timestamp("start_at", { withTimezone: true }).notNull(),
+    calibrasiM: numeric("calibrasi_m", { precision: 10, scale: 4 }),
+  },
+  (table) => [
+    unique("tmat_acc_calib_unique").on(
+      table.pieRecordId,
+      table.pzoiotStationId,
+      table.startAt,
+      table.deviceId
+    ),
+    index("tmat_acc_calib_pie_idx").on(table.pieRecordId),
+  ]
+);
+
+export const tmatAccuracyIot = pgTable(
+  "tmat_accuracy_iot",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    pieRecordId: varchar("pie_record_id", { length: 80 }).notNull(),
+    deviceId: varchar("device_id", { length: 80 }).notNull().default(""),
+    recordAt: timestamp("record_at", { withTimezone: true }).notNull(),
+    valueFinalCm: numeric("value_final_cm", { precision: 10, scale: 2 }),
+    calibrasiFinalM: numeric("calibrasi_final_m", { precision: 10, scale: 4 }),
+  },
+  (table) => [
+    unique("tmat_acc_iot_unique").on(
+      table.pieRecordId,
+      table.deviceId,
+      table.recordAt
+    ),
+    index("tmat_acc_iot_pie_time_idx").on(table.pieRecordId, table.recordAt),
+    index("tmat_acc_iot_time_idx").on(table.recordAt),
+  ]
+);
+
+export const tmatAccuracyManual = pgTable(
+  "tmat_accuracy_manual",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    sourceId: varchar("source_id", { length: 80 }).notNull().default(""),
+    pieRecordId: varchar("pie_record_id", { length: 80 }).notNull(),
+    measuredAt: timestamp("measured_at", { withTimezone: true }).notNull(),
+    ketinggianCm: numeric("ketinggian_cm", { precision: 10, scale: 2 }),
+    kondisi: varchar("kondisi", { length: 80 }).notNull().default(""),
+    weekNum: integer("week_num"),
+    monthName: varchar("month_name", { length: 40 }),
+  },
+  (table) => [
+    unique("tmat_acc_manual_unique").on(
+      table.sourceId,
+      table.pieRecordId,
+      table.measuredAt
+    ),
+    index("tmat_acc_manual_pie_time_idx").on(table.pieRecordId, table.measuredAt),
+    index("tmat_acc_manual_time_idx").on(table.measuredAt),
+  ]
+);
+
+export const tmatAccuracyRain = pgTable(
+  "tmat_accuracy_rain",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    coverage: varchar("coverage", { length: 80 }).notNull().default(""),
+    estCode: varchar("est_code", { length: 40 }).notNull().default(""),
+    estNewCode: varchar("est_new_code", { length: 40 }).notNull().default(""),
+    stationId: varchar("station_id", { length: 80 }).notNull().default(""),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull(),
+    rainfallMm: numeric("rainfall_mm", { precision: 10, scale: 2 }).notNull(),
+  },
+  (table) => [
+    unique("tmat_acc_rain_unique").on(
+      table.coverage,
+      table.estCode,
+      table.estNewCode,
+      table.stationId,
+      table.recordedAt
+    ),
+    index("tmat_acc_rain_cov_time_idx").on(table.coverage, table.recordedAt),
+    index("tmat_acc_rain_est_time_idx").on(table.estCode, table.recordedAt),
+    index("tmat_acc_rain_time_idx").on(table.recordedAt),
+  ]
+);
+
+export const tmatAccuracySyncBatches = pgTable("tmat_accuracy_sync_batches", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  requestedStartDate: date("requested_start_date").notNull(),
+  requestedEndDate: date("requested_end_date").notNull(),
+  coverageFilter: varchar("coverage_filter", { length: 80 })
+    .notNull()
+    .default("Semua Coverage"),
+  coverageCount: integer("coverage_count").notNull().default(0),
+  successCount: integer("success_count").notNull().default(0),
+  failedCount: integer("failed_count").notNull().default(0),
+  stationsCount: integer("stations_count").notNull().default(0),
+  iotRows: integer("iot_rows").notNull().default(0),
+  manualRows: integer("manual_rows").notNull().default(0),
+  rainRows: integer("rain_rows").notNull().default(0),
+  status: varchar("status", { length: 20 }).notNull().default("running"),
+  errorMessage: text("error_message"),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+});
+
+
 
