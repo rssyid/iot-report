@@ -231,10 +231,9 @@ export default function WhatsappDailyReportPage() {
     setIsSyncingAll(true);
     setSyncNotice(null);
     try {
-      const [tmasRes, wlrRes] = await Promise.all([
-        runTmasSync(),
-        runWlrSync(),
-      ]);
+      // Run sequentially so TMAS and 22 WLR calls do not saturate app.gis-div.com concurrently
+      const tmasRes = await runTmasSync();
+      const wlrRes = await runWlrSync();
       const variant =
         !tmasRes.ok && !wlrRes.ok
           ? "error"
