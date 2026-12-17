@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql as drizzleSql } from "drizzle-orm";
 import { z, ZodError } from "zod";
-import { db, sql } from "@/db";
+import { db } from "@/db";
 import { tmasWaHourly } from "@/db/schema";
 import { isValidYmd } from "@/lib/whatsapp-daily-engine";
 import {
@@ -67,34 +67,32 @@ export async function PATCH(req: Request) {
           )
         );
     } else if ("updates" in body) {
-      for (const item of body.updates) {
-        const valStr =
+      const now = new Date();
+      const rows = body.updates.map((item) => ({
+        stationKey: body.stationKey,
+        recordDate: body.date,
+        recordHour: item.hour,
+        manualValueM:
           item.manualValueM !== null
             ? Number(item.manualValueM.toFixed(4)).toFixed(4)
-            : null;
-        await sql`
-          INSERT INTO tmas_wa_hourly (
-            station_key,
-            record_date,
-            record_hour,
-            manual_value_m,
-            synced_at,
-            updated_at
-          )
-          VALUES (
-            ${body.stationKey},
-            ${body.date},
-            ${item.hour},
-            ${valStr},
-            NOW(),
-            NOW()
-          )
-          ON CONFLICT (station_key, record_date, record_hour)
-          DO UPDATE SET
-            manual_value_m = EXCLUDED.manual_value_m,
-            updated_at = NOW()
-        `;
-      }
+            : null,
+        syncedAt: now,
+        updatedAt: now,
+      }));
+      await db
+        .insert(tmasWaHourly)
+        .values(rows)
+        .onConflictDoUpdate({
+          target: [
+            tmasWaHourly.stationKey,
+            tmasWaHourly.recordDate,
+            tmasWaHourly.recordHour,
+          ],
+          set: {
+            manualValueM: drizzleSql`EXCLUDED.manual_value_m`,
+            updatedAt: now,
+          },
+        });
     }
 
     const report = await loadWhatsappDailyReport(body.date);

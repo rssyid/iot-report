@@ -36,7 +36,7 @@ export default function WhatsappDailyReportPage() {
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<{
-    variant: "success" | "warning";
+    variant: "success" | "warning" | "error";
     text: string;
   } | null>(null);
 
@@ -110,9 +110,13 @@ export default function WhatsappDailyReportPage() {
         });
       }
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "Sinkronisasi data GIS-IoT gagal."
-      );
+      const msg =
+        err instanceof Error ? err.message : "Sinkronisasi data GIS-IoT gagal.";
+      if (report) {
+        setSyncNotice({ variant: "error", text: msg });
+      } else {
+        setErrorMsg(msg);
+      }
     } finally {
       setIsSyncing(false);
     }
@@ -248,7 +252,9 @@ export default function WhatsappDailyReportPage() {
             title={
               syncNotice.variant === "success"
                 ? "Sinkronisasi berhasil"
-                : "Sinkronisasi selesai dengan catatan"
+                : syncNotice.variant === "error"
+                  ? "Sinkronisasi gagal"
+                  : "Sinkronisasi selesai dengan catatan"
             }
             message={syncNotice.text}
             onDismiss={() => setSyncNotice(null)}

@@ -29,7 +29,12 @@ export async function POST(req: Request) {
     const reportDate = body.date ?? getDefaultWhatsappReportDateWib();
 
     const sync = await syncWhatsappDailyData(reportDate);
-    const report = await loadWhatsappDailyReport(reportDate);
+    const report = await loadWhatsappDailyReport(reportDate, {
+      skipLiveLastSync: true,
+      preloadedLastSync: sync.upstreamLastSyncAt
+        ? new Date(sync.upstreamLastSyncAt)
+        : null,
+    });
 
     return NextResponse.json(
       {

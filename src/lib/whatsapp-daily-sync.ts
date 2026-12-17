@@ -1,5 +1,5 @@
-import { and, asc, desc, eq } from "drizzle-orm";
-import { db, sql } from "../db";
+import { and, asc, desc, eq, sql as drizzleSql } from "drizzle-orm";
+import { db } from "../db";
 import {
   tmasWaHourly,
   tmasWaStations,
@@ -27,6 +27,11 @@ const GIS_IOT_BASE_URL = (
   process.env.GIS_IOT_BASE_URL || "https://app.gis-div.com/iot/"
 ).trim();
 const WEBSERVICE_BASE = `${GIS_IOT_BASE_URL.replace(/\/+$/, "")}/Service/webservice.asmx`;
+const UPSTREAM_SYNC_BUDGET_MS = 15_000;
+const UPSERT_CHUNK_SIZE = 200;
+
+// Cache discovered Sync WebMethod per cold start to avoid repeated HTML/JS scraping
+let cachedDiscoveredSyncOp: string | null | undefined = undefined;
 
 interface MonthlyTmasRow {
   dateformatted?: string;
@@ -40,6 +45,10 @@ interface UpstreamSyncResult {
   triggered: boolean;
   method: string;
   warning?: string;
+}
+
+function remainingMs(deadline: number, capMs: number): number {
+  return Math.max(0, Math.min(capMs, deadline - Date.now()));
 }
 
 function formatCookieHeader(jar: Map<string, string>): string {
@@ -171,107 +180,145 @@ async function callAsmxJson<T = unknown>(
 }
 
 /**
- * Inspect MainMenu.aspx?WM=RptTMASHolykell and its referenced JS handler to discover
- * the Sync data endpoint, falling back to authenticated scheduler endpoints.
+ * Inspect MainMenu.aspx?WM=RptTMASHolykell and its referenced JS handlers in parallel
+ * to discover the Sync data endpoint, falling back to parallel scheduler calls within budget.
  */
 async function discoverAndRunSyncFromSession(
-  session: GisIotSession
+  session: GisIotSession,
+  deadline: number
 ): Promise<UpstreamSyncResult> {
   const cookieHeader = formatCookieHeader(session.cookies);
   const baseTrimmed = session.baseUrl.replace(/\/+$/, "");
   const pageUrl = `${baseTrimmed}/Content/MainMenu.aspx?WM=RptTMASHolykell`;
 
-  let discoveredOp: string | null = null;
-  try {
-    const pageRes = await fetch(pageUrl, {
-      headers: { Cookie: cookieHeader },
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (pageRes.ok) {
-      const html = await pageRes.text();
-      const scriptSrcs = Array.from(
-        html.matchAll(/<script[^>]*src=["']([^"']+\.js[^"']*)["'][^>]*>/gi)
-      ).map((m) => m[1]);
+  if (cachedDiscoveredSyncOp === undefined) {
+    let discoveredOp: string | null = null;
+    const pageTimeout = remainingMs(deadline, 6_000);
+    if (pageTimeout > 500) {
+      try {
+        const pageRes = await fetch(pageUrl, {
+          headers: { Cookie: cookieHeader },
+          signal: AbortSignal.timeout(pageTimeout),
+        });
+        if (pageRes.ok) {
+          const html = await pageRes.text();
+          const scriptSrcs = Array.from(
+            html.matchAll(/<script[^>]*src=["']([^"']+\.js[^"']*)["'][^>]*>/gi)
+          ).map((m) => m[1]);
 
-      const candidateScripts = scriptSrcs.filter((s) =>
-        /tmas|holykell|rpt|sync|handler/i.test(s)
-      );
+          const candidateScripts = scriptSrcs
+            .filter((s) => /tmas|holykell|rpt|sync|handler/i.test(s))
+            .slice(0, 5);
 
-      const sources: string[] = [html];
-      for (const src of candidateScripts.slice(0, 5)) {
-        try {
-          const jsUrl = new URL(src, pageUrl).toString();
-          const jsRes = await fetch(jsUrl, {
-            headers: { Cookie: cookieHeader },
-            signal: AbortSignal.timeout(8_000),
-          });
-          if (jsRes.ok) {
-            sources.push(await jsRes.text());
+          const scriptTimeout = remainingMs(deadline, 4_000);
+          const scriptTexts =
+            scriptTimeout > 500 && candidateScripts.length > 0
+              ? await Promise.allSettled(
+                  candidateScripts.map(async (src) => {
+                    const jsUrl = new URL(src, pageUrl).toString();
+                    const jsRes = await fetch(jsUrl, {
+                      headers: { Cookie: cookieHeader },
+                      signal: AbortSignal.timeout(scriptTimeout),
+                    });
+                    return jsRes.ok ? await jsRes.text() : "";
+                  })
+                )
+              : [];
+
+          const sources: string[] = [html];
+          for (const res of scriptTexts) {
+            if (res.status === "fulfilled" && res.value) {
+              sources.push(res.value);
+            }
           }
-        } catch {
-          // Ignore individual script fetch failure
-        }
-      }
 
-      for (const source of sources) {
-        const syncBlockMatch = source.match(
-          /(?:btnSync|Sync\s*data|syncData)[\s\S]{0,600}webservice\.asmx\/([A-Za-z0-9_]+)/i
-        );
-        if (syncBlockMatch?.[1]) {
-          discoveredOp = syncBlockMatch[1];
-          break;
+          for (const source of sources) {
+            const syncBlockMatch = source.match(
+              /(?:btnSync|Sync\s*data|syncData)[\s\S]{0,600}webservice\.asmx\/([A-Za-z0-9_]+)/i
+            );
+            if (syncBlockMatch?.[1]) {
+              discoveredOp = syncBlockMatch[1];
+              break;
+            }
+          }
         }
+      } catch {
+        // Proceed to scheduler fallback below
       }
     }
-  } catch {
-    // Proceed to scheduler fallback below
+    cachedDiscoveredSyncOp = discoveredOp;
   }
 
-  if (discoveredOp) {
+  if (cachedDiscoveredSyncOp) {
+    const opTimeout = remainingMs(deadline, 10_000);
+    if (opTimeout <= 300) {
+      return {
+        triggered: false,
+        method: "upstream_sync_timeout",
+        warning:
+          "Trigger Sync data upstream melewati batas waktu 15 detik. Data terbaru tetap ditarik langsung dari API GetMonthlyTMASHolykell.",
+      };
+    }
     try {
       await callAsmxJson(
-        discoveredOp,
+        cachedDiscoveredSyncOp,
         {},
         {
           cookies: session.cookies,
           referer: pageUrl,
-          timeoutMs: 25_000,
+          timeoutMs: opTimeout,
           retries: 1,
         }
       );
       return {
         triggered: true,
-        method: `discovered:${discoveredOp}`,
+        method: `discovered:${cachedDiscoveredSyncOp}`,
       };
     } catch {
-      // Fall through to scheduler endpoints
+      // Fall through to parallel scheduler endpoints
     }
   }
 
-  // Fallback: authenticated scheduler triggers on webservice.asmx
-  const tried: string[] = [];
-  for (const op of ["GetAWLHolykellSourceScheduler", "RefreshScheduler"]) {
-    try {
-      await callAsmxJson(
+  const schedTimeout = remainingMs(deadline, 8_000);
+  if (schedTimeout <= 300) {
+    return {
+      triggered: false,
+      method: "upstream_sync_timeout",
+      warning:
+        "Trigger Sync data upstream melewati batas waktu 15 detik. Data terbaru tetap ditarik langsung dari API GetMonthlyTMASHolykell.",
+    };
+  }
+
+  const ops = ["GetAWLHolykellSourceScheduler", "RefreshScheduler"];
+  const results = await Promise.allSettled(
+    ops.map((op) =>
+      callAsmxJson(
         op,
         {},
         {
           cookies: session.cookies,
           referer: pageUrl,
-          timeoutMs: 20_000,
+          timeoutMs: schedTimeout,
           retries: 1,
         }
-      );
-      tried.push(op);
-    } catch {
-      // Continue trying remaining ops
-    }
-  }
+      )
+    )
+  );
 
-  if (tried.length > 0) {
+  const succeeded = ops.filter((_, idx) => results[idx].status === "fulfilled");
+  if (succeeded.length > 0) {
     return {
       triggered: true,
-      method: tried.join("+"),
+      method: succeeded.join("+"),
+    };
+  }
+
+  if (Date.now() >= deadline) {
+    return {
+      triggered: false,
+      method: "upstream_sync_timeout",
+      warning:
+        "Trigger Sync data upstream melewati batas waktu 15 detik. Data terbaru tetap ditarik langsung dari API GetMonthlyTMASHolykell.",
     };
   }
 
@@ -284,12 +331,14 @@ async function discoverAndRunSyncFromSession(
 }
 
 /**
- * Trigger upstream Sync data on app.gis-div.com/iot before fetching hourly TMAS data.
+ * Trigger upstream Sync data on app.gis-div.com/iot within a strict 15-second budget.
  */
 export async function triggerUpstreamHolykellSync(): Promise<UpstreamSyncResult> {
+  const deadline = Date.now() + UPSTREAM_SYNC_BUDGET_MS;
+
   if (!hasGisCredentialsConfigured()) {
     try {
-      await callAsmxJson("RefreshScheduler", {}, { timeoutMs: 8_000, retries: 1 });
+      await callAsmxJson("RefreshScheduler", {}, { timeoutMs: 6_000, retries: 1 });
       return {
         triggered: true,
         method: "public:RefreshScheduler",
@@ -307,13 +356,28 @@ export async function triggerUpstreamHolykellSync(): Promise<UpstreamSyncResult>
   }
 
   try {
-    const session = await loginGisIot();
-    return await discoverAndRunSyncFromSession(session);
+    const loginPromise = loginGisIot();
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(
+        () => reject(new Error("Batas waktu login GIS-IoT 15 detik terlampaui")),
+        remainingMs(deadline, UPSTREAM_SYNC_BUDGET_MS)
+      )
+    );
+    const session = await Promise.race([loginPromise, timeoutPromise]);
+    if (Date.now() >= deadline) {
+      return {
+        triggered: false,
+        method: "upstream_sync_timeout",
+        warning:
+          "Trigger Sync data upstream melewati batas waktu 15 detik. Data terbaru tetap ditarik langsung dari API GetMonthlyTMASHolykell.",
+      };
+    }
+    return await discoverAndRunSyncFromSession(session, deadline);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return {
       triggered: false,
-      method: "auth_fallback_error",
+      method: Date.now() >= deadline ? "upstream_sync_timeout" : "auth_fallback_error",
       warning: `Sync data upstream GIS-IoT gagal (${msg}). Data tetap ditarik dari API GetMonthlyTMASHolykell.`,
     };
   }
@@ -329,7 +393,7 @@ export async function fetchUpstreamLastSync(
     const rows = await callAsmxJson<Array<{ lastSync?: string }>>(
       "GetLastSync",
       { companyCode, deviceType: "HOLYKELL", type: "TMAS" },
-      { timeoutMs: 8_000, retries: 1 }
+      { timeoutMs: 5_000, retries: 1 }
     );
     if (!Array.isArray(rows) || rows.length === 0) return null;
     let latest: Date | null = null;
@@ -403,6 +467,17 @@ export async function syncWhatsappDailyData(
 
   let rowsUpserted = 0;
   const fetchErrors: string[] = [];
+  const now = new Date();
+  const rowsToUpsert: Array<{
+    stationKey: string;
+    recordDate: string;
+    recordHour: number;
+    rawValueM: string | null;
+    battery: string | null;
+    signal: string | null;
+    syncedAt: Date;
+    updatedAt: Date;
+  }> = [];
 
   for (let i = 0; i < fetchResults.length; i++) {
     const res = fetchResults[i];
@@ -428,7 +503,7 @@ export async function syncWhatsappDailyData(
 
     if (validRows.length === 0) continue;
 
-    // Deduplicate by date+hour before batching upsert
+    // Deduplicate by date+hour before bulk batching upsert
     const dedup = new Map<string, MonthlyTmasRow>();
     for (const r of validRows) {
       dedup.set(`${r.dateformatted}|${r.jam}`, r);
@@ -441,37 +516,39 @@ export async function syncWhatsappDailyData(
       const bat = toNullableNum(r.battery);
       const sig = toNullableNum(r.sinyal);
 
-      await sql`
-        INSERT INTO tmas_wa_hourly (
-          station_key,
-          record_date,
-          record_hour,
-          raw_value_m,
-          battery,
-          signal,
-          synced_at,
-          updated_at
-        )
-        VALUES (
-          ${res.value.stationKey},
-          ${r.dateformatted},
-          ${r.jam},
-          ${rawMeter},
-          ${bat !== null ? bat.toFixed(2) : null},
-          ${sig !== null ? sig.toFixed(2) : null},
-          NOW(),
-          NOW()
-        )
-        ON CONFLICT (station_key, record_date, record_hour)
-        DO UPDATE SET
-          raw_value_m = EXCLUDED.raw_value_m,
-          battery = EXCLUDED.battery,
-          signal = EXCLUDED.signal,
-          synced_at = NOW(),
-          updated_at = NOW()
-      `;
-      rowsUpserted += 1;
+      rowsToUpsert.push({
+        stationKey: res.value.stationKey,
+        recordDate: r.dateformatted!,
+        recordHour: r.jam!,
+        rawValueM: rawMeter,
+        battery: bat !== null ? bat.toFixed(2) : null,
+        signal: sig !== null ? sig.toFixed(2) : null,
+        syncedAt: now,
+        updatedAt: now,
+      });
     }
+  }
+
+  for (let i = 0; i < rowsToUpsert.length; i += UPSERT_CHUNK_SIZE) {
+    const slice = rowsToUpsert.slice(i, i + UPSERT_CHUNK_SIZE);
+    await db
+      .insert(tmasWaHourly)
+      .values(slice)
+      .onConflictDoUpdate({
+        target: [
+          tmasWaHourly.stationKey,
+          tmasWaHourly.recordDate,
+          tmasWaHourly.recordHour,
+        ],
+        set: {
+          rawValueM: drizzleSql`EXCLUDED.raw_value_m`,
+          battery: drizzleSql`EXCLUDED.battery`,
+          signal: drizzleSql`EXCLUDED.signal`,
+          syncedAt: now,
+          updatedAt: now,
+        },
+      });
+    rowsUpserted += slice.length;
   }
 
   const combinedWarnings = [upstreamRes.warning, ...fetchErrors]
@@ -513,7 +590,11 @@ export async function syncWhatsappDailyData(
  * Load station configs, 24-hour resolved series, and sync metadata for a given YYYY-MM-DD date.
  */
 export async function loadWhatsappDailyReport(
-  reportDate: string
+  reportDate: string,
+  options: {
+    skipLiveLastSync?: boolean;
+    preloadedLastSync?: Date | null;
+  } = {}
 ): Promise<WhatsappDailyReportResponse> {
   await ensureWhatsappDailyTables();
 
@@ -532,7 +613,9 @@ export async function loadWhatsappDailyReport(
       .from(tmasWaSyncLogs)
       .orderBy(desc(tmasWaSyncLogs.createdAt))
       .limit(1),
-    fetchUpstreamLastSync("PT.THIP").catch(() => null),
+    options.skipLiveLastSync
+      ? Promise.resolve(options.preloadedLastSync ?? null)
+      : fetchUpstreamLastSync("PT.THIP").catch(() => null),
   ]);
 
   const hourlyByStation = new Map<string, RawHourSlot[]>();
