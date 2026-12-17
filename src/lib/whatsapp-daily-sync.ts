@@ -11,13 +11,16 @@ import { GisIotSession, loginGisIot } from "./tmat-accuracy-scraper";
 import { ensureWhatsappDailyTables } from "./whatsapp-daily-ddl";
 import {
   BACKFILL_START_DATE,
+  InterpolationMethod,
   MonthlyMaxMeta,
   RawHourSlot,
+  TidalNeighborPoint,
   WhatsappDailyReportResponse,
   WhatsappStationConfig,
   WhatsappStationReport,
   WhatsappSyncMeta,
   buildWhatsappCaption,
+  diffYmdDays,
   formatChartLegendDate,
   formatIndonesianDate,
   getDefaultWhatsappReportDateWib,
@@ -25,9 +28,10 @@ import {
   getYearMonth,
   parseDotNetDate,
   resolveEffectiveMaxLine,
-  resolveHourlySeries,
+  shiftYmdDate,
   splitYmdIntoMonthlyChunks,
 } from "./whatsapp-daily-engine";
+import { resolveTidalHourlySeries } from "./whatsapp-daily-tidal";
 
 const GIS_IOT_BASE_URL = (
   process.env.GIS_IOT_BASE_URL || "https://app.gis-div.com/iot/"
@@ -632,22 +636,27 @@ export async function syncWhatsappDailyData(
 }
 
 /**
- * Load station configs, 24-hour resolved series, MTD monthly max metadata,
- * and sync metadata for a given YYYY-MM-DD date.
+ * Load station configs, 24-hour resolved series (with 7-day tidal neighbor context),
+ * MTD monthly max metadata, and sync metadata for a given YYYY-MM-DD date.
  */
 export async function loadWhatsappDailyReport(
   reportDate: string,
   options: {
     skipLiveLastSync?: boolean;
     preloadedLastSync?: Date | null;
+    interpolationMethod?: InterpolationMethod;
   } = {}
 ): Promise<WhatsappDailyReportResponse> {
   await ensureWhatsappDailyTables();
 
   const monthStart = getMonthStartYmd(reportDate);
   const yearMonth = getYearMonth(reportDate);
+  const contextStart = shiftYmdDate(reportDate, -7);
+  const contextEnd = shiftYmdDate(reportDate, 7);
+  const queryStart = monthStart < contextStart ? monthStart : contextStart;
+  const queryEnd = reportDate > contextEnd ? reportDate : contextEnd;
 
-  const [stationRows, mtdRows, overrideRows, latestLogRows, liveLastSync] =
+  const [stationRows, windowRows, overrideRows, latestLogRows, liveLastSync] =
     await Promise.all([
       db
         .select()
@@ -659,8 +668,8 @@ export async function loadWhatsappDailyReport(
         .from(tmasWaHourly)
         .where(
           and(
-            gte(tmasWaHourly.recordDate, monthStart),
-            lte(tmasWaHourly.recordDate, reportDate)
+            gte(tmasWaHourly.recordDate, queryStart),
+            lte(tmasWaHourly.recordDate, queryEnd)
           )
         ),
       db
@@ -678,6 +687,7 @@ export async function loadWhatsappDailyReport(
     ]);
 
   const todayByStation = new Map<string, RawHourSlot[]>();
+  const neighborsByStation = new Map<string, TidalNeighborPoint[]>();
   const mtdStatsByStation = new Map<
     string,
     {
@@ -686,7 +696,7 @@ export async function loadWhatsappDailyReport(
     }
   >();
 
-  for (const row of mtdRows) {
+  for (const row of windowRows) {
     const rawVal = toNullableNum(row.rawValueM);
     const manualVal = toNullableNum(row.manualValueM);
     const effective = manualVal ?? rawVal;
@@ -703,9 +713,27 @@ export async function loadWhatsappDailyReport(
         updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,
       });
       todayByStation.set(row.stationKey, list);
+    } else if (
+      row.recordDate >= contextStart &&
+      row.recordDate <= contextEnd &&
+      effective !== null &&
+      Number.isFinite(effective)
+    ) {
+      const nbList = neighborsByStation.get(row.stationKey) ?? [];
+      const dayDelta = diffYmdDays(reportDate, row.recordDate);
+      nbList.push({
+        offsetHour: dayDelta * 24 + row.recordHour,
+        valueM: effective,
+      });
+      neighborsByStation.set(row.stationKey, nbList);
     }
 
-    if (effective !== null && Number.isFinite(effective)) {
+    if (
+      row.recordDate >= monthStart &&
+      row.recordDate <= reportDate &&
+      effective !== null &&
+      Number.isFinite(effective)
+    ) {
       const cur = mtdStatsByStation.get(row.stationKey) ?? {
         maxOverall: null,
         maxExcludingToday: null,
@@ -738,10 +766,17 @@ export async function loadWhatsappDailyReport(
   const stations: WhatsappStationReport[] = stationRows.map((stRow) => {
     const config = mapStationConfig(stRow);
     const slots = todayByStation.get(config.stationKey) ?? [];
+    const neighbors = (neighborsByStation.get(config.stationKey) ?? []).sort(
+      (a, b) => a.offsetHour - b.offsetHour
+    );
     const mtdStats = mtdStatsByStation.get(config.stationKey);
     const manualOverrideM = overrideByStation.get(config.stationKey) ?? null;
 
-    const prelimResolved = resolveHourlySeries(slots);
+    const prelimResolved = resolveTidalHourlySeries({
+      todaySlots: slots,
+      neighborPoints: neighbors,
+      method: options.interpolationMethod ?? "tidal",
+    });
     const resolvedMaxLine = resolveEffectiveMaxLine({
       manualOverrideM,
       autoExcludingTodayM: mtdStats?.maxExcludingToday ?? null,
@@ -772,6 +807,7 @@ export async function loadWhatsappDailyReport(
         exceedsMaxLine,
       },
       monthlyMax,
+      tidalNeighbors: neighbors,
       caption: buildWhatsappCaption(
         config.captionTemplate,
         config.locationLabel,

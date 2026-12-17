@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useId, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
   Calendar,
   ChevronLeft,
@@ -17,6 +17,7 @@ import WhatsappStationCard from "@/components/WhatsappStationCard";
 import WhatsappChartConfigModal from "@/components/WhatsappChartConfigModal";
 import {
   BACKFILL_START_DATE,
+  InterpolationMethod,
   MonthlyMaxMeta,
   WhatsappDailyReportResponse,
   WhatsappStationConfig,
@@ -26,6 +27,7 @@ import {
   isValidYmd,
   shiftYmdDate,
 } from "@/lib/whatsapp-daily-engine";
+import { resolveTidalHourlySeries } from "@/lib/whatsapp-daily-tidal";
 
 export default function WhatsappDailyReportPage() {
   const dateInputId = useId();
@@ -45,6 +47,9 @@ export default function WhatsappDailyReportPage() {
     variant: "success" | "warning" | "error";
     text: string;
   } | null>(null);
+
+  const [interpolationMethod, setInterpolationMethod] =
+    useState<InterpolationMethod>("tidal");
 
   const [editingTarget, setEditingTarget] = useState<{
     config: WhatsappStationConfig;
@@ -169,9 +174,25 @@ export default function WhatsappDailyReportPage() {
 
   const anyDataAvailable =
     report?.stations.some((st) => st.summary.hasAnyData) ?? false;
-  const totalInterpolated =
-    report?.stations.reduce((acc, st) => acc + st.summary.interpolatedCount, 0) ??
-    0;
+  const totalInterpolated = useMemo(() => {
+    if (!report) return 0;
+    return report.stations.reduce((acc, st) => {
+      const resolved = resolveTidalHourlySeries({
+        todaySlots: st.points.map((p) => ({
+          hour: p.hour,
+          rawValueM: p.rawValueM,
+          manualValueM: p.manualValueM,
+          battery: p.battery,
+          signal: p.signal,
+          syncedAt: p.syncedAt,
+          updatedAt: p.updatedAt,
+        })),
+        neighborPoints: st.tidalNeighbors ?? [],
+        method: interpolationMethod,
+      });
+      return acc + resolved.summary.interpolatedCount;
+    }, 0);
+  }, [report, interpolationMethod]);
 
   return (
     <div className="min-h-screen pb-16 text-black">
@@ -291,8 +312,40 @@ export default function WhatsappDailyReportPage() {
             </div>
           </div>
 
-          <div className="text-xs font-bold text-slate-700">
-            Default laporan otomatis memilih H-1 (kemarin WIB).
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-black uppercase tracking-wider text-black">
+              Interpolasi:
+            </span>
+            <div
+              role="group"
+              aria-label="Metode interpolasi jam kosong"
+              className="inline-flex rounded-lg border-2 border-black bg-white p-0.5 shadow-[2px_2px_0px_0px_#000]"
+            >
+              <button
+                type="button"
+                aria-pressed={interpolationMethod === "tidal"}
+                onClick={() => setInterpolationMethod("tidal")}
+                className={`min-h-[36px] rounded-md px-2.5 py-1 text-xs font-black uppercase text-black transition ${
+                  interpolationMethod === "tidal"
+                    ? "bg-[#FFE600] border border-black"
+                    : "bg-transparent hover:bg-slate-100"
+                }`}
+              >
+                Harmonik Pasut
+              </button>
+              <button
+                type="button"
+                aria-pressed={interpolationMethod === "linear"}
+                onClick={() => setInterpolationMethod("linear")}
+                className={`min-h-[36px] rounded-md px-2.5 py-1 text-xs font-black uppercase text-black transition ${
+                  interpolationMethod === "linear"
+                    ? "bg-[#FFE600] border border-black"
+                    : "bg-transparent hover:bg-slate-100"
+                }`}
+              >
+                Linear
+              </button>
+            </div>
           </div>
         </section>
 
@@ -314,8 +367,16 @@ export default function WhatsappDailyReportPage() {
         {!isLoading && !errorMsg && totalInterpolated > 0 ? (
           <InlineAlert
             variant="warning"
-            title="Ada jam kosong yang terisi interpolasi linear"
-            message={`Sebanyak ${totalInterpolated} titik jam pada tanggal ini kosong dari sensor dan diisi otomatis dengan interpolasi linear. Anda dapat memeriksa atau mengubah angkanya lewat panel Edit Data 24 Jam di setiap stasiun.`}
+            title={
+              interpolationMethod === "tidal"
+                ? "Ada jam kosong yang terisi interpolasi Harmonik Pasut"
+                : "Ada jam kosong yang terisi interpolasi Linear"
+            }
+            message={
+              interpolationMethod === "tidal"
+                ? `Sebanyak ${totalInterpolated} titik jam pada tanggal ini kosong dari sensor dan diisi otomatis memakai model Harmonik Pasut (M2, S2, K1, O1, M4, MS4 dengan residual lintas hari). Anda dapat membandingkan dengan mode Linear di atas atau mengedit angkanya lewat panel Edit Data 24 Jam.`
+                : `Sebanyak ${totalInterpolated} titik jam pada tanggal ini kosong dari sensor dan diisi memakai interpolasi garis lurus (Linear). Anda dapat beralih kembali ke Harmonik Pasut di atas atau mengedit angkanya lewat panel Edit Data 24 Jam.`
+            }
           />
         ) : null}
 
@@ -395,6 +456,7 @@ export default function WhatsappDailyReportPage() {
                 key={st.config.stationKey}
                 station={st}
                 reportDate={report.reportDate}
+                interpolationMethod={interpolationMethod}
                 onOpenSettings={(cfg, monthlyMax) =>
                   setEditingTarget({ config: cfg, monthlyMax })
                 }

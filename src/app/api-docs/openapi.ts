@@ -2224,6 +2224,12 @@ export const openApiSpec: OpenApiSpec = {
             schema: { type: "string", format: "date", example: "2026-12-16" },
             description: "Tanggal data laporan format YYYY-MM-DD (default kemarin WIB).",
           },
+          {
+            name: "interp",
+            in: "query",
+            schema: { type: "string", enum: ["tidal", "linear"], default: "tidal" },
+            description: "Metode interpolasi jam kosong (tidal = harmonik pasut, linear = interpolasi garis lurus).",
+          },
         ],
         responses: {
           "200": { description: "Data laporan harian WhatsApp berhasil dimuat." },

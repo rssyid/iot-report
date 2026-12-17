@@ -18,6 +18,7 @@ import InlineAlert from "@/components/ui/InlineAlert";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import {
   HourValueSource,
+  InterpolationMethod,
   MonthlyMaxMeta,
   RawHourSlot,
   WhatsappStationConfig,
@@ -25,8 +26,8 @@ import {
   buildWhatsappCaption,
   formatShortDateHourId,
   resolveEffectiveMaxLine,
-  resolveHourlySeries,
 } from "@/lib/whatsapp-daily-engine";
+import { resolveTidalHourlySeries } from "@/lib/whatsapp-daily-tidal";
 import { buildWhatsappDailyChartSvg } from "@/lib/whatsapp-daily-chart";
 import {
   copyChartImageToClipboard,
@@ -37,6 +38,7 @@ import {
 interface WhatsappStationCardProps {
   station: WhatsappStationReport;
   reportDate: string;
+  interpolationMethod: InterpolationMethod;
   onOpenSettings: (
     config: WhatsappStationConfig,
     monthlyMax: MonthlyMaxMeta
@@ -56,6 +58,7 @@ const SOURCE_BADGE: Record<HourValueSource, { label: string; bg: string }> = {
 export default function WhatsappStationCard({
   station,
   reportDate,
+  interpolationMethod,
   onOpenSettings,
   onReportUpdated,
 }: WhatsappStationCardProps) {
@@ -164,8 +167,12 @@ export default function WhatsappStationCard({
         updatedAt: pt.updatedAt,
       };
     });
-    return resolveHourlySeries(slots);
-  }, [points, draftManuals]);
+    return resolveTidalHourlySeries({
+      todaySlots: slots,
+      neighborPoints: station.tidalNeighbors ?? [],
+      method: interpolationMethod,
+    });
+  }, [points, draftManuals, station.tidalNeighbors, interpolationMethod]);
 
   const liveMaxLine = useMemo(
     () =>
@@ -430,7 +437,10 @@ export default function WhatsappStationCard({
               </span>
               {summary.interpolatedCount > 0 ? (
                 <span className="rounded border border-black bg-[#FEF08A] px-2 py-0.5 text-black">
-                  {summary.interpolatedCount} Interpolasi
+                  {summary.interpolatedCount}{" "}
+                  {summary.interpolationMethodUsed === "tidal"
+                    ? "Interpolasi Pasut"
+                    : "Interpolasi Linear"}
                 </span>
               ) : null}
               {summary.manualCount > 0 ? (
@@ -595,7 +605,13 @@ export default function WhatsappStationCard({
                           </thead>
                           <tbody className="divide-y divide-black font-bold">
                             {half.map((pt) => {
-                              const badge = SOURCE_BADGE[pt.source];
+                              const baseBadge = SOURCE_BADGE[pt.source];
+                              const badgeLabel =
+                                pt.source === "interpolated"
+                                  ? summary.interpolationMethodUsed === "tidal"
+                                    ? "Interpolasi Pasut"
+                                    : "Interpolasi Linear"
+                                  : baseBadge.label;
                               const draftVal = draftManuals[pt.hour] ?? "";
                               return (
                                 <tr key={pt.hour} className="bg-white hover:bg-[#FFFDF5]">
@@ -636,9 +652,9 @@ export default function WhatsappStationCard({
                                           : "-"}
                                       </span>
                                       <span
-                                        className={`rounded border border-black px-1.5 py-0.5 text-[10px] font-black uppercase text-black ${badge.bg}`}
+                                        className={`rounded border border-black px-1.5 py-0.5 text-[10px] font-black uppercase text-black ${baseBadge.bg}`}
                                       >
-                                        {badge.label}
+                                        {badgeLabel}
                                       </span>
                                     </div>
                                   </td>

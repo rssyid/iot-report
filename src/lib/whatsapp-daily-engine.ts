@@ -43,6 +43,14 @@ export interface ResolvedHourPoint {
   updatedAt: string | null;
 }
 
+export type InterpolationMethod = "tidal" | "linear";
+
+export interface TidalNeighborPoint {
+  /** Hour offset relative to reportDate 00:00 (e.g. -1 = yesterday 23:00, 24 = tomorrow 00:00) */
+  offsetHour: number;
+  valueM: number;
+}
+
 export interface ResolvedSeriesSummary {
   sensorCount: number;
   interpolatedCount: number;
@@ -54,6 +62,7 @@ export interface ResolvedSeriesSummary {
   maxValueM: number | null;
   maxHour: number | null;
   exceedsMaxLine: boolean;
+  interpolationMethodUsed: InterpolationMethod;
 }
 
 export type MaxLineSource = "auto_monthly" | "manual" | "fallback";
@@ -74,6 +83,7 @@ export interface WhatsappStationReport {
   points: ResolvedHourPoint[];
   summary: ResolvedSeriesSummary;
   monthlyMax: MonthlyMaxMeta;
+  tidalNeighbors: TidalNeighborPoint[];
   caption: string;
 }
 
@@ -214,6 +224,20 @@ export function shiftYmdDate(ymd: string, deltaDays: number): string {
   const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
   const dd = String(dt.getUTCDate()).padStart(2, "0");
   return `${yy}-${mm}-${dd}`;
+}
+
+/**
+ * Return signed calendar day difference (toYmd - fromYmd).
+ */
+export function diffYmdDays(fromYmd: string, toYmd: string): number {
+  if (!isValidYmd(fromYmd) || !isValidYmd(toYmd)) {
+    throw new Error(`Tanggal tidak valid: ${fromYmd} / ${toYmd}`);
+  }
+  const [fy, fm, fd] = fromYmd.split("-").map(Number);
+  const [ty, tm, td] = toYmd.split("-").map(Number);
+  const fromUtc = Date.UTC(fy, fm - 1, fd);
+  const toUtc = Date.UTC(ty, tm - 1, td);
+  return Math.round((toUtc - fromUtc) / 86_400_000);
 }
 
 /**
@@ -556,6 +580,7 @@ export function resolveHourlySeries(
       maxValueM,
       maxHour,
       exceedsMaxLine,
+      interpolationMethodUsed: "linear",
     },
   };
 }

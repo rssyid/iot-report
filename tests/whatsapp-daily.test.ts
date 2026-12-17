@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_WHATSAPP_STATIONS,
   RawHourSlot,
+  TidalNeighborPoint,
   buildWhatsappCaption,
+  diffYmdDays,
   formatChartLegendDate,
   formatIndonesianDate,
   formatShortDateHourId,
@@ -13,6 +15,7 @@ import {
   shiftYmdDate,
   splitYmdIntoMonthlyChunks,
 } from "../src/lib/whatsapp-daily-engine";
+import { resolveTidalHourlySeries } from "../src/lib/whatsapp-daily-tidal";
 import { buildWhatsappDailyChartSvg } from "../src/lib/whatsapp-daily-chart";
 
 describe("whatsapp-daily-engine", () => {
@@ -219,6 +222,146 @@ describe("monthly maximal & backfill helpers", () => {
     ).toEqual({ effectiveValueM: 2.85, source: "fallback", autoValueM: null });
 
     expect(formatShortDateHourId("2026-12-12", 17)).toBe("12 Des 17:00");
+    expect(diffYmdDays("2026-12-16", "2026-12-17")).toBe(1);
+    expect(diffYmdDays("2026-12-16", "2026-12-09")).toBe(-7);
   });
 });
+
+describe("whatsapp-daily-tidal", () => {
+  // Synthetic mixed tidal signal: Z0 + M2 + K1 + M4
+  function syntheticTide(t: number): number {
+    return (
+      1.6 +
+      0.55 * Math.cos((2 * Math.PI * t) / 12.4206012 - 0.8) +
+      0.32 * Math.sin((2 * Math.PI * t) / 23.9344696 + 0.4) +
+      0.12 * Math.cos((2 * Math.PI * t) / 6.2103006)
+    );
+  }
+
+  function buildNeighborWindow(): TidalNeighborPoint[] {
+    const neighbors: TidalNeighborPoint[] = [];
+    for (let day = -7; day <= 7; day++) {
+      if (day === 0) continue;
+      for (let h = 0; h < 24; h++) {
+        const offsetHour = day * 24 + h;
+        neighbors.push({ offsetHour, valueM: syntheticTide(offsetHour) });
+      }
+    }
+    return neighbors;
+  }
+
+  it("captures tidal crest accurately across a 4-hour gap vs linear interpolation", () => {
+    const neighbors = buildNeighborWindow();
+    // Pick a 4-hour window around a tidal peak
+    let peakH = 8;
+    let peakVal = -Infinity;
+    for (let h = 4; h <= 18; h++) {
+      if (syntheticTide(h) > peakVal) {
+        peakVal = syntheticTide(h);
+        peakH = h;
+      }
+    }
+    const maskedHours = new Set([peakH - 1, peakH, peakH + 1, peakH + 2]);
+
+    const todaySlots: RawHourSlot[] = Array.from({ length: 24 }, (_, hour) => ({
+      hour,
+      rawValueM: maskedHours.has(hour) ? null : syntheticTide(hour),
+      manualValueM: null,
+      battery: 60,
+      signal: 30,
+      syncedAt: null,
+      updatedAt: null,
+    }));
+
+    const tidalRes = resolveTidalHourlySeries({
+      todaySlots,
+      neighborPoints: neighbors,
+      method: "tidal",
+    });
+    const linearRes = resolveTidalHourlySeries({
+      todaySlots,
+      neighborPoints: neighbors,
+      method: "linear",
+    });
+
+    expect(tidalRes.summary.interpolationMethodUsed).toBe("tidal");
+    expect(linearRes.summary.interpolationMethodUsed).toBe("linear");
+
+    let tidalErrSum = 0;
+    let linearErrSum = 0;
+    for (const h of maskedHours) {
+      const truth = syntheticTide(h);
+      tidalErrSum += Math.abs((tidalRes.points[h].effectiveValueM ?? 0) - truth);
+      linearErrSum += Math.abs((linearRes.points[h].effectiveValueM ?? 0) - truth);
+    }
+    const tidalMae = tidalErrSum / maskedHours.size;
+    const linearMae = linearErrSum / maskedHours.size;
+
+    expect(tidalMae).toBeLessThan(0.01);
+    expect(linearMae).toBeGreaterThan(tidalMae * 5);
+  });
+
+  it("fills one-sided and cross-day boundary gaps (00:00, 22:00, 23:00) cleanly", () => {
+    // Only past neighbors (-7 days..-1 day), no future neighbors (like end of latest day)
+    const pastNeighbors = buildNeighborWindow().filter((p) => p.offsetHour < 0);
+    const todaySlots: RawHourSlot[] = Array.from({ length: 24 }, (_, hour) => ({
+      hour,
+      rawValueM:
+        hour === 0 || hour === 22 || hour === 23 ? null : syntheticTide(hour),
+      manualValueM: null,
+      battery: 60,
+      signal: 30,
+      syncedAt: null,
+      updatedAt: null,
+    }));
+
+    const res = resolveTidalHourlySeries({
+      todaySlots,
+      neighborPoints: pastNeighbors,
+      method: "tidal",
+    });
+
+    expect(res.points[0].source).toBe("interpolated");
+    expect(res.points[22].source).toBe("interpolated");
+    expect(res.points[23].source).toBe("interpolated");
+    expect(res.summary.missingCount).toBe(0);
+    expect(Math.abs((res.points[23].effectiveValueM ?? 0) - syntheticTide(23))).toBeLessThan(0.03);
+  });
+
+  it("keeps zero-data days completely missing even when neighbor days exist", () => {
+    const neighbors = buildNeighborWindow();
+    const res = resolveTidalHourlySeries({
+      todaySlots: [],
+      neighborPoints: neighbors,
+      method: "tidal",
+    });
+
+    expect(res.summary.hasAnyData).toBe(false);
+    expect(res.summary.missingCount).toBe(24);
+    expect(res.points.every((p) => p.source === "missing")).toBe(true);
+  });
+
+  it("falls back to linear when fewer than 24 valid samples exist and honors manual overrides", () => {
+    const todaySlots: RawHourSlot[] = [
+      { hour: 1, rawValueM: 1.1, manualValueM: null, battery: 50, signal: 25, syncedAt: null, updatedAt: null },
+      { hour: 3, rawValueM: 1.9, manualValueM: 1.5, battery: 50, signal: 25, syncedAt: null, updatedAt: null },
+    ];
+
+    const res = resolveTidalHourlySeries({
+      todaySlots,
+      neighborPoints: [],
+      method: "tidal",
+    });
+
+    expect(res.summary.interpolationMethodUsed).toBe("linear");
+    expect(res.points[3].source).toBe("manual");
+    expect(res.points[3].effectiveValueM).toBe(1.5);
+    // Hour 2 linearly interpolated between 1.1 and manual override 1.5 -> 1.3
+    expect(res.points[2].source).toBe("interpolated");
+    expect(res.points[2].effectiveValueM).toBe(1.3);
+    // Boundary hours remain missing under linear fallback
+    expect(res.points[0].source).toBe("missing");
+  });
+});
+
 

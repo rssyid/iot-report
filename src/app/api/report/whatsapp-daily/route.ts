@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  InterpolationMethod,
   getDefaultWhatsappReportDateWib,
   isValidYmd,
 } from "@/lib/whatsapp-daily-engine";
@@ -25,7 +26,13 @@ export async function GET(req: Request) {
       );
     }
 
-    const report = await loadWhatsappDailyReport(reportDate);
+    const rawInterp = searchParams.get("interp");
+    const interpolationMethod: InterpolationMethod =
+      rawInterp === "linear" ? "linear" : "tidal";
+
+    const report = await loadWhatsappDailyReport(reportDate, {
+      interpolationMethod,
+    });
     return NextResponse.json(report, {
       headers: {
         "Cache-Control": "no-store, no-cache, must-revalidate",
