@@ -69,7 +69,7 @@ export function buildWlrDailyChartSvg(params: {
 
   const parts: string[] = [];
   parts.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" style="background:#ffffff;font-family:'Plus Jakarta Sans','Segoe UI',Arial,sans-serif;">`
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" style="background:#ffffff;font-family:system-ui,-apple-system,'Segoe UI','Helvetica Neue',Arial,sans-serif;">`
   );
   parts.push(`<rect x="0" y="0" width="${width}" height="${height}" fill="#ffffff" />`);
 
@@ -131,13 +131,13 @@ export function buildWlrDailyChartSvg(params: {
 
   // Green TMAS Target shaded band and threshold line(s)
   const targetVal = config.tmasTarget;
-  const bandHalf = Math.max(0.015, ySpan * 0.012);
+  const bandHalf = Math.max(0.03, ySpan * 0.022);
   const bandTopY = yToPx(Math.min(yMax, targetVal + bandHalf));
   const bandBotY = yToPx(Math.max(yMin, targetVal - bandHalf));
   const targetY = yToPx(targetVal);
 
   parts.push(
-    `<rect x="${marginLeft}" y="${bandTopY.toFixed(2)}" width="${plotW}" height="${Math.max(3, bandBotY - bandTopY).toFixed(2)}" fill="#4ade80" fill-opacity="0.28" />`
+    `<rect x="${marginLeft}" y="${bandTopY.toFixed(2)}" width="${plotW}" height="${Math.max(8, bandBotY - bandTopY).toFixed(2)}" fill="#4ade80" fill-opacity="0.34" />`
   );
   parts.push(
     `<line x1="${marginLeft}" y1="${targetY.toFixed(2)}" x2="${plotRight}" y2="${targetY.toFixed(2)}" stroke="#16a34a" stroke-width="1.5" />`

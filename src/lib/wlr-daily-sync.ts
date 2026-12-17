@@ -4,7 +4,6 @@ import { wlrWaDaily, wlrWaGraphs, wlrWaRainfall } from "@/db/schema";
 import { ensureWhatsappDailyTables } from "./whatsapp-daily-ddl";
 import {
   isValidYmd,
-  parseDotNetDate,
   shiftYmdDate,
 } from "./whatsapp-daily-engine";
 import { hasGisCredentialsConfigured } from "./tmat-accuracy-query";
@@ -14,6 +13,8 @@ import {
   calculateDiffCm,
   computeDailyAvgRainfall,
   getDefaultWlrReportDateWib,
+  parseWlrStationMeasureRow,
+  parseYmdInWib,
   type WlrChartStationConfig,
   type WlrDailyReportResponse,
   type WlrGraphConfig,
@@ -23,230 +24,8 @@ import {
 } from "./wlr-daily-engine";
 
 const WLR_BASE_URL = "https://app.gis-div.com/WLR";
-const WLR_LOGIN_URL = `${WLR_BASE_URL}/Default.aspx`;
-const WLR_PAGE_URL = `${WLR_BASE_URL}/Content/WLR.aspx`;
 const WLR_WS_URL = `${WLR_BASE_URL}/Service/webservice.asmx`;
-const SYNC_BUDGET_MS = 15_000;
-
-interface CookieJar {
-  [name: string]: string;
-}
-
-function updateCookieJar(jar: CookieJar, res: Response): void {
-  const headers = res.headers as unknown as {
-    getSetCookie?: () => string[];
-    get?: (k: string) => string | null;
-  };
-  const setCookies =
-    typeof headers.getSetCookie === "function" ? headers.getSetCookie() : [];
-  if (setCookies.length === 0) {
-    const raw = res.headers.get("set-cookie");
-    if (raw) {
-      for (const part of raw.split(/,(?=[^;]+=[^;]+)/)) {
-        const pair = part.split(";")[0]?.trim();
-        if (!pair) continue;
-        const eqIdx = pair.indexOf("=");
-        if (eqIdx > 0) {
-          jar[pair.slice(0, eqIdx).trim()] = pair.slice(eqIdx + 1).trim();
-        }
-      }
-    }
-    return;
-  }
-  for (const cookie of setCookies) {
-    const pair = cookie.split(";")[0]?.trim();
-    if (!pair) continue;
-    const eqIdx = pair.indexOf("=");
-    if (eqIdx > 0) {
-      jar[pair.slice(0, eqIdx).trim()] = pair.slice(eqIdx + 1).trim();
-    }
-  }
-}
-
-function serializeCookieJar(jar: CookieJar): string {
-  return Object.entries(jar)
-    .map(([k, v]) => `${k}=${v}`)
-    .join("; ");
-}
-
-async function fetchWithCookies(
-  url: string,
-  jar: CookieJar,
-  options: RequestInit & { maxRedirects?: number; timeoutMs?: number } = {}
-): Promise<{ response: Response; finalUrl: string }> {
-  let currentUrl = url;
-  const maxRedirects = options.maxRedirects ?? 6;
-  const timeoutMs = options.timeoutMs ?? 8_000;
-  let method = (options.method ?? "GET").toUpperCase();
-  let body = options.body;
-
-  for (let i = 0; i <= maxRedirects; i += 1) {
-    const cookieHeader = serializeCookieJar(jar);
-    const headers = new Headers(options.headers);
-    if (cookieHeader) {
-      headers.set("Cookie", cookieHeader);
-    }
-    headers.set("User-Agent", "Mozilla/5.0 (compatible; IoTReportWlr/1.0)");
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    let res: Response;
-    try {
-      res = await fetch(currentUrl, {
-        ...options,
-        method,
-        body: method === "GET" || method === "HEAD" ? undefined : body,
-        headers,
-        redirect: "manual",
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timer);
-    }
-
-    updateCookieJar(jar, res);
-
-    if (res.status >= 300 && res.status < 400) {
-      const location = res.headers.get("location");
-      if (!location) return { response: res, finalUrl: currentUrl };
-      currentUrl = new URL(location, currentUrl).toString();
-      if (res.status === 302 || res.status === 303 || res.status === 301) {
-        method = "GET";
-        body = undefined;
-      }
-      continue;
-    }
-
-    return { response: res, finalUrl: currentUrl };
-  }
-
-  throw new Error(`Terlalu banyak pengalihan URL saat mengakses ${url}`);
-}
-
-function extractHiddenFields(html: string): Record<string, string> {
-  const fields: Record<string, string> = {};
-  const inputRegex = /<input\b[^>]*>/gi;
-  let match: RegExpExecArray | null;
-  while ((match = inputRegex.exec(html)) !== null) {
-    const tag = match[0];
-    if (!/type\s*=\s*["']?hidden["']?/i.test(tag)) continue;
-    const nameMatch = /name\s*=\s*["']([^"']+)["']/i.exec(tag);
-    if (!nameMatch) continue;
-    const valMatch = /value\s*=\s*["']([^"']*)["']/i.exec(tag);
-    fields[nameMatch[1]] = valMatch ? valMatch[1] : "";
-  }
-  return fields;
-}
-
-function extractSubmitValue(html: string, name: string): string | null {
-  const regex = new RegExp(`<input\\b[^>]*name=["']${name}["'][^>]*>`, "i");
-  const tag = regex.exec(html)?.[0];
-  if (!tag) return null;
-  const valMatch = /value\s*=\s*["']([^"']*)["']/i.exec(tag);
-  return valMatch ? valMatch[1] : null;
-}
-
-/**
- * Authenticate with the GIS WLR ASP.NET WebForms portal using GIS_IOT_USERNAME/PASSWORD.
- */
-async function loginGisWlr(): Promise<{ jar: CookieJar; wlrHtml: string }> {
-  const username = process.env.GIS_IOT_USERNAME;
-  const password = process.env.GIS_IOT_PASSWORD;
-  if (!username || !password) {
-    throw new Error(
-      "Kredensial GIS belum dikonfigurasi (GIS_IOT_USERNAME / GIS_IOT_PASSWORD)."
-    );
-  }
-
-  const jar: CookieJar = {};
-  const { response: loginPageRes } = await fetchWithCookies(WLR_LOGIN_URL, jar, {
-    method: "GET",
-    timeoutMs: 7_000,
-  });
-  const loginHtml = await loginPageRes.text();
-  const hiddenFields = extractHiddenFields(loginHtml);
-  const btnValue = extractSubmitValue(loginHtml, "btnLogin") ?? "Login";
-
-  const form = new URLSearchParams();
-  for (const [key, val] of Object.entries(hiddenFields)) {
-    form.set(key, val);
-  }
-  form.set("txtBoxUsername", username);
-  form.set("txtBoxPassword", password);
-  form.set("btnLogin", btnValue);
-
-  const { response: postRes, finalUrl } = await fetchWithCookies(
-    WLR_LOGIN_URL,
-    jar,
-    {
-      method: "POST",
-      body: form.toString(),
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Referer: WLR_LOGIN_URL,
-        Origin: "https://app.gis-div.com",
-      },
-      timeoutMs: 7_000,
-    }
-  );
-  const postHtml = await postRes.text();
-
-  if (
-    finalUrl.toLowerCase().includes("default.aspx") &&
-    /txtBoxPassword/i.test(postHtml)
-  ) {
-    throw new Error("Login ke portal WLR GIS gagal. Periksa kredensial GIS.");
-  }
-
-  const { response: wlrRes, finalUrl: wlrFinalUrl } = await fetchWithCookies(
-    WLR_PAGE_URL,
-    jar,
-    { method: "GET", timeoutMs: 7_000 }
-  );
-  const wlrHtml = await wlrRes.text();
-  if (
-    wlrFinalUrl.toLowerCase().includes("default.aspx") &&
-    /txtBoxPassword/i.test(wlrHtml)
-  ) {
-    throw new Error("Sesi WLR tidak diterima oleh server GIS.");
-  }
-
-  return { jar, wlrHtml };
-}
-
-function parseYmdInWib(dateInput: unknown): string | null {
-  if (typeof dateInput !== "string" && typeof dateInput !== "number") return null;
-  const raw = String(dateInput).trim();
-  if (!raw) return null;
-
-  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
-    const candidate = raw.slice(0, 10);
-    return isValidYmd(candidate) ? candidate : null;
-  }
-
-  // DD/MM/YYYY or DD-MM-YYYY
-  const dmy = /^(\d{2})[/-](\d{2})[/-](\d{4})/.exec(raw);
-  if (dmy) {
-    const candidate = `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
-    return isValidYmd(candidate) ? candidate : null;
-  }
-
-  const dt = parseDotNetDate(raw);
-  if (!dt) return null;
-
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(dt);
-  const year = parts.find((p) => p.type === "year")?.value;
-  const month = parts.find((p) => p.type === "month")?.value;
-  const day = parts.find((p) => p.type === "day")?.value;
-  if (!year || !month || !day) return null;
-  const ymd = `${year}-${month}-${day}`;
-  return isValidYmd(ymd) ? ymd : null;
-}
+const SYNC_TIMEOUT_MS = 28_000;
 
 function parseAsmxPayload(json: unknown): unknown[] {
   if (!json || typeof json !== "object") return [];
@@ -266,30 +45,20 @@ function parseAsmxPayload(json: unknown): unknown[] {
 async function callWlrAsmx(
   method: string,
   payload: Record<string, unknown>,
-  jar?: CookieJar,
-  timeoutMs = 6_000
+  timeoutMs = SYNC_TIMEOUT_MS
 ): Promise<{ ok: boolean; status: number; rows: unknown[]; rawError?: string }> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json; charset=utf-8",
-    Accept: "application/json",
-    Referer: WLR_PAGE_URL,
-    Origin: "https://app.gis-div.com",
-  };
-  if (jar) {
-    const cookieStr = serializeCookieJar(jar);
-    if (cookieStr) headers.Cookie = cookieStr;
-  }
-
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(`${WLR_WS_URL}/${method}`, {
       method: "POST",
-      headers,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        Accept: "application/json",
+      },
       body: JSON.stringify(payload),
       signal: controller.signal,
     });
-    if (jar) updateCookieJar(jar, res);
     if (!res.ok) {
       return {
         ok: false,
@@ -328,68 +97,17 @@ function pickNumberField(row: Record<string, unknown>, keys: string[]): number |
   return null;
 }
 
-function pickStringField(row: Record<string, unknown>, keys: string[]): string | null {
-  for (const key of keys) {
-    const v = row[key];
-    if (typeof v === "string" && v.trim() !== "") return v.trim();
-  }
-  return null;
-}
-
-function extractMeasurementDateMs(row: Record<string, unknown>): number {
-  const candidates = [
-    row.CreatedDate,
-    row.DateTime,
-    row.dateMeasure,
-    row.MeasureDate,
-    row.Date,
-    row.date,
-    row.tgl,
-    row.Tgl,
-  ];
-  for (const c of candidates) {
-    if (typeof c !== "string" && typeof c !== "number") continue;
-    const dt = parseDotNetDate(String(c));
-    if (dt) return dt.getTime();
-  }
-  return 0;
-}
-
-function extractWlrLevelMdpl(row: Record<string, unknown>): number | null {
-  return pickNumberField(row, [
-    "Value",
-    "value",
-    "Level",
-    "level",
-    "WaterLevel",
-    "waterLevel",
-    "Ketinggian",
-    "ketinggian",
-    "Tmas",
-    "tmas",
-    "TMAS",
-    "Measure",
-    "measure",
-    "Avg",
-    "avg",
-    "nilai",
-    "Nilai",
-    "y",
-  ]);
-}
-
 function extractWlrDateYmd(row: Record<string, unknown>): string | null {
   for (const key of [
+    "measurementDateFormat",
+    "measurementDate",
     "Date",
     "date",
     "dateMeasure",
     "MeasureDate",
     "Tanggal",
     "tanggal",
-    "tgl",
-    "Tgl",
     "DateTime",
-    "label",
   ]) {
     const parsed = parseYmdInWib(row[key]);
     if (parsed) return parsed;
@@ -397,64 +115,10 @@ function extractWlrDateYmd(row: Record<string, unknown>): string | null {
   return null;
 }
 
-function extractWlrStationId(
-  row: Record<string, unknown>,
-  fallbackStationId?: string
-): string | null {
-  return (
-    pickStringField(row, [
-      "Station_ID",
-      "stationId",
-      "station_id",
-      "StationId",
-      "StationID",
-      "stationID",
-      "idStation",
-      "id_station",
-    ]) ??
-    fallbackStationId ??
-    null
-  );
-}
-
-/**
- * Attempt to detect preferred measurement endpoint/date format from WLR frontend scripts.
- */
-async function detectWlrScriptHints(
-  wlrHtml: string,
-  jar: CookieJar
-): Promise<string> {
-  const scriptSrcs = [...wlrHtml.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)]
-    .map((m) => m[1])
-    .filter((src) => /wlr|graph|chart|script|custom/i.test(src) && !/jquery|bootstrap|highcharts|select2|moment/i.test(src))
-    .slice(0, 4);
-
-  let combined = wlrHtml;
-  for (const src of scriptSrcs) {
-    try {
-      const absUrl = new URL(src, WLR_PAGE_URL).toString();
-      const { response } = await fetchWithCookies(absUrl, jar, {
-        method: "GET",
-        timeoutMs: 3_000,
-      });
-      if (response.ok) {
-        combined += "\n" + (await response.text());
-      }
-    } catch {
-      // Ignore optional script read failure
-    }
-  }
-  return combined;
-}
-
 async function fetchWlrStationMeasurements(params: {
-  jar: CookieJar;
-  wlrHtml: string;
-  wmAreaId: number;
   stationIds: string[];
   startDate: string;
   endDate: string;
-  deadlineMs: number;
 }): Promise<{
   readings: Array<{
     stationId: string;
@@ -465,27 +129,7 @@ async function fetchWlrStationMeasurements(params: {
   methodUsed: string | null;
   warning: string | null;
 }> {
-  const { jar, wlrHtml, wmAreaId, stationIds, startDate, endDate, deadlineMs } = params;
-  const stationSet = new Set(stationIds);
-  const hintSource = await detectWlrScriptHints(wlrHtml, jar);
-
-  // Format candidates: ISO YYYY-MM-DD, US MM/DD/YYYY
-  const [sy, sm, sd] = startDate.split("-");
-  const [ey, em, ed] = endDate.split("-");
-  const slashStart = `${sm}/${sd}/${sy}`;
-  const slashEnd = `${em}/${ed}/${ey}`;
-  const prefersSlash = /MM\/DD\/YYYY|MM-DD-YYYY/i.test(hintSource);
-
-  const datePairs = prefersSlash
-    ? [
-        { d1: slashStart, d2: slashEnd },
-        { d1: startDate, d2: endDate },
-      ]
-    : [
-        { d1: startDate, d2: endDate },
-        { d1: slashStart, d2: slashEnd },
-      ];
-
+  const { stationIds, startDate, endDate } = params;
   const readings: Array<{
     stationId: string;
     recordDate: string;
@@ -493,158 +137,46 @@ async function fetchWlrStationMeasurements(params: {
     tsMs: number;
   }> = [];
 
-  const joined = stationIds.join(",");
-
-  // Strategy 1: Batch call via GetStationMeasureArray2 or getValueMesureGraphTmas
-  const batchCandidates: Array<{
-    method: string;
-    buildPayload: (d1: string, d2: string) => Record<string, unknown>;
-  }> = /getValueMesureGraphTmas/i.test(hintSource)
-    ? [
-        {
-          method: "getValueMesureGraphTmas",
-          buildPayload: (d1, d2) => ({
-            idWmArea: String(wmAreaId),
-            stationSelected: joined,
-            dateParam: d1,
-            dateParam2: d2,
-          }),
-        },
-        {
-          method: "GetStationMeasureArray2",
-          buildPayload: (d1, d2) => ({
-            stationSelected: joined,
-            dateParam: d1,
-            dateParam2: d2,
-          }),
-        },
-      ]
-    : [
-        {
-          method: "GetStationMeasureArray2",
-          buildPayload: (d1, d2) => ({
-            stationSelected: joined,
-            dateParam: d1,
-            dateParam2: d2,
-          }),
-        },
-        {
-          method: "getValueMesureGraphTmas",
-          buildPayload: (d1, d2) => ({
-            idWmArea: String(wmAreaId),
-            stationSelected: joined,
-            dateParam: d1,
-            dateParam2: d2,
-          }),
-        },
-        {
-          method: "GetStationMeasureArray",
-          buildPayload: (d1, d2) => ({
-            stationSelected: joined,
-            dateParam: d1,
-            dateParam2: d2,
-          }),
-        },
-      ];
-
-  let methodUsed: string | null = null;
-  let lastError: string | null = null;
-
-  for (const cand of batchCandidates) {
-    for (const pair of datePairs) {
-      if (Date.now() > deadlineMs) break;
-      const res = await callWlrAsmx(
-        cand.method,
-        cand.buildPayload(pair.d1, pair.d2),
-        jar,
-        5_000
-      );
-      if (res.ok && res.rows.length > 0) {
-        methodUsed = cand.method;
-        for (const item of res.rows) {
-          if (!item || typeof item !== "object") continue;
-          const row = item as Record<string, unknown>;
-          const stId = extractWlrStationId(row);
-          const ymd = extractWlrDateYmd(row);
-          const val = extractWlrLevelMdpl(row);
-          if (stId && stationSet.has(stId) && ymd && val !== null) {
-            readings.push({
-              stationId: stId,
-              recordDate: ymd,
-              rawLevelMdpl: val,
-              tsMs: extractMeasurementDateMs(row),
-            });
-          }
-        }
-        if (readings.length > 0) {
-          return { readings, methodUsed, warning: null };
-        }
-      } else if (!res.ok) {
-        lastError = `${cand.method}: ${res.rawError ?? "failed"}`;
-      }
-    }
-  }
-
-  // Strategy 2: Per-station fallback via GetStationMeasureArray2 / GetStationMeasure in parallel chunks
-  if (Date.now() < deadlineMs) {
-    const remainingMs = Math.max(2_000, deadlineMs - Date.now());
-    const perTimeout = Math.min(4_000, remainingMs);
+  let failedCount = 0;
+  // Fetch stations in chunks of 6 to avoid saturating socket bandwidth on full-history payloads
+  const batchSize = 6;
+  for (let i = 0; i < stationIds.length; i += batchSize) {
+    const batch = stationIds.slice(i, i + batchSize);
     const settled = await Promise.allSettled(
-      stationIds.map(async (stId) => {
-        const res = await callWlrAsmx(
-          "GetStationMeasureArray2",
-          {
-            stationSelected: stId,
-            dateParam: startDate,
-            dateParam2: endDate,
-          },
-          jar,
-          perTimeout
-        );
-        if (res.ok && res.rows.length > 0) {
-          return { method: "GetStationMeasureArray2(single)", stId, rows: res.rows };
-        }
-        const fallback = await callWlrAsmx(
-          "GetStationMeasure",
-          { stationId: stId },
-          jar,
-          perTimeout
-        );
-        if (fallback.ok && fallback.rows.length > 0) {
-          return { method: "GetStationMeasure(single)", stId, rows: fallback.rows };
-        }
-        return null;
+      batch.map(async (stId) => {
+        const res = await callWlrAsmx("GetStationMeasure", { stationId: stId }, 22_000);
+        return { stId, res };
       })
     );
 
-    for (const entry of settled) {
-      if (entry.status !== "fulfilled" || !entry.value) continue;
-      methodUsed = entry.value.method;
-      for (const item of entry.value.rows) {
-        if (!item || typeof item !== "object") continue;
-        const row = item as Record<string, unknown>;
-        const stId = extractWlrStationId(row, entry.value.stId) ?? entry.value.stId;
-        const ymd = extractWlrDateYmd(row);
-        const val = extractWlrLevelMdpl(row);
-        if (stId && stationSet.has(stId) && ymd && val !== null) {
-          readings.push({
-            stationId: stId,
-            recordDate: ymd,
-            rawLevelMdpl: val,
-            tsMs: extractMeasurementDateMs(row),
-          });
-        }
+    for (const item of settled) {
+      if (item.status !== "fulfilled" || !item.value.res.ok) {
+        failedCount += 1;
+        continue;
+      }
+      const { stId, res } = item.value;
+      for (const rawItem of res.rows) {
+        if (!rawItem || typeof rawItem !== "object") continue;
+        const parsed = parseWlrStationMeasureRow(
+          rawItem as Record<string, unknown>,
+          stId
+        );
+        if (!parsed) continue;
+        if (parsed.recordDate < startDate || parsed.recordDate > endDate) continue;
+        readings.push(parsed);
       }
     }
   }
 
   return {
     readings,
-    methodUsed,
+    methodUsed: "GetStationMeasure",
     warning:
-      readings.length === 0
-        ? `Data pengukuran Rambu Air WLR belum berhasil ditarik (${lastError ?? "respons kosong"}).`
-        : null,
+      failedCount > 0
+        ? `${failedCount} stasiun Rambu Air gagal diambil dari GetStationMeasure.`
+        : readings.length === 0
+          ? `Tidak ada bacaan Rambu Air dalam rentang ${startDate} s/d ${endDate}.`
+          : null,
   };
 }
 
@@ -652,12 +184,11 @@ async function fetchWlrRainfallForEstates(params: {
   estCodes: string[];
   startDate: string;
   endDate: string;
-  timeoutMs?: number;
 }): Promise<{
   records: Array<{ estCode: string; recordDate: string; rainMm: number }>;
   warning: string | null;
 }> {
-  const { estCodes, startDate, endDate, timeoutMs = 5_000 } = params;
+  const { estCodes, startDate, endDate } = params;
   const records: Array<{ estCode: string; recordDate: string; rainMm: number }> = [];
   let failedCount = 0;
 
@@ -666,8 +197,7 @@ async function fetchWlrRainfallForEstates(params: {
       const res = await callWlrAsmx(
         "getDataCurahHujan",
         { estCode, dateFrom: startDate, dateTo: endDate },
-        undefined,
-        timeoutMs
+        10_000
       );
       return { estCode, res };
     })
@@ -685,8 +215,7 @@ async function fetchWlrRainfallForEstates(params: {
       const row = rawRow as Record<string, unknown>;
       const ymd = extractWlrDateYmd(row);
       const rain = pickNumberField(row, ["Value", "value", "Rainfall", "rainfall"]);
-      if (ymd && rain !== null) {
-        // Take max/sum safely if multiple sources exist for same estate+date (usually 1 record per day)
+      if (ymd && rain !== null && ymd >= startDate && ymd <= endDate) {
         perDate.set(ymd, Math.max(perDate.get(ymd) ?? 0, rain));
       }
     }
@@ -756,7 +285,7 @@ export interface WlrSyncResult {
 }
 
 /**
- * Sync 30 days of WLR Rambu Air daily levels and Curah Hujan for all active graphs in the region.
+ * Sync 30 days of WLR Rambu Air daily levels (`GetStationMeasure`) and Curah Hujan (`getDataCurahHujan`).
  * Always preserves user-entered `manual_level_mdpl` overrides on conflict.
  */
 export async function syncWlrDailyData(
@@ -767,7 +296,6 @@ export async function syncWlrDailyData(
   const regionCode = options.regionCode ?? "region_1";
   const dates = buildDateRange30(reportDate, 30);
   const windowStartDate = dates[0] ?? shiftYmdDate(reportDate, -29);
-  const deadlineMs = Date.now() + SYNC_BUDGET_MS;
 
   const graphRows = await db
     .select()
@@ -779,10 +307,8 @@ export async function syncWlrDailyData(
 
   const stationNameMap = new Map<string, string>();
   const estateSet = new Set<string>();
-  let wmAreaId = 1;
 
   for (const cfg of configs) {
-    wmAreaId = cfg.wmAreaId || wmAreaId;
     for (const est of cfg.rainEstates) {
       estateSet.add(est);
     }
@@ -802,67 +328,33 @@ export async function syncWlrDailyData(
   const uniqueEstates = [...estateSet];
   const warnings: string[] = [];
 
-  // Fetch rainfall in parallel with WLR portal login + station measurements
-  const rainfallPromise = fetchWlrRainfallForEstates({
-    estCodes: uniqueEstates,
-    startDate: windowStartDate,
-    endDate: reportDate,
-    timeoutMs: 6_000,
-  });
+  const [stationRes, rainfallRes] = await Promise.all([
+    uniqueStationIds.length > 0
+      ? fetchWlrStationMeasurements({
+          stationIds: uniqueStationIds,
+          startDate: windowStartDate,
+          endDate: reportDate,
+        })
+      : Promise.resolve({ readings: [], methodUsed: null, warning: null }),
+    uniqueEstates.length > 0
+      ? fetchWlrRainfallForEstates({
+          estCodes: uniqueEstates,
+          startDate: windowStartDate,
+          endDate: reportDate,
+        })
+      : Promise.resolve({ records: [], warning: null }),
+  ]);
 
-  let upstreamAuthenticated = false;
-  let methodUsed: string | null = null;
-  let stationReadings: Array<{
-    stationId: string;
-    recordDate: string;
-    rawLevelMdpl: number;
-    tsMs: number;
-  }> = [];
-
-  if (hasGisCredentialsConfigured() && uniqueStationIds.length > 0) {
-    try {
-      const { jar, wlrHtml } = await loginGisWlr();
-      upstreamAuthenticated = true;
-      const stationRes = await fetchWlrStationMeasurements({
-        jar,
-        wlrHtml,
-        wmAreaId,
-        stationIds: uniqueStationIds,
-        startDate: windowStartDate,
-        endDate: reportDate,
-        deadlineMs,
-      });
-      stationReadings = stationRes.readings;
-      methodUsed = stationRes.methodUsed;
-      if (stationRes.warning) {
-        warnings.push(stationRes.warning);
-      }
-    } catch (err) {
-      warnings.push(
-        err instanceof Error
-          ? err.message
-          : "Gagal mengautentikasi ke portal WLR GIS."
-      );
-    }
-  } else if (!hasGisCredentialsConfigured()) {
-    warnings.push(
-      "Kredensial GIS belum disetel; hanya curah hujan publik yang dapat ditarik, nilai Rambu Air tetap memakai data DB/koreksi manual."
-    );
-  }
-
-  const rainfallRes = await rainfallPromise;
-  if (rainfallRes.warning) {
-    warnings.push(rainfallRes.warning);
-  }
+  if (stationRes.warning) warnings.push(stationRes.warning);
+  if (rainfallRes.warning) warnings.push(rainfallRes.warning);
 
   const now = new Date();
 
-  // Deduplicate station readings by (stationId, recordDate), keeping latest timestamp
   const dedupedStations = new Map<
     string,
     { stationId: string; recordDate: string; rawLevelMdpl: number; tsMs: number }
   >();
-  for (const r of stationReadings) {
+  for (const r of stationRes.readings) {
     const key = `${r.stationId}::${r.recordDate}`;
     const prev = dedupedStations.get(key);
     if (!prev || r.tsMs >= prev.tsMs) {
@@ -931,8 +423,8 @@ export async function syncWlrDailyData(
     windowStartDate,
     stationRowsUpserted,
     rainRowsUpserted,
-    methodUsed,
-    upstreamAuthenticated,
+    methodUsed: stationRes.methodUsed,
+    upstreamAuthenticated: true,
     warnings,
     syncedAt: now.toISOString(),
   };

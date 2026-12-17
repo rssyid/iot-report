@@ -6,6 +6,8 @@ import {
   calculateDiffCm,
   computeDailyAvgRainfall,
   formatMdpl,
+  parseDynamicMeasurementLevel,
+  parseWlrStationMeasureRow,
   type WlrGroupSummary,
 } from "../src/lib/wlr-daily-engine";
 import { buildWlrDailyChartSvg } from "../src/lib/wlr-daily-chart";
@@ -167,5 +169,27 @@ describe("wlr-daily-chart", () => {
     expect(svg).toContain("Rata Rata Curah Hujan");
     expect(svg).toContain("RA 01-7203");
     expect(svg).not.toContain("\u2014");
+  });
+});
+
+describe("wlr-daily-sync row parsers", () => {
+  it("parses dynamicMeasurement questionId=1 elevation and DMY measurementDateFormat", () => {
+    expect(
+      parseDynamicMeasurementLevel(
+        '[{"questionId":1,"answer":"5.54"},{"questionId":5,"answer":""}]'
+      )
+    ).toBe(5.54);
+
+    const parsed = parseWlrStationMeasureRow({
+      stationId: "RSMER-1367-207",
+      measurementDateFormat: "17/12/2026",
+      measurementDate: "/Date(1797490800000)/",
+      dynamicMeasurement: '[{"questionId":1,"answer":"5.54"}]',
+    });
+
+    expect(parsed).not.toBeNull();
+    expect(parsed?.stationId).toBe("RSMER-1367-207");
+    expect(parsed?.recordDate).toBe("2026-12-17");
+    expect(parsed?.rawLevelMdpl).toBe(5.54);
   });
 });

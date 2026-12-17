@@ -555,13 +555,13 @@ export default function WlrReportCard({
               ) : null}
 
               <div className="overflow-x-auto border-2 border-black rounded-lg">
-                <table className="w-full text-left text-xs border-collapse tabular-nums">
-                  <thead className="bg-[#F4F0EA] border-b-2 border-black text-[11px] font-black uppercase text-black">
+                <table className="w-full text-left text-[11px] sm:text-xs border-collapse tabular-nums">
+                  <thead className="bg-[#F4F0EA] border-b-2 border-black text-[10px] sm:text-[11px] font-black uppercase text-black">
                     <tr>
-                      <th className="py-2 px-2.5 border-r border-black">Stasiun / Rambu Air</th>
-                      <th className="py-2 px-2.5 border-r border-black">Kemaren ({yShort})</th>
-                      <th className="py-2 px-2.5 border-r border-black">Hari Ini ({tShort})</th>
-                      <th className="py-2 px-2.5 text-right">Selisih</th>
+                      <th className="py-2 px-1.5 sm:px-2.5 border-r border-black">Stasiun</th>
+                      <th className="py-2 px-1.5 sm:px-2.5 border-r border-black">Kemaren ({yShort})</th>
+                      <th className="py-2 px-1.5 sm:px-2.5 border-r border-black">Hari Ini ({tShort})</th>
+                      <th className="py-2 px-1.5 sm:px-2.5 text-right">Selisih</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-black font-bold">
@@ -570,7 +570,7 @@ export default function WlrReportCard({
                         <tr className="bg-[#FAF8F3]">
                           <td
                             colSpan={4}
-                            className="py-1.5 px-2.5 text-[11px] font-black uppercase text-slate-800"
+                            className="py-1.5 px-1.5 sm:px-2.5 text-[10px] sm:text-[11px] font-black uppercase text-slate-800"
                           >
                             {grp.targetLabel}: {grp.targetMdpl.toFixed(2)} Mdpl
                           </td>
@@ -588,13 +588,13 @@ export default function WlrReportCard({
                                   : "text-black";
                           return (
                             <tr key={st.stationId} className="bg-white hover:bg-[#FFFDF5]">
-                              <td className="py-1.5 px-2.5 border-r border-black">
-                                <div className="font-black text-black">{st.label}</div>
-                                <div className="font-mono text-[10px] text-slate-600">
+                              <td className="py-1.5 px-1.5 sm:px-2.5 border-r border-black">
+                                <div className="font-black text-black leading-tight">{st.label}</div>
+                                <div className="font-mono text-[9px] sm:text-[10px] text-slate-600">
                                   {st.stationName}
                                 </div>
                               </td>
-                              <td className="py-1 px-2 border-r border-black">
+                              <td className="py-1 px-1 sm:px-2 border-r border-black">
                                 <input
                                   type="number"
                                   step="0.01"
@@ -612,10 +612,10 @@ export default function WlrReportCard({
                                       [yKey]: val,
                                     }));
                                   }}
-                                  className="w-24 rounded border border-black bg-white px-2 py-1 font-mono text-xs font-bold text-black focus:bg-[#FFF385]"
+                                  className="w-[62px] sm:w-24 rounded border border-black bg-white px-1.5 sm:px-2 py-1 font-mono text-[11px] sm:text-xs font-bold text-black focus:bg-[#FFF385]"
                                 />
                               </td>
-                              <td className="py-1 px-2 border-r border-black">
+                              <td className="py-1 px-1 sm:px-2 border-r border-black">
                                 <input
                                   type="number"
                                   step="0.01"
@@ -633,11 +633,11 @@ export default function WlrReportCard({
                                       [tKey]: val,
                                     }));
                                   }}
-                                  className="w-24 rounded border border-black bg-white px-2 py-1 font-mono text-xs font-bold text-black focus:bg-[#FFF385]"
+                                  className="w-[62px] sm:w-24 rounded border border-black bg-white px-1.5 sm:px-2 py-1 font-mono text-[11px] sm:text-xs font-bold text-black focus:bg-[#FFF385]"
                                 />
                               </td>
                               <td
-                                className={`py-1.5 px-2.5 text-right font-mono font-black whitespace-nowrap ${diffColor}`}
+                                className={`py-1.5 px-1.5 sm:px-2.5 text-right font-mono font-black whitespace-nowrap ${diffColor}`}
                               >
                                 {st.diffFormatted}
                               </td>

@@ -1,4 +1,4 @@
-import { isValidYmd, shiftYmdDate } from "./whatsapp-daily-engine";
+import { isValidYmd, parseDotNetDate, shiftYmdDate } from "./whatsapp-daily-engine";
 
 export interface RegionRegistryEntry {
   code: string;
@@ -363,4 +363,167 @@ export function buildWlrWhatsappText(
   }
 
   return lines.join("\n");
+}
+
+/**
+ * Parse a YYYY-MM-DD, DD/MM/YYYY, or /Date(ms)/ string into a YYYY-MM-DD date in WIB.
+ */
+export function parseYmdInWib(dateInput: unknown): string | null {
+  if (typeof dateInput !== "string" && typeof dateInput !== "number") return null;
+  const raw = String(dateInput).trim();
+  if (!raw) return null;
+
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) {
+    const candidate = raw.slice(0, 10);
+    return isValidYmd(candidate) ? candidate : null;
+  }
+
+  const dmy = /^(\d{2})[/-](\d{2})[/-](\d{4})/.exec(raw);
+  if (dmy) {
+    const candidate = `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+    return isValidYmd(candidate) ? candidate : null;
+  }
+
+  const dt = parseDotNetDate(raw);
+  if (!dt) return null;
+
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(dt);
+  const year = parts.find((p) => p.type === "year")?.value;
+  const month = parts.find((p) => p.type === "month")?.value;
+  const day = parts.find((p) => p.type === "day")?.value;
+  if (!year || !month || !day) return null;
+  const ymd = `${year}-${month}-${day}`;
+  return isValidYmd(ymd) ? ymd : null;
+}
+
+/**
+ * Parse water level in Mdpl from `dynamicMeasurement` JSON string (`questionId === 1`).
+ */
+export function parseDynamicMeasurementLevel(raw: unknown): number | null {
+  if (!raw) return null;
+  let items: unknown = raw;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    try {
+      items = JSON.parse(trimmed);
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(items)) return null;
+
+  for (const item of items) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    if (Number(obj.questionId) === 1 && obj.answer !== null && obj.answer !== undefined) {
+      const str = String(obj.answer).trim().replace(",", ".");
+      if (!str) continue;
+      const num = Number(str);
+      if (Number.isFinite(num) && num >= -10 && num <= 50) {
+        return num;
+      }
+    }
+  }
+  return null;
+}
+
+function pickWlrNumber(row: Record<string, unknown>, keys: string[]): number | null {
+  for (const key of keys) {
+    const v = row[key];
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+    if (typeof v === "string" && v.trim() !== "") {
+      const n = Number(v);
+      if (Number.isFinite(n)) return n;
+    }
+  }
+  return null;
+}
+
+function pickWlrString(row: Record<string, unknown>, keys: string[]): string | null {
+  for (const key of keys) {
+    const v = row[key];
+    if (typeof v === "string" && v.trim() !== "") return v.trim();
+  }
+  return null;
+}
+
+/**
+ * Extract normalized daily water level reading from a WLR `GetStationMeasure` row.
+ */
+export function parseWlrStationMeasureRow(
+  row: Record<string, unknown>,
+  fallbackStationId?: string
+): { stationId: string; recordDate: string; rawLevelMdpl: number; tsMs: number } | null {
+  const stationId =
+    pickWlrString(row, [
+      "stationId",
+      "recordStationId",
+      "Station_ID",
+      "station_id",
+      "StationId",
+      "StationID",
+    ]) ??
+    fallbackStationId ??
+    null;
+
+  let recordDate: string | null = null;
+  for (const key of [
+    "measurementDateFormat",
+    "measurementDate",
+    "Date",
+    "date",
+    "dateMeasure",
+    "MeasureDate",
+    "Tanggal",
+    "tanggal",
+    "DateTime",
+  ]) {
+    const parsed = parseYmdInWib(row[key]);
+    if (parsed) {
+      recordDate = parsed;
+      break;
+    }
+  }
+
+  const dynLevel = parseDynamicMeasurementLevel(row.dynamicMeasurement);
+  const rawLevelMdpl =
+    dynLevel !== null
+      ? dynLevel
+      : pickWlrNumber(row, [
+          "Value",
+          "value",
+          "Level",
+          "level",
+          "WaterLevel",
+          "waterLevel",
+          "Ketinggian",
+          "ketinggian",
+          "Tmas",
+          "tmas",
+          "TMAS",
+          "Measure",
+          "measure",
+          "Avg",
+          "avg",
+        ]);
+
+  if (!stationId || !recordDate || rawLevelMdpl === null) return null;
+
+  let tsMs = 0;
+  for (const c of [row.measurementDate, row.CreatedDate, row.DateTime, row.dateMeasure, row.Date]) {
+    if (typeof c !== "string" && typeof c !== "number") continue;
+    const dt = parseDotNetDate(String(c));
+    if (dt) {
+      tsMs = dt.getTime();
+      break;
+    }
+  }
+
+  return { stationId, recordDate, rawLevelMdpl, tsMs };
 }
