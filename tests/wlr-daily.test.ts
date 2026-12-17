@@ -5,6 +5,7 @@ import {
   buildWlrWhatsappText,
   calculateDiffCm,
   computeDailyAvgRainfall,
+  deriveWhatsappDailyDates,
   formatMdpl,
   parseDynamicMeasurementLevel,
   parseWlrStationMeasureRow,
@@ -48,6 +49,19 @@ describe("wlr-daily-engine", () => {
       map
     );
     expect(values).toEqual([0, 10]);
+  });
+
+  it("derives TMAS (D-1) and WLP (D) from one unified report date across month boundaries", () => {
+    expect(deriveWhatsappDailyDates("2026-12-17")).toEqual({
+      reportDate: "2026-12-17",
+      tmasDate: "2026-12-16",
+      wlrDate: "2026-12-17",
+    });
+    expect(deriveWhatsappDailyDates("2026-12-01")).toEqual({
+      reportDate: "2026-12-01",
+      tmasDate: "2026-11-30",
+      wlrDate: "2026-12-01",
+    });
   });
 
   it("formats KUT2/KUT1 and KUT3/KUT4 WhatsApp reports matching operator format", () => {

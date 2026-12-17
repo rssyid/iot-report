@@ -224,6 +224,24 @@ export function getDefaultWlrReportDateWib(now: Date = new Date()): string {
 }
 
 /**
+ * Derive Pasang Surut TMAS date (D-1) and WLP Flow Utama date (D) from a single report date.
+ */
+export function deriveWhatsappDailyDates(reportDate: string): {
+  reportDate: string;
+  tmasDate: string;
+  wlrDate: string;
+} {
+  const safeDate = isValidYmd(reportDate)
+    ? reportDate
+    : getDefaultWlrReportDateWib();
+  return {
+    reportDate: safeDate,
+    tmasDate: shiftYmdDate(safeDate, -1),
+    wlrDate: safeDate,
+  };
+}
+
+/**
  * Build an ordered array of N (default 30) YYYY-MM-DD dates ending on `endDate`.
  */
 export function buildDateRange30(endDate: string, length = 30): string[] {
