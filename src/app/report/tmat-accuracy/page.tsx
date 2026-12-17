@@ -31,6 +31,19 @@ import { InlineAlert } from "@/components/ui/InlineAlert";
 import TmatAccuracySyncModal from "@/components/TmatAccuracySyncModal";
 import TmatAccuracyStationChart from "@/components/TmatAccuracyStationChart";
 import {
+  SortableTh,
+  TableFilterBar,
+} from "@/components/TmatAccuracyTableControls";
+import {
+  SortState,
+  SortValueType,
+  collectUniqueOptions,
+  filterByExactFields,
+  nextSortState,
+  resolveActiveOption,
+  sortRows,
+} from "@/lib/tmat-accuracy-table";
+import {
   CoverageRecap,
   DEFAULT_COVERAGES,
   ManualDetailRow,
@@ -90,6 +103,269 @@ type StatusFilter =
   | "PASS"
   | "INCOMPLETE";
 
+type SummarySortKey =
+  | "coverage"
+  | "estCode"
+  | "kebun"
+  | "pieRecordId"
+  | "block"
+  | "jenis"
+  | "deviceId"
+  | "namaStation"
+  | "kalibrasiAktifM"
+  | "tanggalKalibrasiTerakhir"
+  | "jumlahDataIoT"
+  | "jumlahManual"
+  | "jumlahTerpasangkan"
+  | "titikMelebihi3cm"
+  | "maeCm"
+  | "rataBiasCm"
+  | "maxSelisihAbsCm"
+  | "selisihTerakhirCm"
+  | "saranKalibrasiM"
+  | "statusKalibrasi"
+  | "jumlahEventHujan"
+  | "eventDievaluasi"
+  | "eventMerespon"
+  | "rasioResponHujanPct"
+  | "statusHujan"
+  | "statusKeseluruhan"
+  | "diagnosis";
+
+const SUMMARY_SORT_TYPES: Record<SummarySortKey, SortValueType> = {
+  coverage: "text",
+  estCode: "text",
+  kebun: "text",
+  pieRecordId: "text",
+  block: "text",
+  jenis: "text",
+  deviceId: "text",
+  namaStation: "text",
+  kalibrasiAktifM: "number",
+  tanggalKalibrasiTerakhir: "date",
+  jumlahDataIoT: "number",
+  jumlahManual: "number",
+  jumlahTerpasangkan: "number",
+  titikMelebihi3cm: "number",
+  maeCm: "number",
+  rataBiasCm: "number",
+  maxSelisihAbsCm: "number",
+  selisihTerakhirCm: "number",
+  saranKalibrasiM: "number",
+  statusKalibrasi: "text",
+  jumlahEventHujan: "number",
+  eventDievaluasi: "number",
+  eventMerespon: "number",
+  rasioResponHujanPct: "number",
+  statusHujan: "text",
+  statusKeseluruhan: "text",
+  diagnosis: "text",
+};
+
+const SUMMARY_COL_LABELS: Record<SummarySortKey, string> = {
+  coverage: "Coverage",
+  estCode: "EstCode",
+  kebun: "Kebun",
+  pieRecordId: "Piezometer ID",
+  block: "Block",
+  jenis: "Jenis",
+  deviceId: "ID perangkat",
+  namaStation: "Nama stasiun",
+  kalibrasiAktifM: "Kalibrasi aktif (m)",
+  tanggalKalibrasiTerakhir: "Kalibrasi terakhir",
+  jumlahDataIoT: "Data IoT",
+  jumlahManual: "Manual",
+  jumlahTerpasangkan: "Terpasangkan",
+  titikMelebihi3cm: "Melebihi 3 cm",
+  maeCm: "MAE (cm)",
+  rataBiasCm: "Bias (cm)",
+  maxSelisihAbsCm: "Maks (cm)",
+  selisihTerakhirCm: "Terakhir (cm)",
+  saranKalibrasiM: "Saran kalibrasi (m)",
+  statusKalibrasi: "Status kalibrasi",
+  jumlahEventHujan: "Event hujan",
+  eventDievaluasi: "Dievaluasi",
+  eventMerespon: "Merespon",
+  rasioResponHujanPct: "Rasio (%)",
+  statusHujan: "Status respon hujan",
+  statusKeseluruhan: "Status keseluruhan",
+  diagnosis: "Diagnosis teknis",
+};
+
+type ManualSortKey =
+  | "coverage"
+  | "kebun"
+  | "pieRecordId"
+  | "block"
+  | "waktuManual"
+  | "manualCm"
+  | "waktuIoT"
+  | "iotCm"
+  | "jarakWaktuJam"
+  | "keteranganMatch"
+  | "selisihCm"
+  | "absSelisihCm"
+  | "kalibrasiSaatItuM"
+  | "saranKalibrasiM"
+  | "pascaKalibrasiTerakhir"
+  | "statusTitik";
+
+const MANUAL_SORT_TYPES: Record<ManualSortKey, SortValueType> = {
+  coverage: "text",
+  kebun: "text",
+  pieRecordId: "text",
+  block: "text",
+  waktuManual: "date",
+  manualCm: "number",
+  waktuIoT: "date",
+  iotCm: "number",
+  jarakWaktuJam: "number",
+  keteranganMatch: "text",
+  selisihCm: "number",
+  absSelisihCm: "number",
+  kalibrasiSaatItuM: "number",
+  saranKalibrasiM: "number",
+  pascaKalibrasiTerakhir: "text",
+  statusTitik: "text",
+};
+
+const MANUAL_COL_LABELS: Record<ManualSortKey, string> = {
+  coverage: "Coverage",
+  kebun: "Kebun",
+  pieRecordId: "Piezometer ID",
+  block: "Block",
+  waktuManual: "Waktu manual (WIB)",
+  manualCm: "Manual (cm)",
+  waktuIoT: "Waktu IoT terdekat",
+  iotCm: "IoT (cm)",
+  jarakWaktuJam: "Jarak (jam)",
+  keteranganMatch: "Kecocokan",
+  selisihCm: "Selisih (cm)",
+  absSelisihCm: "Mutlak (cm)",
+  kalibrasiSaatItuM: "Kalibrasi (m)",
+  saranKalibrasiM: "Saran (m)",
+  pascaKalibrasiTerakhir: "Pasca kalibrasi",
+  statusTitik: "Status titik",
+};
+
+type RainSortKey =
+  | "coverage"
+  | "kebun"
+  | "pieRecordId"
+  | "eventKe"
+  | "mulaiHujan"
+  | "selesaiHujan"
+  | "totalHujanMm"
+  | "puncakHujanMm"
+  | "sumberHujan"
+  | "baselineTmatCm"
+  | "puncakNaikTmatCm"
+  | "waktuPuncak"
+  | "kenaikanCm"
+  | "statusRespon";
+
+const RAIN_SORT_TYPES: Record<RainSortKey, SortValueType> = {
+  coverage: "text",
+  kebun: "text",
+  pieRecordId: "text",
+  eventKe: "number",
+  mulaiHujan: "date",
+  selesaiHujan: "date",
+  totalHujanMm: "number",
+  puncakHujanMm: "number",
+  sumberHujan: "text",
+  baselineTmatCm: "number",
+  puncakNaikTmatCm: "number",
+  waktuPuncak: "date",
+  kenaikanCm: "number",
+  statusRespon: "text",
+};
+
+const RAIN_COL_LABELS: Record<RainSortKey, string> = {
+  coverage: "Coverage",
+  kebun: "Kebun",
+  pieRecordId: "Piezometer ID",
+  eventKe: "Event",
+  mulaiHujan: "Mulai hujan (WIB)",
+  selesaiHujan: "Selesai hujan (WIB)",
+  totalHujanMm: "Total (mm)",
+  puncakHujanMm: "Puncak (mm/jam)",
+  sumberHujan: "Sumber hujan",
+  baselineTmatCm: "TMAT awal (cm)",
+  puncakNaikTmatCm: "Terdangkal 6j (cm)",
+  waktuPuncak: "Waktu puncak",
+  kenaikanCm: "Kenaikan (cm)",
+  statusRespon: "Status respon",
+};
+
+type RecapSortKey = keyof CoverageRecap;
+
+const RECAP_SORT_TYPES: Record<RecapSortKey, SortValueType> = {
+  coverage: "text",
+  totalStasiun: "number",
+  akuratLolos: "number",
+  perluKalibrasi: "number",
+  anomaliHujan: "number",
+  dataIoTKosong: "number",
+  belumAdaManual: "number",
+  totalStasiunAnomali: "number",
+  persenAkurat: "number",
+  persenAnomali: "number",
+};
+
+const RECAP_COL_LABELS: Record<RecapSortKey, string> = {
+  coverage: "Coverage",
+  totalStasiun: "Total stasiun",
+  akuratLolos: "Akurat",
+  perluKalibrasi: "Perlu kalibrasi",
+  anomaliHujan: "Anomali hujan",
+  dataIoTKosong: "IoT kosong",
+  belumAdaManual: "Tanpa manual",
+  totalStasiunAnomali: "Total anomali",
+  persenAkurat: "Akurat (%)",
+  persenAnomali: "Anomali (%)",
+};
+
+type TrendSortKey =
+  | "weekStart"
+  | "matchedPoints"
+  | "exceedPoints"
+  | "avgAbsErrorCm"
+  | "avgBiasCm"
+  | "rainEvaluated"
+  | "rainResponded"
+  | "rainResponsePct";
+
+const TREND_SORT_TYPES: Record<TrendSortKey, SortValueType> = {
+  weekStart: "date",
+  matchedPoints: "number",
+  exceedPoints: "number",
+  avgAbsErrorCm: "number",
+  avgBiasCm: "number",
+  rainEvaluated: "number",
+  rainResponded: "number",
+  rainResponsePct: "number",
+};
+
+const TREND_COL_LABELS: Record<TrendSortKey, string> = {
+  weekStart: "Minggu (Senin)",
+  matchedPoints: "Titik cocok",
+  exceedPoints: "Titik > 3 cm",
+  avgAbsErrorCm: "MAE (cm)",
+  avgBiasCm: "Bias (cm)",
+  rainEvaluated: "Hujan dievaluasi",
+  rainResponded: "Merespon",
+  rainResponsePct: "Respon (%)",
+};
+
+function formatActiveSortLabel<K extends string>(
+  sort: SortState<K> | null,
+  labels: Record<K, string>
+): string | null {
+  if (!sort) return null;
+  return `${labels[sort.key]} (${sort.dir === "asc" ? "naik" : "turun"})`;
+}
+
 function getStatusBadgeClass(val: string): string {
   const v = val.toLowerCase();
   if (
@@ -140,6 +416,31 @@ export default function TmatAccuracyReportPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<ActiveTab>("summary");
 
+  // Table-level filters & sorting per tab
+  const [summaryKebun, setSummaryKebun] = useState("");
+  const [summaryJenis, setSummaryJenis] = useState("");
+  const [summaryStatusCalib, setSummaryStatusCalib] = useState("");
+  const [summaryStatusRain, setSummaryStatusRain] = useState("");
+  const [summaryStatusAll, setSummaryStatusAll] = useState("");
+  const [summarySort, setSummarySort] = useState<SortState<SummarySortKey> | null>(null);
+
+  const [manualKebun, setManualKebun] = useState("");
+  const [manualMatch, setManualMatch] = useState("");
+  const [manualPostCalib, setManualPostCalib] = useState("");
+  const [manualStatus, setManualStatus] = useState("");
+  const [manualSort, setManualSort] = useState<SortState<ManualSortKey> | null>(null);
+
+  const [rainKebun, setRainKebun] = useState("");
+  const [rainSource, setRainSource] = useState("");
+  const [rainStatus, setRainStatus] = useState("");
+  const [rainSort, setRainSort] = useState<SortState<RainSortKey> | null>(null);
+
+  const [recapCoverage, setRecapCoverage] = useState("");
+  const [recapCondition, setRecapCondition] = useState("");
+  const [recapSort, setRecapSort] = useState<SortState<RecapSortKey> | null>(null);
+
+  const [trendSort, setTrendSort] = useState<SortState<TrendSortKey> | null>(null);
+
   const [reportData, setReportData] = useState<ReportApiResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -161,6 +462,7 @@ export default function TmatAccuracyReportPage() {
   const statusId = useId();
   const searchId = useId();
   const rainToggleId = useId();
+  const tableIdPrefix = useId();
 
   const loadReport = useCallback(async () => {
     setIsLoading(true);
@@ -322,6 +624,239 @@ export default function TmatAccuracyReportPage() {
     if (!searchQuery.trim() && statusFilter === "ALL") return list;
     return list.filter((d) => filteredPidSet.has(d.pieRecordId));
   }, [reportData?.rainDetails, filteredPidSet, searchQuery, statusFilter]);
+
+  // Tab 1 options, active fallbacks, local filters, and sort
+  const summaryOptions = useMemo(
+    () => ({
+      kebun: collectUniqueOptions(filteredSummaries, (s) => s.kebun),
+      jenis: collectUniqueOptions(filteredSummaries, (s) => s.jenis),
+      statusKalibrasi: collectUniqueOptions(filteredSummaries, (s) => s.statusKalibrasi),
+      statusHujan: collectUniqueOptions(filteredSummaries, (s) => s.statusHujan),
+      statusKeseluruhan: collectUniqueOptions(filteredSummaries, (s) => s.statusKeseluruhan),
+    }),
+    [filteredSummaries]
+  );
+
+  const activeSummaryKebun = resolveActiveOption(summaryKebun, summaryOptions.kebun);
+  const activeSummaryJenis = resolveActiveOption(summaryJenis, summaryOptions.jenis);
+  const activeSummaryStatusCalib = resolveActiveOption(
+    summaryStatusCalib,
+    summaryOptions.statusKalibrasi
+  );
+  const activeSummaryStatusRain = resolveActiveOption(
+    summaryStatusRain,
+    summaryOptions.statusHujan
+  );
+  const activeSummaryStatusAll = resolveActiveOption(
+    summaryStatusAll,
+    summaryOptions.statusKeseluruhan
+  );
+
+  const visibleSummaries = useMemo(() => {
+    const filtered = filterByExactFields(filteredSummaries, [
+      { selected: activeSummaryKebun, get: (s) => s.kebun },
+      { selected: activeSummaryJenis, get: (s) => s.jenis },
+      { selected: activeSummaryStatusCalib, get: (s) => s.statusKalibrasi },
+      { selected: activeSummaryStatusRain, get: (s) => s.statusHujan },
+      { selected: activeSummaryStatusAll, get: (s) => s.statusKeseluruhan },
+    ]);
+    return sortRows(filtered, summarySort, SUMMARY_SORT_TYPES);
+  }, [
+    filteredSummaries,
+    activeSummaryKebun,
+    activeSummaryJenis,
+    activeSummaryStatusCalib,
+    activeSummaryStatusRain,
+    activeSummaryStatusAll,
+    summarySort,
+  ]);
+
+  const hasSummaryTableFilter = Boolean(
+    activeSummaryKebun ||
+      activeSummaryJenis ||
+      activeSummaryStatusCalib ||
+      activeSummaryStatusRain ||
+      activeSummaryStatusAll
+  );
+
+  const resetSummaryTable = () => {
+    setSummaryKebun("");
+    setSummaryJenis("");
+    setSummaryStatusCalib("");
+    setSummaryStatusRain("");
+    setSummaryStatusAll("");
+    setSummarySort(null);
+  };
+
+  // Tab 2 options, active fallbacks, local filters, and sort
+  const manualOptions = useMemo(
+    () => ({
+      kebun: collectUniqueOptions(filteredManualDetails, (d) => d.kebun),
+      match: collectUniqueOptions(filteredManualDetails, (d) => d.keteranganMatch),
+      postCalib: collectUniqueOptions(
+        filteredManualDetails,
+        (d) => d.pascaKalibrasiTerakhir
+      ),
+      status: collectUniqueOptions(filteredManualDetails, (d) => d.statusTitik),
+    }),
+    [filteredManualDetails]
+  );
+
+  const activeManualKebun = resolveActiveOption(manualKebun, manualOptions.kebun);
+  const activeManualMatch = resolveActiveOption(manualMatch, manualOptions.match);
+  const activeManualPostCalib = resolveActiveOption(
+    manualPostCalib,
+    manualOptions.postCalib
+  );
+  const activeManualStatus = resolveActiveOption(manualStatus, manualOptions.status);
+
+  const visibleManualDetails = useMemo(() => {
+    const filtered = filterByExactFields(filteredManualDetails, [
+      { selected: activeManualKebun, get: (d) => d.kebun },
+      { selected: activeManualMatch, get: (d) => d.keteranganMatch },
+      { selected: activeManualPostCalib, get: (d) => d.pascaKalibrasiTerakhir },
+      { selected: activeManualStatus, get: (d) => d.statusTitik },
+    ]);
+    return sortRows(filtered, manualSort, MANUAL_SORT_TYPES);
+  }, [
+    filteredManualDetails,
+    activeManualKebun,
+    activeManualMatch,
+    activeManualPostCalib,
+    activeManualStatus,
+    manualSort,
+  ]);
+
+  const hasManualTableFilter = Boolean(
+    activeManualKebun ||
+      activeManualMatch ||
+      activeManualPostCalib ||
+      activeManualStatus
+  );
+
+  const resetManualTable = () => {
+    setManualKebun("");
+    setManualMatch("");
+    setManualPostCalib("");
+    setManualStatus("");
+    setManualSort(null);
+  };
+
+  // Tab 3 options, active fallbacks, local filters, and sort
+  const rainOptions = useMemo(
+    () => ({
+      kebun: collectUniqueOptions(filteredRainDetails, (r) => r.kebun),
+      source: collectUniqueOptions(filteredRainDetails, (r) => r.sumberHujan),
+      status: collectUniqueOptions(filteredRainDetails, (r) => r.statusRespon),
+    }),
+    [filteredRainDetails]
+  );
+
+  const activeRainKebun = resolveActiveOption(rainKebun, rainOptions.kebun);
+  const activeRainSource = resolveActiveOption(rainSource, rainOptions.source);
+  const activeRainStatus = resolveActiveOption(rainStatus, rainOptions.status);
+
+  const visibleRainDetails = useMemo(() => {
+    const filtered = filterByExactFields(filteredRainDetails, [
+      { selected: activeRainKebun, get: (r) => r.kebun },
+      { selected: activeRainSource, get: (r) => r.sumberHujan },
+      { selected: activeRainStatus, get: (r) => r.statusRespon },
+    ]);
+    return sortRows(filtered, rainSort, RAIN_SORT_TYPES);
+  }, [
+    filteredRainDetails,
+    activeRainKebun,
+    activeRainSource,
+    activeRainStatus,
+    rainSort,
+  ]);
+
+  const hasRainTableFilter = Boolean(
+    activeRainKebun || activeRainSource || activeRainStatus
+  );
+
+  const resetRainTable = () => {
+    setRainKebun("");
+    setRainSource("");
+    setRainStatus("");
+    setRainSort(null);
+  };
+
+  // Tab 4a options, local filters, sort, and dynamic totals
+  const allCoverageRecaps = useMemo(
+    () => reportData?.coverageRecaps ?? [],
+    [reportData?.coverageRecaps]
+  );
+
+  const recapCoverageOptions = useMemo(
+    () => collectUniqueOptions(allCoverageRecaps, (c) => c.coverage),
+    [allCoverageRecaps]
+  );
+
+  const activeRecapCoverage = resolveActiveOption(
+    recapCoverage,
+    recapCoverageOptions
+  );
+
+  const visibleCoverageRecaps = useMemo(() => {
+    const filtered = allCoverageRecaps.filter((c) => {
+      if (activeRecapCoverage && c.coverage.trim() !== activeRecapCoverage) {
+        return false;
+      }
+      if (recapCondition === "ANOMALY" && c.totalStasiunAnomali === 0) {
+        return false;
+      }
+      if (recapCondition === "CLEAN" && c.totalStasiunAnomali > 0) {
+        return false;
+      }
+      return true;
+    });
+    return sortRows(filtered, recapSort, RECAP_SORT_TYPES);
+  }, [allCoverageRecaps, activeRecapCoverage, recapCondition, recapSort]);
+
+  const recapTotals = useMemo(() => {
+    const acc = {
+      totalStasiun: 0,
+      akuratLolos: 0,
+      perluKalibrasi: 0,
+      anomaliHujan: 0,
+      dataIoTKosong: 0,
+      belumAdaManual: 0,
+      totalStasiunAnomali: 0,
+    };
+    for (const c of visibleCoverageRecaps) {
+      acc.totalStasiun += c.totalStasiun;
+      acc.akuratLolos += c.akuratLolos;
+      acc.perluKalibrasi += c.perluKalibrasi;
+      acc.anomaliHujan += c.anomaliHujan;
+      acc.dataIoTKosong += c.dataIoTKosong;
+      acc.belumAdaManual += c.belumAdaManual;
+      acc.totalStasiunAnomali += c.totalStasiunAnomali;
+    }
+    return {
+      ...acc,
+      persenAkurat:
+        acc.totalStasiun > 0 ? (acc.akuratLolos / acc.totalStasiun) * 100 : 0,
+      persenAnomali:
+        acc.totalStasiun > 0
+          ? (acc.totalStasiunAnomali / acc.totalStasiun) * 100
+          : 0,
+    };
+  }, [visibleCoverageRecaps]);
+
+  const hasRecapTableFilter = Boolean(activeRecapCoverage || recapCondition);
+
+  const resetRecapTable = () => {
+    setRecapCoverage("");
+    setRecapCondition("");
+    setRecapSort(null);
+  };
+
+  // Tab 4b weekly trend table sorting (chart keeps chronological order)
+  const visibleWeeklyTrend = useMemo(
+    () => sortRows(reportData?.weeklyTrend ?? [], trendSort, TREND_SORT_TYPES),
+    [reportData?.weeklyTrend, trendSort]
+  );
 
   const handleDownloadExcel = async () => {
     if (!reportData) return;
@@ -720,15 +1255,15 @@ export default function TmatAccuracyReportPage() {
                 [
                   {
                     id: "summary",
-                    label: `Ringkasan stasiun (${filteredSummaries.length})`,
+                    label: `Ringkasan stasiun (${visibleSummaries.length})`,
                   },
                   {
                     id: "manual",
-                    label: `Detail pengukuran mingguan (${filteredManualDetails.length})`,
+                    label: `Detail pengukuran mingguan (${visibleManualDetails.length})`,
                   },
                   {
                     id: "rain",
-                    label: `Evaluasi respon hujan (${filteredRainDetails.length})`,
+                    label: `Evaluasi respon hujan (${visibleRainDetails.length})`,
                   },
                   {
                     id: "recap",
@@ -780,108 +1315,120 @@ export default function TmatAccuracyReportPage() {
                 subtitle="Klik salah satu stasiun atau tombol Lihat grafik untuk melihat pergerakan TMAT IoT, manual, kalibrasi, dan curah hujan."
                 noPadding
               >
+                <TableFilterBar
+                  fields={[
+                    {
+                      id: `${tableIdPrefix}-sum-kebun`,
+                      label: "Kebun",
+                      value: activeSummaryKebun,
+                      options: summaryOptions.kebun,
+                      allLabel: "Semua kebun",
+                      onChange: setSummaryKebun,
+                    },
+                    {
+                      id: `${tableIdPrefix}-sum-jenis`,
+                      label: "Jenis",
+                      value: activeSummaryJenis,
+                      options: summaryOptions.jenis,
+                      allLabel: "Semua jenis",
+                      onChange: setSummaryJenis,
+                    },
+                    {
+                      id: `${tableIdPrefix}-sum-kalib`,
+                      label: "Status kalibrasi",
+                      value: activeSummaryStatusCalib,
+                      options: summaryOptions.statusKalibrasi,
+                      allLabel: "Semua status kalibrasi",
+                      onChange: setSummaryStatusCalib,
+                    },
+                    {
+                      id: `${tableIdPrefix}-sum-hujan`,
+                      label: "Status respon hujan",
+                      value: activeSummaryStatusRain,
+                      options: summaryOptions.statusHujan,
+                      allLabel: "Semua status hujan",
+                      onChange: setSummaryStatusRain,
+                    },
+                    {
+                      id: `${tableIdPrefix}-sum-all`,
+                      label: "Status keseluruhan",
+                      value: activeSummaryStatusAll,
+                      options: summaryOptions.statusKeseluruhan,
+                      allLabel: "Semua status akhir",
+                      onChange: setSummaryStatusAll,
+                    },
+                  ]}
+                  shownCount={visibleSummaries.length}
+                  totalCount={filteredSummaries.length}
+                  itemLabel="stasiun"
+                  activeSortLabel={formatActiveSortLabel(summarySort, SUMMARY_COL_LABELS)}
+                  hasActiveControls={hasSummaryTableFilter || summarySort !== null}
+                  onReset={resetSummaryTable}
+                />
                 <div className="overflow-auto max-h-[650px]">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead className="bg-[#1E3A5F] text-white font-black uppercase text-[11px] sticky top-0 z-20">
                       <tr>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap sticky left-0 bg-[#1E3A5F] z-30">
+                        <th
+                          scope="col"
+                          className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap sticky left-0 bg-[#1E3A5F] z-30"
+                        >
                           Grafik
                         </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Coverage
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          EstCode
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Kebun
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Piezometer ID
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Block
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Jenis
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          ID perangkat
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Nama stasiun
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Kalibrasi aktif (m)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Kalibrasi terakhir
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Data IoT
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Manual
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Terpasangkan
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Melebihi 3 cm
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          MAE (cm)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Bias (cm)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Maks (cm)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Terakhir (cm)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Saran kalibrasi (m)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Status kalibrasi
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Event hujan
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Dievaluasi
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Merespon
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Rasio (%)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Status respon hujan
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Status keseluruhan
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black min-w-[280px]">
-                          Diagnosis teknis
-                        </th>
+                        <SortableTh columnKey="coverage" label="Coverage" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="estCode" label="EstCode" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="kebun" label="Kebun" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="pieRecordId" label="Piezometer ID" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="block" label="Block" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="jenis" label="Jenis" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="deviceId" label="ID perangkat" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="namaStation" label="Nama stasiun" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="kalibrasiAktifM" label="Kalibrasi aktif (m)" align="right" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="tanggalKalibrasiTerakhir" label="Kalibrasi terakhir" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="jumlahDataIoT" label="Data IoT" align="right" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="jumlahManual" label="Manual" align="right" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="jumlahTerpasangkan" label="Terpasangkan" align="right" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="titikMelebihi3cm" label="Melebihi 3 cm" align="right" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="maeCm" label="MAE (cm)" align="right" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="rataBiasCm" label="Bias (cm)" align="right" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="maxSelisihAbsCm" label="Maks (cm)" align="right" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="selisihTerakhirCm" label="Terakhir (cm)" align="right" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="saranKalibrasiM" label="Saran kalibrasi (m)" align="right" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="statusKalibrasi" label="Status kalibrasi" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="jumlahEventHujan" label="Event hujan" align="right" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="eventDievaluasi" label="Dievaluasi" align="right" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="eventMerespon" label="Merespon" align="right" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="rasioResponHujanPct" label="Rasio (%)" align="right" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="statusHujan" label="Status respon hujan" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="statusKeseluruhan" label="Status keseluruhan" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="diagnosis" label="Diagnosis teknis" className="min-w-[280px]" sort={summarySort} onSort={(k) => setSummarySort((c) => nextSortState(c, k))} />
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 font-bold bg-white">
-                      {filteredSummaries.length === 0 ? (
+                      {visibleSummaries.length === 0 ? (
                         <tr>
                           <td
                             colSpan={28}
-                            className="py-8 text-center text-slate-700"
+                            className="py-8 px-4 text-center text-slate-700"
                           >
-                            Tidak ada stasiun yang cocok dengan filter saat ini.
+                            <p className="mb-3">
+                              {hasSummaryTableFilter
+                                ? "Tidak ada stasiun yang cocok dengan kombinasi filter tabel saat ini."
+                                : "Tidak ada stasiun yang cocok dengan filter global saat ini."}
+                            </p>
+                            {hasSummaryTableFilter && (
+                              <button
+                                type="button"
+                                onClick={resetSummaryTable}
+                                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-md border-2 border-black bg-[#FFE600] px-3 py-1.5 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFF385]"
+                              >
+                                Reset filter tabel
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ) : (
-                        filteredSummaries.map((s) => {
+                        visibleSummaries.map((s) => {
                           const isSelected = selectedPid === s.pieRecordId;
                           return (
                             <tr
@@ -1009,72 +1556,95 @@ export default function TmatAccuracyReportPage() {
                 title="Detail pengukuran manual mingguan dan titik IoT terdekat"
                 noPadding
               >
+                <TableFilterBar
+                  fields={[
+                    {
+                      id: `${tableIdPrefix}-man-kebun`,
+                      label: "Kebun",
+                      value: activeManualKebun,
+                      options: manualOptions.kebun,
+                      allLabel: "Semua kebun",
+                      onChange: setManualKebun,
+                    },
+                    {
+                      id: `${tableIdPrefix}-man-match`,
+                      label: "Kecocokan",
+                      value: activeManualMatch,
+                      options: manualOptions.match,
+                      allLabel: "Semua kecocokan",
+                      onChange: setManualMatch,
+                    },
+                    {
+                      id: `${tableIdPrefix}-man-post`,
+                      label: "Pasca kalibrasi",
+                      value: activeManualPostCalib,
+                      options: manualOptions.postCalib,
+                      allLabel: "Semua (Ya & Tidak)",
+                      onChange: setManualPostCalib,
+                    },
+                    {
+                      id: `${tableIdPrefix}-man-status`,
+                      label: "Status titik",
+                      value: activeManualStatus,
+                      options: manualOptions.status,
+                      allLabel: "Semua status titik",
+                      onChange: setManualStatus,
+                    },
+                  ]}
+                  shownCount={visibleManualDetails.length}
+                  totalCount={filteredManualDetails.length}
+                  itemLabel="pengukuran"
+                  activeSortLabel={formatActiveSortLabel(manualSort, MANUAL_COL_LABELS)}
+                  hasActiveControls={hasManualTableFilter || manualSort !== null}
+                  onReset={resetManualTable}
+                />
                 <div className="overflow-auto max-h-[650px]">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead className="bg-[#1E3A5F] text-white font-black uppercase text-[11px] sticky top-0 z-20">
                       <tr>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Coverage
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Kebun
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Piezometer ID
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Block
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Waktu manual (WIB)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Manual (cm)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Waktu IoT terdekat
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          IoT (cm)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Jarak (jam)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Kecocokan
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Selisih (cm)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Mutlak (cm)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Kalibrasi (m)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Saran (m)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Pasca kalibrasi
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Status titik
-                        </th>
+                        <SortableTh columnKey="coverage" label="Coverage" sort={manualSort} onSort={(k) => setManualSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="kebun" label="Kebun" sort={manualSort} onSort={(k) => setManualSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="pieRecordId" label="Piezometer ID" sort={manualSort} onSort={(k) => setManualSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="block" label="Block" sort={manualSort} onSort={(k) => setManualSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="waktuManual" label="Waktu manual (WIB)" sort={manualSort} onSort={(k) => setManualSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="manualCm" label="Manual (cm)" align="right" sort={manualSort} onSort={(k) => setManualSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="waktuIoT" label="Waktu IoT terdekat" sort={manualSort} onSort={(k) => setManualSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="iotCm" label="IoT (cm)" align="right" sort={manualSort} onSort={(k) => setManualSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="jarakWaktuJam" label="Jarak (jam)" align="right" sort={manualSort} onSort={(k) => setManualSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="keteranganMatch" label="Kecocokan" sort={manualSort} onSort={(k) => setManualSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="selisihCm" label="Selisih (cm)" align="right" sort={manualSort} onSort={(k) => setManualSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="absSelisihCm" label="Mutlak (cm)" align="right" sort={manualSort} onSort={(k) => setManualSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="kalibrasiSaatItuM" label="Kalibrasi (m)" align="right" sort={manualSort} onSort={(k) => setManualSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="saranKalibrasiM" label="Saran (m)" align="right" sort={manualSort} onSort={(k) => setManualSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="pascaKalibrasiTerakhir" label="Pasca kalibrasi" sort={manualSort} onSort={(k) => setManualSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="statusTitik" label="Status titik" sort={manualSort} onSort={(k) => setManualSort((c) => nextSortState(c, k))} />
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 font-bold bg-white">
-                      {filteredManualDetails.length === 0 ? (
+                      {visibleManualDetails.length === 0 ? (
                         <tr>
                           <td
                             colSpan={16}
-                            className="py-8 text-center text-slate-700"
+                            className="py-8 px-4 text-center text-slate-700"
                           >
-                            Belum ada data pengukuran manual pada filter ini.
+                            <p className="mb-3">
+                              {hasManualTableFilter
+                                ? "Tidak ada pengukuran manual yang cocok dengan filter tabel saat ini."
+                                : "Belum ada data pengukuran manual pada filter ini."}
+                            </p>
+                            {hasManualTableFilter && (
+                              <button
+                                type="button"
+                                onClick={resetManualTable}
+                                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-md border-2 border-black bg-[#FFE600] px-3 py-1.5 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFF385]"
+                              >
+                                Reset filter tabel
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ) : (
-                        filteredManualDetails.map((d, idx) => (
+                        visibleManualDetails.map((d, idx) => (
                           <tr
                             key={`${d.pieRecordId}-${d.waktuManual}-${idx}`}
                             className="hover:bg-[#FBF8F3]"
@@ -1146,66 +1716,85 @@ export default function TmatAccuracyReportPage() {
                 title="Evaluasi respon muka air terhadap kejadian hujan (jendela 6 jam)"
                 noPadding
               >
+                <TableFilterBar
+                  fields={[
+                    {
+                      id: `${tableIdPrefix}-rain-kebun`,
+                      label: "Kebun",
+                      value: activeRainKebun,
+                      options: rainOptions.kebun,
+                      allLabel: "Semua kebun",
+                      onChange: setRainKebun,
+                    },
+                    {
+                      id: `${tableIdPrefix}-rain-sumber`,
+                      label: "Sumber hujan",
+                      value: activeRainSource,
+                      options: rainOptions.source,
+                      allLabel: "Semua sumber hujan",
+                      onChange: setRainSource,
+                    },
+                    {
+                      id: `${tableIdPrefix}-rain-status`,
+                      label: "Status respon",
+                      value: activeRainStatus,
+                      options: rainOptions.status,
+                      allLabel: "Semua status respon",
+                      onChange: setRainStatus,
+                    },
+                  ]}
+                  shownCount={visibleRainDetails.length}
+                  totalCount={filteredRainDetails.length}
+                  itemLabel="kejadian hujan"
+                  activeSortLabel={formatActiveSortLabel(rainSort, RAIN_COL_LABELS)}
+                  hasActiveControls={hasRainTableFilter || rainSort !== null}
+                  onReset={resetRainTable}
+                />
                 <div className="overflow-auto max-h-[650px]">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead className="bg-[#1E3A5F] text-white font-black uppercase text-[11px] sticky top-0 z-20">
                       <tr>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Coverage
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Kebun
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Piezometer ID
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Event
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Mulai hujan (WIB)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Selesai hujan (WIB)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Total (mm)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Puncak (mm/jam)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Sumber hujan
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          TMAT awal (cm)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Terdangkal 6j (cm)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Waktu puncak
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap text-right">
-                          Kenaikan (cm)
-                        </th>
-                        <th className="py-2.5 px-3 border-b-2 border-black whitespace-nowrap">
-                          Status respon
-                        </th>
+                        <SortableTh columnKey="coverage" label="Coverage" sort={rainSort} onSort={(k) => setRainSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="kebun" label="Kebun" sort={rainSort} onSort={(k) => setRainSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="pieRecordId" label="Piezometer ID" sort={rainSort} onSort={(k) => setRainSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="eventKe" label="Event" align="right" sort={rainSort} onSort={(k) => setRainSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="mulaiHujan" label="Mulai hujan (WIB)" sort={rainSort} onSort={(k) => setRainSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="selesaiHujan" label="Selesai hujan (WIB)" sort={rainSort} onSort={(k) => setRainSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="totalHujanMm" label="Total (mm)" align="right" sort={rainSort} onSort={(k) => setRainSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="puncakHujanMm" label="Puncak (mm/jam)" align="right" sort={rainSort} onSort={(k) => setRainSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="sumberHujan" label="Sumber hujan" sort={rainSort} onSort={(k) => setRainSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="baselineTmatCm" label="TMAT awal (cm)" align="right" sort={rainSort} onSort={(k) => setRainSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="puncakNaikTmatCm" label="Terdangkal 6j (cm)" align="right" sort={rainSort} onSort={(k) => setRainSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="waktuPuncak" label="Waktu puncak" sort={rainSort} onSort={(k) => setRainSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="kenaikanCm" label="Kenaikan (cm)" align="right" sort={rainSort} onSort={(k) => setRainSort((c) => nextSortState(c, k))} />
+                        <SortableTh columnKey="statusRespon" label="Status respon" sort={rainSort} onSort={(k) => setRainSort((c) => nextSortState(c, k))} />
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 font-bold bg-white">
-                      {filteredRainDetails.length === 0 ? (
+                      {visibleRainDetails.length === 0 ? (
                         <tr>
                           <td
                             colSpan={14}
-                            className="py-8 text-center text-slate-700"
+                            className="py-8 px-4 text-center text-slate-700"
                           >
-                            Belum ada kejadian hujan minimal 1 mm pada filter ini.
+                            <p className="mb-3">
+                              {hasRainTableFilter
+                                ? "Tidak ada kejadian hujan yang cocok dengan filter tabel saat ini."
+                                : "Belum ada kejadian hujan minimal 1 mm pada filter ini."}
+                            </p>
+                            {hasRainTableFilter && (
+                              <button
+                                type="button"
+                                onClick={resetRainTable}
+                                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-md border-2 border-black bg-[#FFE600] px-3 py-1.5 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFF385]"
+                              >
+                                Reset filter tabel
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ) : (
-                        filteredRainDetails.map((r, idx) => (
+                        visibleRainDetails.map((r, idx) => (
                           <tr
                             key={`${r.pieRecordId}-${r.eventKe}-${idx}`}
                             className="hover:bg-[#FBF8F3]"
@@ -1269,127 +1858,144 @@ export default function TmatAccuracyReportPage() {
             {activeTab === "recap" && (
               <div className="space-y-6">
                 <PanelCard title="Rekap akurasi per coverage" noPadding>
+                  <TableFilterBar
+                    fields={[
+                      {
+                        id: `${tableIdPrefix}-recap-cov`,
+                        label: "Coverage",
+                        value: activeRecapCoverage,
+                        options: recapCoverageOptions,
+                        allLabel: "Semua coverage",
+                        onChange: setRecapCoverage,
+                      },
+                      {
+                        id: `${tableIdPrefix}-recap-cond`,
+                        label: "Kondisi",
+                        value: recapCondition,
+                        options: ["ANOMALY", "CLEAN"],
+                        allLabel: "Semua kondisi",
+                        optionLabels: {
+                          ANOMALY: "Ada anomali",
+                          CLEAN: "Tanpa anomali",
+                        },
+                        onChange: setRecapCondition,
+                      },
+                    ]}
+                    shownCount={visibleCoverageRecaps.length}
+                    totalCount={allCoverageRecaps.length}
+                    itemLabel="coverage"
+                    activeSortLabel={formatActiveSortLabel(recapSort, RECAP_COL_LABELS)}
+                    hasActiveControls={hasRecapTableFilter || recapSort !== null}
+                    onReset={resetRecapTable}
+                  />
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs border-collapse">
                       <thead className="bg-[#1E3A5F] text-white font-black uppercase text-[11px]">
                         <tr>
-                          <th className="py-2.5 px-3 border-b-2 border-black">
-                            Coverage
-                          </th>
-                          <th className="py-2.5 px-3 border-b-2 border-black text-right">
-                            Total stasiun
-                          </th>
-                          <th className="py-2.5 px-3 border-b-2 border-black text-right">
-                            Akurat
-                          </th>
-                          <th className="py-2.5 px-3 border-b-2 border-black text-right">
-                            Perlu kalibrasi
-                          </th>
-                          <th className="py-2.5 px-3 border-b-2 border-black text-right">
-                            Anomali hujan
-                          </th>
-                          <th className="py-2.5 px-3 border-b-2 border-black text-right">
-                            IoT kosong
-                          </th>
-                          <th className="py-2.5 px-3 border-b-2 border-black text-right">
-                            Tanpa manual
-                          </th>
-                          <th className="py-2.5 px-3 border-b-2 border-black text-right">
-                            Total anomali
-                          </th>
-                          <th className="py-2.5 px-3 border-b-2 border-black text-right">
-                            Akurat (%)
-                          </th>
-                          <th className="py-2.5 px-3 border-b-2 border-black text-right">
-                            Anomali (%)
-                          </th>
+                          <SortableTh columnKey="coverage" label="Coverage" sort={recapSort} onSort={(k) => setRecapSort((c) => nextSortState(c, k))} />
+                          <SortableTh columnKey="totalStasiun" label="Total stasiun" align="right" sort={recapSort} onSort={(k) => setRecapSort((c) => nextSortState(c, k))} />
+                          <SortableTh columnKey="akuratLolos" label="Akurat" align="right" sort={recapSort} onSort={(k) => setRecapSort((c) => nextSortState(c, k))} />
+                          <SortableTh columnKey="perluKalibrasi" label="Perlu kalibrasi" align="right" sort={recapSort} onSort={(k) => setRecapSort((c) => nextSortState(c, k))} />
+                          <SortableTh columnKey="anomaliHujan" label="Anomali hujan" align="right" sort={recapSort} onSort={(k) => setRecapSort((c) => nextSortState(c, k))} />
+                          <SortableTh columnKey="dataIoTKosong" label="IoT kosong" align="right" sort={recapSort} onSort={(k) => setRecapSort((c) => nextSortState(c, k))} />
+                          <SortableTh columnKey="belumAdaManual" label="Tanpa manual" align="right" sort={recapSort} onSort={(k) => setRecapSort((c) => nextSortState(c, k))} />
+                          <SortableTh columnKey="totalStasiunAnomali" label="Total anomali" align="right" sort={recapSort} onSort={(k) => setRecapSort((c) => nextSortState(c, k))} />
+                          <SortableTh columnKey="persenAkurat" label="Akurat (%)" align="right" sort={recapSort} onSort={(k) => setRecapSort((c) => nextSortState(c, k))} />
+                          <SortableTh columnKey="persenAnomali" label="Anomali (%)" align="right" sort={recapSort} onSort={(k) => setRecapSort((c) => nextSortState(c, k))} />
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200 font-bold bg-white">
-                        {(reportData?.coverageRecaps ?? []).map((c) => (
-                          <tr key={c.coverage} className="hover:bg-[#FBF8F3]">
-                            <td className="py-2.5 px-3 font-black">
-                              {c.coverage}
-                            </td>
-                            <td className="py-2.5 px-3 font-mono text-right">
-                              {c.totalStasiun}
-                            </td>
-                            <td className="py-2.5 px-3 font-mono text-right">
-                              {c.akuratLolos}
-                            </td>
-                            <td className="py-2.5 px-3 font-mono text-right">
-                              {c.perluKalibrasi}
-                            </td>
-                            <td className="py-2.5 px-3 font-mono text-right">
-                              {c.anomaliHujan}
-                            </td>
-                            <td className="py-2.5 px-3 font-mono text-right">
-                              {c.dataIoTKosong}
-                            </td>
-                            <td className="py-2.5 px-3 font-mono text-right">
-                              {c.belumAdaManual}
-                            </td>
-                            <td className="py-2.5 px-3 font-mono text-right">
-                              {c.totalStasiunAnomali}
-                            </td>
-                            <td className="py-2.5 px-3 font-mono text-right">
-                              {formatAngkaId(c.persenAkurat, 1)}
-                            </td>
-                            <td className="py-2.5 px-3 font-mono text-right">
-                              {formatAngkaId(c.persenAnomali, 1)}
+                        {visibleCoverageRecaps.length === 0 ? (
+                          <tr>
+                            <td
+                              colSpan={10}
+                              className="py-8 px-4 text-center text-slate-700"
+                            >
+                              <p className="mb-3">
+                                Tidak ada coverage yang cocok dengan filter tabel saat ini.
+                              </p>
+                              {hasRecapTableFilter && (
+                                <button
+                                  type="button"
+                                  onClick={resetRecapTable}
+                                  className="min-h-[44px] inline-flex items-center gap-1.5 rounded-md border-2 border-black bg-[#FFE600] px-3 py-1.5 text-xs font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFF385]"
+                                >
+                                  Reset filter tabel
+                                </button>
+                              )}
                             </td>
                           </tr>
-                        ))}
-                        {(reportData?.coverageRecaps.length ?? 0) > 1 && (
+                        ) : (
+                          visibleCoverageRecaps.map((c) => (
+                            <tr key={c.coverage} className="hover:bg-[#FBF8F3]">
+                              <td className="py-2.5 px-3 font-black">
+                                {c.coverage}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-right">
+                                {c.totalStasiun}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-right">
+                                {c.akuratLolos}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-right">
+                                {c.perluKalibrasi}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-right">
+                                {c.anomaliHujan}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-right">
+                                {c.dataIoTKosong}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-right">
+                                {c.belumAdaManual}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-right">
+                                {c.totalStasiunAnomali}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-right">
+                                {formatAngkaId(c.persenAkurat, 1)}
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-right">
+                                {formatAngkaId(c.persenAnomali, 1)}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                      {visibleCoverageRecaps.length > 1 && (
+                        <tfoot>
                           <tr className="bg-[#FEF08A] font-black border-t-2 border-black">
                             <td className="py-2.5 px-3">Total</td>
                             <td className="py-2.5 px-3 font-mono text-right">
-                              {kpi.totalStasiun}
+                              {recapTotals.totalStasiun}
                             </td>
                             <td className="py-2.5 px-3 font-mono text-right">
-                              {kpi.akurat}
+                              {recapTotals.akuratLolos}
                             </td>
                             <td className="py-2.5 px-3 font-mono text-right">
-                              {kpi.perluKalibrasiUlang}
+                              {recapTotals.perluKalibrasi}
                             </td>
                             <td className="py-2.5 px-3 font-mono text-right">
-                              {kpi.anomaliResponHujan}
+                              {recapTotals.anomaliHujan}
                             </td>
                             <td className="py-2.5 px-3 font-mono text-right">
-                              {reportData?.coverageRecaps.reduce(
-                                (s, c) => s + c.dataIoTKosong,
-                                0
-                              )}
+                              {recapTotals.dataIoTKosong}
                             </td>
                             <td className="py-2.5 px-3 font-mono text-right">
-                              {reportData?.coverageRecaps.reduce(
-                                (s, c) => s + c.belumAdaManual,
-                                0
-                              )}
+                              {recapTotals.belumAdaManual}
                             </td>
                             <td className="py-2.5 px-3 font-mono text-right">
-                              {kpi.totalAnomaliUnik}
+                              {recapTotals.totalStasiunAnomali}
                             </td>
                             <td className="py-2.5 px-3 font-mono text-right">
-                              {kpi.totalStasiun > 0
-                                ? formatAngkaId(
-                                    (kpi.akurat / kpi.totalStasiun) * 100,
-                                    1
-                                  )
-                                : "0,0"}
+                              {formatAngkaId(recapTotals.persenAkurat, 1)}
                             </td>
                             <td className="py-2.5 px-3 font-mono text-right">
-                              {kpi.totalStasiun > 0
-                                ? formatAngkaId(
-                                    (kpi.totalAnomaliUnik / kpi.totalStasiun) *
-                                      100,
-                                    1
-                                  )
-                                : "0,0"}
+                              {formatAngkaId(recapTotals.persenAnomali, 1)}
                             </td>
                           </tr>
-                        )}
-                      </tbody>
+                        </tfoot>
+                      )}
                     </table>
                   </div>
                 </PanelCard>
@@ -1475,21 +2081,38 @@ export default function TmatAccuracyReportPage() {
                       </div>
 
                       <div className="overflow-x-auto rounded-xl border-2 border-black bg-white">
+                        {trendSort && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F4F0EA] border-b-2 border-black px-3 py-2">
+                            <p className="text-xs font-bold font-mono text-[#334155]">
+                              Urutan tabel:{" "}
+                              <span className="inline-block rounded border border-black bg-[#FFE600] px-1.5 py-0.5 text-[10px] font-black text-black">
+                                {formatActiveSortLabel(trendSort, TREND_COL_LABELS)}
+                              </span>
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setTrendSort(null)}
+                              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-md border-2 border-black bg-white px-3 py-1.5 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_0px_#000] hover:bg-[#FFD1D1] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition"
+                            >
+                              Reset urutan
+                            </button>
+                          </div>
+                        )}
                         <table className="w-full text-left text-xs border-collapse">
                           <thead className="bg-slate-100 border-b-2 border-black font-black uppercase text-[11px]">
                             <tr>
-                              <th className="py-2 px-3">Minggu (Senin)</th>
-                              <th className="py-2 px-3 text-right">Titik cocok</th>
-                              <th className="py-2 px-3 text-right">Titik &gt; 3 cm</th>
-                              <th className="py-2 px-3 text-right">MAE (cm)</th>
-                              <th className="py-2 px-3 text-right">Bias (cm)</th>
-                              <th className="py-2 px-3 text-right">Hujan dievaluasi</th>
-                              <th className="py-2 px-3 text-right">Merespon</th>
-                              <th className="py-2 px-3 text-right">Respon (%)</th>
+                              <SortableTh variant="light" columnKey="weekStart" label="Minggu (Senin)" sort={trendSort} onSort={(k) => setTrendSort((c) => nextSortState(c, k))} />
+                              <SortableTh variant="light" columnKey="matchedPoints" label="Titik cocok" align="right" sort={trendSort} onSort={(k) => setTrendSort((c) => nextSortState(c, k))} />
+                              <SortableTh variant="light" columnKey="exceedPoints" label="Titik > 3 cm" align="right" sort={trendSort} onSort={(k) => setTrendSort((c) => nextSortState(c, k))} />
+                              <SortableTh variant="light" columnKey="avgAbsErrorCm" label="MAE (cm)" align="right" sort={trendSort} onSort={(k) => setTrendSort((c) => nextSortState(c, k))} />
+                              <SortableTh variant="light" columnKey="avgBiasCm" label="Bias (cm)" align="right" sort={trendSort} onSort={(k) => setTrendSort((c) => nextSortState(c, k))} />
+                              <SortableTh variant="light" columnKey="rainEvaluated" label="Hujan dievaluasi" align="right" sort={trendSort} onSort={(k) => setTrendSort((c) => nextSortState(c, k))} />
+                              <SortableTh variant="light" columnKey="rainResponded" label="Merespon" align="right" sort={trendSort} onSort={(k) => setTrendSort((c) => nextSortState(c, k))} />
+                              <SortableTh variant="light" columnKey="rainResponsePct" label="Respon (%)" align="right" sort={trendSort} onSort={(k) => setTrendSort((c) => nextSortState(c, k))} />
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-200 font-bold">
-                            {(reportData?.weeklyTrend ?? []).map((w) => (
+                            {visibleWeeklyTrend.map((w) => (
                               <tr key={w.weekStart} className="hover:bg-[#FBF8F3]">
                                 <td className="py-2 px-3 font-mono">{w.weekStart}</td>
                                 <td className="py-2 px-3 font-mono text-right">{w.matchedPoints}</td>
