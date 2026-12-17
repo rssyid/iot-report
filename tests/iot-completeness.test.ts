@@ -14,6 +14,9 @@ import {
   formatTanggalIndonesia,
   getDefaultCompletenessRangeWib,
   getWibTodayDateString,
+  matchesEmptyDayFilter,
+  sortCompletenessDevices,
+  type CompletenessDeviceRow,
   type CompletenessWeekRowInput,
 } from "../src/lib/iot-completeness";
 
@@ -361,5 +364,172 @@ describe("buildCalendarColumns and buildCompletenessMatrix", () => {
     expect(clipPct.tsv).toContain("Sensor Blok B2 (TMAT-02)\t100%\t50%\t36\t75,0%");
     expect(clipPct.tsv).not.toContain("\u2014");
     expect(clipPct.html).not.toContain("\u2014");
+  });
+});
+
+describe("matchesEmptyDayFilter and sortCompletenessDevices", () => {
+  const sampleDevices: CompletenessDeviceRow[] = [
+    {
+      id: "d1",
+      companyCode: "PT.THIP",
+      deviceId: "TMAT-10",
+      deviceName: "Sensor 10",
+      estate: "TH2",
+      block: "B10",
+      active: true,
+      dailyCounts: { "2026-12-01": 24, "2026-12-02": 12 },
+      totalFilledHours: 36,
+      expectedHours: 48,
+      completenessPct: 75,
+      fullDaysCount: 1,
+      emptyDaysCount: 0,
+      status: "high",
+    },
+    {
+      id: "d2",
+      companyCode: "PT.BUM",
+      deviceId: "TMAT-02",
+      deviceName: "Sensor 2",
+      estate: "TH2",
+      block: "B2",
+      active: true,
+      dailyCounts: { "2026-12-01": 24, "2026-12-02": 24 },
+      totalFilledHours: 48,
+      expectedHours: 48,
+      completenessPct: 100,
+      fullDaysCount: 2,
+      emptyDaysCount: 0,
+      status: "complete",
+    },
+    {
+      id: "d3",
+      companyCode: "PT.THIP",
+      deviceId: "TMAT-01",
+      deviceName: "Sensor 1",
+      estate: "TH1",
+      block: "A1",
+      active: true,
+      dailyCounts: { "2026-12-01": 0, "2026-12-02": 6 },
+      totalFilledHours: 6,
+      expectedHours: 48,
+      completenessPct: 12.5,
+      fullDaysCount: 0,
+      emptyDaysCount: 1,
+      status: "low",
+    },
+    {
+      id: "d4",
+      companyCode: "PT.BUM",
+      deviceId: "TMAT-05",
+      deviceName: "Sensor 5",
+      estate: "TH1",
+      block: "A5",
+      active: true,
+      dailyCounts: { "2026-12-01": 0, "2026-12-02": 0 },
+      totalFilledHours: 0,
+      expectedHours: 48,
+      completenessPct: 0,
+      fullDaysCount: 0,
+      emptyDaysCount: 2,
+      status: "empty",
+    },
+  ];
+
+  it("filters devices by empty/full day condition", () => {
+    expect(
+      sampleDevices.filter((d) => matchesEmptyDayFilter(d, "")).map((d) => d.id)
+    ).toEqual(["d1", "d2", "d3", "d4"]);
+    expect(
+      sampleDevices
+        .filter((d) => matchesEmptyDayFilter(d, "has_empty"))
+        .map((d) => d.id)
+    ).toEqual(["d3", "d4"]);
+    expect(
+      sampleDevices
+        .filter((d) => matchesEmptyDayFilter(d, "no_empty"))
+        .map((d) => d.id)
+    ).toEqual(["d1", "d2"]);
+    expect(
+      sampleDevices
+        .filter((d) => matchesEmptyDayFilter(d, "has_full"))
+        .map((d) => d.id)
+    ).toEqual(["d1", "d2"]);
+  });
+
+  it("sorts devices with null, standard numeric/text keys, estate+block, and date columns", () => {
+    // null returns shallow copy in original order
+    const unsorted = sortCompletenessDevices(sampleDevices, null);
+    expect(unsorted.map((d) => d.id)).toEqual(["d1", "d2", "d3", "d4"]);
+    expect(unsorted).not.toBe(sampleDevices);
+
+    // completenessPct asc / desc
+    expect(
+      sortCompletenessDevices(sampleDevices, {
+        key: "completenessPct",
+        dir: "asc",
+      }).map((d) => d.id)
+    ).toEqual(["d4", "d3", "d1", "d2"]);
+    expect(
+      sortCompletenessDevices(sampleDevices, {
+        key: "completenessPct",
+        dir: "desc",
+      }).map((d) => d.id)
+    ).toEqual(["d2", "d1", "d3", "d4"]);
+
+    // totalFilledHours asc / desc
+    expect(
+      sortCompletenessDevices(sampleDevices, {
+        key: "totalFilledHours",
+        dir: "asc",
+      }).map((d) => d.id)
+    ).toEqual(["d4", "d3", "d1", "d2"]);
+    expect(
+      sortCompletenessDevices(sampleDevices, {
+        key: "totalFilledHours",
+        dir: "desc",
+      }).map((d) => d.id)
+    ).toEqual(["d2", "d1", "d3", "d4"]);
+
+    // deviceName natural numeric asc / desc
+    expect(
+      sortCompletenessDevices(sampleDevices, {
+        key: "deviceName",
+        dir: "asc",
+      }).map((d) => d.id)
+    ).toEqual(["d3", "d2", "d4", "d1"]);
+    expect(
+      sortCompletenessDevices(sampleDevices, {
+        key: "deviceName",
+        dir: "desc",
+      }).map((d) => d.id)
+    ).toEqual(["d1", "d4", "d2", "d3"]);
+
+    // estate with block tie-break asc / desc (natural numeric: B2 < B10, A1 < A5)
+    expect(
+      sortCompletenessDevices(sampleDevices, {
+        key: "estate",
+        dir: "asc",
+      }).map((d) => d.id)
+    ).toEqual(["d3", "d4", "d2", "d1"]);
+    expect(
+      sortCompletenessDevices(sampleDevices, {
+        key: "estate",
+        dir: "desc",
+      }).map((d) => d.id)
+    ).toEqual(["d1", "d2", "d4", "d3"]);
+
+    // date:YYYY-MM-DD asc / desc with natural companyCode -> estate -> deviceName tie-break
+    expect(
+      sortCompletenessDevices(sampleDevices, {
+        key: "date:2026-12-01",
+        dir: "asc",
+      }).map((d) => d.id)
+    ).toEqual(["d4", "d3", "d2", "d1"]);
+    expect(
+      sortCompletenessDevices(sampleDevices, {
+        key: "date:2026-12-01",
+        dir: "desc",
+      }).map((d) => d.id)
+    ).toEqual(["d2", "d1", "d4", "d3"]);
   });
 });

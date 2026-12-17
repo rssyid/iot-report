@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   Building2,
   Calendar,
   CheckCircle2,
@@ -21,18 +23,34 @@ import ExportCopyButtons from "@/components/ExportCopyButtons";
 import SearchableSelect, { SelectOption } from "@/components/SearchableSelect";
 import TmatSyncModal from "@/components/TmatSyncModal";
 import IotCompletenessDetailModal from "@/components/IotCompletenessDetailModal";
+import {
+  SortableTh,
+  TableFilterBar,
+} from "@/components/TmatAccuracyTableControls";
 import { copyTableToClipboard } from "@/lib/export-utils";
 import {
+  SortState,
+  collectUniqueOptions,
+  filterByExactFields,
+  nextSortState,
+  resolveActiveOption,
+} from "@/lib/tmat-accuracy-table";
+import {
+  CompletenessDateColumn,
   CompletenessDeviceRow,
   CompletenessDisplayMode,
   CompletenessMatrixResponse,
+  CompletenessSortKey,
   CompletenessStatus,
+  EmptyDayFilter,
   MAX_COMPLETENESS_DAYS,
   buildCompletenessClipboardData,
   classifyDayCompleteness,
   exportCompletenessExcel,
   formatAngkaId,
   getDefaultCompletenessRangeWib,
+  matchesEmptyDayFilter,
+  sortCompletenessDevices,
 } from "@/lib/iot-completeness";
 
 type DatePreset = "7D" | "14D" | "30D" | "CUSTOM";
@@ -54,6 +72,70 @@ const DEVICE_STATUS_BADGE: Record<
   low: { label: "Rendah", bg: "bg-[#FED7AA]" },
   empty: { label: "Kosong", bg: "bg-[#FFD1D1]" },
 };
+
+const CATEGORY_FILTER_OPTIONS: CompletenessStatus[] = [
+  "complete",
+  "high",
+  "low",
+  "empty",
+];
+
+const CATEGORY_OPTION_LABELS: Record<string, string> = {
+  complete: "Lengkap (100%)",
+  high: "Sebagian besar (75% sampai 99%)",
+  low: "Rendah (1% sampai 74%)",
+  empty: "Kosong (0%)",
+};
+
+const EMPTY_DAY_FILTER_OPTIONS: Exclude<EmptyDayFilter, "">[] = [
+  "has_empty",
+  "no_empty",
+  "has_full",
+];
+
+const EMPTY_DAY_OPTION_LABELS: Record<string, string> = {
+  has_empty: "Ada hari kosong (>0 hari)",
+  no_empty: "Tanpa hari kosong (0 hari)",
+  has_full: "Ada hari penuh (24/24)",
+};
+
+function formatActiveSortLabel(
+  sort: SortState<CompletenessSortKey> | null,
+  dates: CompletenessDateColumn[]
+): string | null {
+  if (!sort) return null;
+
+  if (sort.key === "companyCode") {
+    return sort.dir === "asc" ? "Perusahaan (A ke Z)" : "Perusahaan (Z ke A)";
+  }
+  if (sort.key === "estate") {
+    return sort.dir === "asc"
+      ? "Estate dan blok (A ke Z)"
+      : "Estate dan blok (Z ke A)";
+  }
+  if (sort.key === "deviceName") {
+    return sort.dir === "asc" ? "Perangkat (A ke Z)" : "Perangkat (Z ke A)";
+  }
+  if (sort.key === "totalFilledHours") {
+    return sort.dir === "asc"
+      ? "Total jam (terendah ke tertinggi)"
+      : "Total jam (tertinggi ke terendah)";
+  }
+  if (sort.key === "completenessPct") {
+    return sort.dir === "asc"
+      ? "Kelengkapan (terendah ke tertinggi)"
+      : "Kelengkapan (tertinggi ke terendah)";
+  }
+  if (sort.key.startsWith("date:")) {
+    const dateStr = sort.key.slice(5);
+    const col = dates.find((d) => d.date === dateStr);
+    const dateLabel = col ? `${col.day} ${col.monthName}` : dateStr;
+    return sort.dir === "asc"
+      ? `Tanggal ${dateLabel} (terendah ke tertinggi)`
+      : `Tanggal ${dateLabel} (tertinggi ke terendah)`;
+  }
+  return null;
+}
 
 function computeInclusiveDays(startDate: string, endDate: string): number | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
@@ -91,6 +173,16 @@ export default function IotCompletenessReportPage() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [displayMode, setDisplayMode] = useState<CompletenessDisplayMode>("hours");
 
+  // Table-level quick filters and 3-state sort
+  const [tableCompany, setTableCompany] = useState<string>("");
+  const [tableEstate, setTableEstate] = useState<string>("");
+  const [tableBlock, setTableBlock] = useState<string>("");
+  const [tableCategory, setTableCategory] = useState<string>("");
+  const [tableEmptyDay, setTableEmptyDay] = useState<EmptyDayFilter>("");
+  const [tableSort, setTableSort] = useState<SortState<CompletenessSortKey> | null>(
+    null
+  );
+
   const [data, setData] = useState<CompletenessMatrixResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -106,6 +198,7 @@ export default function IotCompletenessReportPage() {
   const endInputId = useId();
   const searchInputId = useId();
   const inactiveCheckboxId = useId();
+  const tableFilterBaseId = useId();
 
   const dateValidationError = useMemo(() => {
     const days = computeInclusiveDays(startDate, endDate);
@@ -195,6 +288,15 @@ export default function IotCompletenessReportPage() {
     }
   };
 
+  const handleResetTableControls = () => {
+    setTableCompany("");
+    setTableEstate("");
+    setTableBlock("");
+    setTableCategory("");
+    setTableEmptyDay("");
+    setTableSort(null);
+  };
+
   const handleResetFilters = () => {
     const range = getDefaultCompletenessRangeWib(14);
     setActivePreset("14D");
@@ -205,6 +307,11 @@ export default function IotCompletenessReportPage() {
     setIncludeInactive(false);
     setStatusFilter("ALL");
     setSearchQuery("");
+    handleResetTableControls();
+  };
+
+  const handleSort = (key: CompletenessSortKey) => {
+    setTableSort((prev) => nextSortState(prev, key));
   };
 
   const toggleKpiStatus = (target: Exclude<QuickStatusFilter, "ALL">) => {
@@ -231,7 +338,7 @@ export default function IotCompletenessReportPage() {
     }));
   }, [data, companyCode]);
 
-  const visibleDevices = useMemo(() => {
+  const baseFilteredDevices = useMemo(() => {
     if (!data) return [];
     const q = searchQuery.trim().toLowerCase();
 
@@ -248,6 +355,80 @@ export default function IotCompletenessReportPage() {
     });
   }, [data, statusFilter, searchQuery]);
 
+  const tableCompanyOptions = useMemo(
+    () => collectUniqueOptions(baseFilteredDevices, (r) => r.companyCode),
+    [baseFilteredDevices]
+  );
+  const activeTableCompany = resolveActiveOption(tableCompany, tableCompanyOptions);
+
+  const devicesForEstate = useMemo(
+    () =>
+      filterByExactFields(baseFilteredDevices, [
+        { selected: activeTableCompany, get: (r) => r.companyCode },
+      ]),
+    [baseFilteredDevices, activeTableCompany]
+  );
+
+  const tableEstateOptions = useMemo(
+    () => collectUniqueOptions(devicesForEstate, (r) => r.estate),
+    [devicesForEstate]
+  );
+  const activeTableEstate = resolveActiveOption(tableEstate, tableEstateOptions);
+
+  const devicesForBlock = useMemo(
+    () =>
+      filterByExactFields(devicesForEstate, [
+        { selected: activeTableEstate, get: (r) => r.estate },
+      ]),
+    [devicesForEstate, activeTableEstate]
+  );
+
+  const tableBlockOptions = useMemo(
+    () => collectUniqueOptions(devicesForBlock, (r) => r.block),
+    [devicesForBlock]
+  );
+  const activeTableBlock = resolveActiveOption(tableBlock, tableBlockOptions);
+
+  const tableCategoryOptions = useMemo(
+    () =>
+      CATEGORY_FILTER_OPTIONS.filter((st) =>
+        baseFilteredDevices.some((r) => r.status === st)
+      ),
+    [baseFilteredDevices]
+  );
+  const activeTableCategory = resolveActiveOption(
+    tableCategory,
+    tableCategoryOptions
+  );
+
+  const visibleDevices = useMemo(() => {
+    const exactFiltered = filterByExactFields(baseFilteredDevices, [
+      { selected: activeTableCompany, get: (r) => r.companyCode },
+      { selected: activeTableEstate, get: (r) => r.estate },
+      { selected: activeTableBlock, get: (r) => r.block },
+      { selected: activeTableCategory, get: (r) => r.status },
+    ]).filter((r) => matchesEmptyDayFilter(r, tableEmptyDay));
+
+    return sortCompletenessDevices(exactFiltered, tableSort);
+  }, [
+    baseFilteredDevices,
+    activeTableCompany,
+    activeTableEstate,
+    activeTableBlock,
+    activeTableCategory,
+    tableEmptyDay,
+    tableSort,
+  ]);
+
+  const hasActiveTableControls = Boolean(
+    activeTableCompany ||
+      activeTableEstate ||
+      activeTableBlock ||
+      activeTableCategory ||
+      tableEmptyDay ||
+      tableSort
+  );
+
   const footerMetrics = useMemo(() => {
     if (!data) {
       return {
@@ -259,7 +440,15 @@ export default function IotCompletenessReportPage() {
     }
 
     const isClientFiltered =
-      statusFilter !== "ALL" || searchQuery.trim().length > 0;
+      statusFilter !== "ALL" ||
+      searchQuery.trim().length > 0 ||
+      Boolean(
+        activeTableCompany ||
+          activeTableEstate ||
+          activeTableBlock ||
+          activeTableCategory ||
+          tableEmptyDay
+      );
 
     if (!isClientFiltered) {
       const perDay: Record<
@@ -305,7 +494,17 @@ export default function IotCompletenessReportPage() {
 
     const overallPct = totalExpected > 0 ? (totalFilled / totalExpected) * 100 : 0;
     return { perDay, totalFilled, totalExpected, overallPct };
-  }, [data, visibleDevices, statusFilter, searchQuery]);
+  }, [
+    data,
+    visibleDevices,
+    statusFilter,
+    searchQuery,
+    activeTableCompany,
+    activeTableEstate,
+    activeTableBlock,
+    activeTableCategory,
+    tableEmptyDay,
+  ]);
 
   const handleExportExcel = async () => {
     if (!data || visibleDevices.length === 0) return;
@@ -327,12 +526,17 @@ export default function IotCompletenessReportPage() {
     estate !== "ALL" ||
     includeInactive ||
     statusFilter !== "ALL" ||
-    searchQuery.trim().length > 0;
+    searchQuery.trim().length > 0 ||
+    hasActiveTableControls;
 
   const summary = data?.summary;
   const dates = data?.dates ?? [];
   const monthGroups = data?.monthGroups ?? [];
   const weekGroups = data?.weekGroups ?? [];
+  const activeSortLabel = useMemo(
+    () => formatActiveSortLabel(tableSort, dates),
+    [tableSort, dates]
+  );
 
   return (
     <main className="min-w-0 w-full flex-1 pb-12">
@@ -782,6 +986,69 @@ export default function IotCompletenessReportPage() {
             </div>
           </div>
 
+          {/* Table Quick Filters and Sort Summary */}
+          {!error && !isLoading && data && data.devices.length > 0 && (
+            <TableFilterBar
+              fields={[
+                {
+                  id: `${tableFilterBaseId}-company`,
+                  label: "Perusahaan",
+                  value: activeTableCompany,
+                  options: tableCompanyOptions,
+                  allLabel: "Semua perusahaan",
+                  onChange: (val) => {
+                    setTableCompany(val);
+                    setTableEstate("");
+                    setTableBlock("");
+                  },
+                },
+                {
+                  id: `${tableFilterBaseId}-estate`,
+                  label: "Estate",
+                  value: activeTableEstate,
+                  options: tableEstateOptions,
+                  allLabel: "Semua estate",
+                  onChange: (val) => {
+                    setTableEstate(val);
+                    setTableBlock("");
+                  },
+                },
+                {
+                  id: `${tableFilterBaseId}-block`,
+                  label: "Blok",
+                  value: activeTableBlock,
+                  options: tableBlockOptions,
+                  allLabel: "Semua blok",
+                  onChange: setTableBlock,
+                },
+                {
+                  id: `${tableFilterBaseId}-category`,
+                  label: "Kategori kelengkapan",
+                  value: activeTableCategory,
+                  options: tableCategoryOptions,
+                  allLabel: "Semua kategori",
+                  optionLabels: CATEGORY_OPTION_LABELS,
+                  onChange: setTableCategory,
+                },
+                {
+                  id: `${tableFilterBaseId}-empty-day`,
+                  label: "Kondisi hari",
+                  value: tableEmptyDay,
+                  options: EMPTY_DAY_FILTER_OPTIONS,
+                  allLabel: "Semua kondisi hari",
+                  optionLabels: EMPTY_DAY_OPTION_LABELS,
+                  onChange: (val) => setTableEmptyDay(val as EmptyDayFilter),
+                },
+              ]}
+              shownCount={visibleDevices.length}
+              totalCount={baseFilteredDevices.length}
+              itemLabel="perangkat"
+              activeSortLabel={activeSortLabel}
+              hasActiveControls={hasActiveTableControls}
+              onReset={handleResetTableControls}
+            />
+          )}
+
           {/* Body States: Error / Loading / Empty / Table */}
           {error ? (
             <div className="p-5 bg-[#FFFDF5]">
@@ -873,24 +1140,33 @@ export default function IotCompletenessReportPage() {
                 <thead className="sticky top-0 z-30 bg-white">
                   {/* Tier 1: Bulan */}
                   <tr className="border-b-2 border-black">
-                    <th
+                    <SortableTh
+                      variant="light"
                       rowSpan={3}
-                      className="md:sticky md:left-0 md:z-40 bg-[#F4F0EA] px-3 py-2 text-center font-black uppercase text-black border-r-[3px] border-b-[3px] border-black w-[104px] min-w-[104px] md:shadow-[2px_0px_0px_0px_#000]"
-                    >
-                      Perusahaan
-                    </th>
-                    <th
+                      columnKey="companyCode"
+                      label="Perusahaan"
+                      sort={tableSort}
+                      onSort={handleSort}
+                      className="md:sticky md:left-0 md:z-40 bg-[#F4F0EA] border-r-[3px] border-b-[3px] border-black w-[104px] min-w-[104px] md:shadow-[2px_0px_0px_0px_#000]"
+                    />
+                    <SortableTh
+                      variant="light"
                       rowSpan={3}
-                      className="md:sticky md:left-[104px] md:z-40 bg-[#F4F0EA] px-3 py-2 text-center font-black uppercase text-black border-r-[3px] border-b-[3px] border-black w-[116px] min-w-[116px] md:shadow-[2px_0px_0px_0px_#000]"
-                    >
-                      Estate / Blok
-                    </th>
-                    <th
+                      columnKey="estate"
+                      label="Estate / Blok"
+                      sort={tableSort}
+                      onSort={handleSort}
+                      className="md:sticky md:left-[104px] md:z-40 bg-[#F4F0EA] border-r-[3px] border-b-[3px] border-black w-[116px] min-w-[116px] md:shadow-[2px_0px_0px_0px_#000]"
+                    />
+                    <SortableTh
+                      variant="light"
                       rowSpan={3}
-                      className="md:sticky md:left-[220px] md:z-40 bg-[#F4F0EA] px-3 py-2 text-left font-black uppercase text-black border-r-[3px] border-b-[3px] border-black w-[190px] min-w-[190px] md:shadow-[2px_0px_0px_0px_#000]"
-                    >
-                      Perangkat
-                    </th>
+                      columnKey="deviceName"
+                      label="Perangkat"
+                      sort={tableSort}
+                      onSort={handleSort}
+                      className="md:sticky md:left-[220px] md:z-40 bg-[#F4F0EA] border-r-[3px] border-b-[3px] border-black w-[190px] min-w-[190px] md:shadow-[2px_0px_0px_0px_#000]"
+                    />
 
                     {monthGroups.map((mg, idx) => (
                       <th
@@ -902,18 +1178,26 @@ export default function IotCompletenessReportPage() {
                       </th>
                     ))}
 
-                    <th
+                    <SortableTh
+                      variant="light"
                       rowSpan={3}
-                      className="px-3 py-2 text-center font-black uppercase text-black border-l-[3px] border-r-2 border-b-[3px] border-black bg-[#F4F0EA] min-w-[92px]"
-                    >
-                      Total jam
-                    </th>
-                    <th
+                      columnKey="totalFilledHours"
+                      label="Total jam"
+                      align="right"
+                      sort={tableSort}
+                      onSort={handleSort}
+                      className="border-l-[3px] border-r-2 border-b-[3px] border-black bg-[#F4F0EA] min-w-[108px]"
+                    />
+                    <SortableTh
+                      variant="light"
                       rowSpan={3}
-                      className="px-3 py-2 text-center font-black uppercase text-black border-b-[3px] border-black bg-[#F4F0EA] min-w-[96px]"
-                    >
-                      Kelengkapan
-                    </th>
+                      columnKey="completenessPct"
+                      label="Kelengkapan"
+                      align="right"
+                      sort={tableSort}
+                      onSort={handleSort}
+                      className="border-b-[3px] border-black bg-[#F4F0EA] min-w-[120px]"
+                    />
                   </tr>
 
                   {/* Tier 2: Minggu GIS */}
@@ -934,28 +1218,69 @@ export default function IotCompletenessReportPage() {
 
                   {/* Tier 3: Tanggal */}
                   <tr className="border-b-[3px] border-black bg-white">
-                    {dates.map((d) => (
-                      <th
-                        key={d.date}
-                        className={`px-1 py-1.5 text-center font-black text-[11px] text-black min-w-[44px] ${
-                          d.isTodayWib ? "bg-[#FFE600]" : "bg-white"
-                        } ${
-                          d.isEndOfWeek
-                            ? "border-r-[3px] border-black"
-                            : "border-r border-black/30"
-                        }`}
-                        title={`${d.date} (${d.weekShortName})`}
-                      >
-                        <div className="flex flex-col items-center gap-0.5 leading-none">
-                          <span className="font-mono tabular-nums">{d.day}</span>
-                          {d.isTodayWib && (
-                            <span className="rounded border border-black bg-white px-1 py-0.5 text-[8px] font-black uppercase text-black">
-                              Hari ini
+                    {dates.map((d) => {
+                      const dateSortKey: CompletenessSortKey = `date:${d.date}`;
+                      const isDateSorted = tableSort?.key === dateSortKey;
+                      const dateAriaSort: "ascending" | "descending" | "none" =
+                        isDateSorted
+                          ? tableSort.dir === "asc"
+                            ? "ascending"
+                            : "descending"
+                          : "none";
+                      const sortStateHint = isDateSorted
+                        ? tableSort.dir === "asc"
+                          ? ", saat ini urut terendah ke tertinggi"
+                          : ", saat ini urut tertinggi ke terendah"
+                        : "";
+
+                      return (
+                        <th
+                          key={d.date}
+                          scope="col"
+                          aria-sort={dateAriaSort}
+                          className={`p-0 text-center min-w-[46px] ${
+                            d.isEndOfWeek
+                              ? "border-r-[3px] border-black"
+                              : "border-r border-black/30"
+                          }`}
+                          title={`${d.date} (${d.weekShortName}). Klik untuk mengurutkan.`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleSort(dateSortKey)}
+                            aria-label={`Urutkan menurut tanggal ${d.day} ${d.monthName} ${d.year}${sortStateHint}`}
+                            className={`w-full min-h-[44px] px-1 py-1 flex flex-col items-center justify-center gap-0.5 text-[11px] font-black text-black transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-black focus-visible:outline-offset-[-2px] ${
+                              isDateSorted
+                                ? "bg-[#FFE600] hover:bg-[#FFF385]"
+                                : d.isTodayWib
+                                  ? "bg-[#FFF385] hover:bg-[#FFE600]"
+                                  : "bg-white hover:bg-[#FEF08A]"
+                            }`}
+                          >
+                            <span className="inline-flex items-center justify-center gap-0.5 leading-none">
+                              <span className="font-mono tabular-nums">{d.day}</span>
+                              {isDateSorted &&
+                                (tableSort.dir === "asc" ? (
+                                  <ArrowUp
+                                    className="h-3 w-3 shrink-0 stroke-[2.5]"
+                                    aria-hidden="true"
+                                  />
+                                ) : (
+                                  <ArrowDown
+                                    className="h-3 w-3 shrink-0 stroke-[2.5]"
+                                    aria-hidden="true"
+                                  />
+                                ))}
                             </span>
-                          )}
-                        </div>
-                      </th>
-                    ))}
+                            {d.isTodayWib && (
+                              <span className="rounded border border-black bg-[#FFE600] px-1 py-0.5 text-[8px] font-black uppercase leading-none text-black">
+                                Hari ini
+                              </span>
+                            )}
+                          </button>
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
 

@@ -11,6 +11,7 @@ export interface SortableThProps<K extends string> {
   onSort: (key: K) => void;
   align?: "left" | "right";
   variant?: "dark" | "light";
+  rowSpan?: number;
   className?: string;
 }
 
@@ -21,6 +22,7 @@ export function SortableTh<K extends string>({
   onSort,
   align = "left",
   variant = "dark",
+  rowSpan,
   className = "",
 }: SortableThProps<K>) {
   const isActive = sort?.key === columnKey;
@@ -39,7 +41,12 @@ export function SortableTh<K extends string>({
         ? "bg-[#FFE600] text-black hover:bg-[#FFF385] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black focus-visible:outline-offset-[-2px]"
         : "text-black hover:bg-[#FEF08A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-black focus-visible:outline-offset-[-2px]";
 
-  const thBg = variant === "dark" ? "bg-[#1E3A5F]" : "bg-slate-100";
+  const hasCustomBg = /\bbg-/.test(className);
+  const thBg = hasCustomBg
+    ? ""
+    : variant === "dark"
+      ? "bg-[#1E3A5F]"
+      : "bg-slate-100";
 
   const iconClass =
     variant === "dark"
@@ -53,13 +60,14 @@ export function SortableTh<K extends string>({
   return (
     <th
       scope="col"
+      rowSpan={rowSpan}
       aria-sort={ariaSort}
       className={`p-0 border-b-2 border-black whitespace-nowrap ${thBg} ${className}`.trim()}
     >
       <button
         type="button"
         onClick={() => onSort(columnKey)}
-        className={`w-full min-h-[44px] px-3 py-2 flex items-center gap-1.5 font-black uppercase text-[11px] whitespace-nowrap transition-colors ${
+        className={`w-full ${rowSpan && rowSpan > 1 ? "h-full " : ""}min-h-[44px] px-3 py-2 flex items-center gap-1.5 font-black uppercase text-[11px] whitespace-nowrap transition-colors ${
           align === "right" ? "justify-end text-right" : "justify-start text-left"
         } ${buttonTheme}`}
       >

@@ -4,10 +4,37 @@ import {
   borderThin,
   downloadExcelWorkbook,
 } from "./export-utils";
+import {
+  sortRows,
+  type SortState,
+  type SortValueType,
+} from "./tmat-accuracy-table";
 
 export type CompletenessStatus = "complete" | "high" | "low" | "empty";
 export type HourlySlotState = "filled" | "null_value" | "missing";
 export type CompletenessDisplayMode = "hours" | "percent";
+export type CompletenessStandardSortKey =
+  | "companyCode"
+  | "estate"
+  | "deviceName"
+  | "totalFilledHours"
+  | "completenessPct";
+export type CompletenessDateSortKey = `date:${string}`;
+export type CompletenessSortKey =
+  | CompletenessStandardSortKey
+  | CompletenessDateSortKey;
+export type EmptyDayFilter = "" | "has_empty" | "no_empty" | "has_full";
+
+export const COMPLETENESS_SORT_TYPES: Record<
+  CompletenessStandardSortKey,
+  SortValueType
+> = {
+  companyCode: "text",
+  estate: "text",
+  deviceName: "text",
+  totalFilledHours: "number",
+  completenessPct: "number",
+};
 
 export interface CompletenessDateColumn {
   date: string;
@@ -1133,4 +1160,58 @@ export function buildCompletenessClipboardData(
   html += `</tr></tfoot></table>`;
 
   return { html, tsv: tsvLines.join("\n") };
+}
+
+const idCollator = new Intl.Collator("id-ID", {
+  numeric: true,
+  sensitivity: "base",
+});
+
+export function matchesEmptyDayFilter(
+  row: CompletenessDeviceRow,
+  filter: EmptyDayFilter
+): boolean {
+  if (filter === "") return true;
+  if (filter === "has_empty") return row.emptyDaysCount > 0;
+  if (filter === "no_empty") return row.emptyDaysCount === 0;
+  return row.fullDaysCount > 0;
+}
+
+export function sortCompletenessDevices(
+  rows: readonly CompletenessDeviceRow[],
+  sort: SortState<CompletenessSortKey> | null
+): CompletenessDeviceRow[] {
+  if (!sort) return [...rows];
+
+  const factor = sort.dir === "asc" ? 1 : -1;
+
+  if (sort.key.startsWith("date:")) {
+    const dateStr = sort.key.slice(5);
+    return [...rows].sort((a, b) => {
+      const valA = a.dailyCounts[dateStr] ?? 0;
+      const valB = b.dailyCounts[dateStr] ?? 0;
+      if (valA !== valB) {
+        return (valA - valB) * factor;
+      }
+      const cmpCompany = idCollator.compare(a.companyCode, b.companyCode);
+      if (cmpCompany !== 0) return cmpCompany;
+      const cmpEstate = idCollator.compare(a.estate, b.estate);
+      if (cmpEstate !== 0) return cmpEstate;
+      return idCollator.compare(a.deviceName, b.deviceName);
+    });
+  }
+
+  if (sort.key === "estate") {
+    return [...rows].sort((a, b) => {
+      const cmpEstate = idCollator.compare(a.estate, b.estate) * factor;
+      if (cmpEstate !== 0) return cmpEstate;
+      return idCollator.compare(a.block, b.block) * factor;
+    });
+  }
+
+  return sortRows(
+    rows,
+    sort as SortState<CompletenessStandardSortKey>,
+    COMPLETENESS_SORT_TYPES
+  );
 }
