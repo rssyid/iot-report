@@ -400,5 +400,68 @@ export const tmatAccuracySyncBatches = pgTable("tmat_accuracy_sync_batches", {
   finishedAt: timestamp("finished_at", { withTimezone: true }),
 });
 
+export const tmasWaStations = pgTable("tmas_wa_stations", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  stationKey: varchar("station_key", { length: 50 }).notNull().unique(),
+  displayOrder: integer("display_order").notNull().default(0),
+  locationLabel: text("location_label").notNull(),
+  chartTitle: text("chart_title").notNull(),
+  companyCode: varchar("company_code", { length: 30 }).notNull().default("PT.THIP"),
+  deviceId: varchar("device_id", { length: 40 }).notNull(),
+  deviceName: text("device_name").notNull(),
+  yMin: numeric("y_min", { precision: 8, scale: 2 }).notNull(),
+  yMax: numeric("y_max", { precision: 8, scale: 2 }).notNull(),
+  yStep: numeric("y_step", { precision: 8, scale: 2 }).notNull(),
+  showRightAxis: boolean("show_right_axis").notNull().default(false),
+  showZeroLine: boolean("show_zero_line").notNull().default(false),
+  maxLineValue: numeric("max_line_value", { precision: 8, scale: 2 }).notNull(),
+  bandMin: numeric("band_min", { precision: 8, scale: 2 }).notNull(),
+  bandMax: numeric("band_max", { precision: 8, scale: 2 }).notNull(),
+  captionTemplate: text("caption_template")
+    .notNull()
+    .default("Berikut Grafik Pasang Surut {location}, {date}"),
+  active: boolean("active").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const tmasWaHourly = pgTable(
+  "tmas_wa_hourly",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    stationKey: varchar("station_key", { length: 50 })
+      .notNull()
+      .references(() => tmasWaStations.stationKey, { onDelete: "cascade" }),
+    recordDate: date("record_date").notNull(),
+    recordHour: integer("record_hour").notNull(),
+    rawValueM: numeric("raw_value_m", { precision: 8, scale: 4 }),
+    manualValueM: numeric("manual_value_m", { precision: 8, scale: 4 }),
+    battery: numeric("battery", { precision: 8, scale: 2 }),
+    signal: numeric("signal", { precision: 8, scale: 2 }),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("tmas_wa_hourly_station_date_hour_unique").on(
+      table.stationKey,
+      table.recordDate,
+      table.recordHour
+    ),
+    index("tmas_wa_hourly_station_date_idx").on(table.stationKey, table.recordDate),
+  ]
+);
+
+export const tmasWaSyncLogs = pgTable("tmas_wa_sync_logs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  reportDate: date("report_date").notNull(),
+  upstreamSyncTriggered: boolean("upstream_sync_triggered").notNull().default(false),
+  upstreamSyncMethod: varchar("upstream_sync_method", { length: 80 }),
+  upstreamLastSyncAt: timestamp("upstream_last_sync_at", { withTimezone: true }),
+  rowsUpserted: integer("rows_upserted").notNull().default(0),
+  status: varchar("status", { length: 20 }).notNull().default("completed"),
+  warningMessage: text("warning_message"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+
 
 

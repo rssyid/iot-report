@@ -2210,6 +2210,151 @@ export const openApiSpec: OpenApiSpec = {
       },
     },
 
+    "/api/report/whatsapp-daily": {
+      get: {
+        tags: ["Laporan"],
+        summary: "Ambil data laporan harian WhatsApp (pasang surut TMAS)",
+        description:
+          "Memuat konfigurasi grafik stasiun, data TMAS per jam (sensor asli, editan manual, dan interpolasi linear), serta status sinkronisasi terakhir untuk tanggal laporan (default H-1 WIB).",
+        operationId: "getWhatsappDailyReport",
+        parameters: [
+          {
+            name: "date",
+            in: "query",
+            schema: { type: "string", format: "date", example: "2026-12-16" },
+            description: "Tanggal data laporan format YYYY-MM-DD (default kemarin WIB).",
+          },
+        ],
+        responses: {
+          "200": { description: "Data laporan harian WhatsApp berhasil dimuat." },
+          "400": { description: "Format tanggal tidak valid." },
+          "500": { description: "Gagal memuat data laporan." },
+        },
+      },
+    },
+
+    "/api/report/whatsapp-daily/sync": {
+      post: {
+        tags: ["Laporan"],
+        summary: "Picu Sync data GIS-IoT dan tarik TMAS Holykell terbaru",
+        description:
+          "Memicu proses Sync data di portal GIS-IoT (jika kredensial tersedia), membaca timestamp GetLastSync, lalu menarik data GetMonthlyTMASHolykell 7 hari terakhir dan menyimpannya ke PostgreSQL tanpa menimpa editan manual.",
+        operationId: "syncWhatsappDailyReport",
+        requestBody: {
+          required: false,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  date: { type: "string", format: "date", example: "2026-12-16" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "Sinkronisasi data selesai dan laporan terbaru dikembalikan." },
+          "400": { description: "Format tanggal tidak valid." },
+          "500": { description: "Sinkronisasi gagal." },
+        },
+      },
+    },
+
+    "/api/report/whatsapp-daily/values": {
+      patch: {
+        tags: ["Laporan"],
+        summary: "Simpan editan manual 24 jam atau reset ke data asli sensor",
+        description:
+          "Memperbarui kolom manual_value_m per jam pada tanggal tertentu untuk penyesuaian grafik WhatsApp, atau menghapus seluruh editan manual dengan resetAll: true.",
+        operationId: "patchWhatsappDailyValues",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["stationKey", "date"],
+                properties: {
+                  stationKey: { type: "string", example: "simpang_kanan" },
+                  date: { type: "string", format: "date", example: "2026-12-16" },
+                  resetAll: { type: "boolean" },
+                  updates: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        hour: { type: "integer", minimum: 0, maximum: 23 },
+                        manualValueM: { type: "number" },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "Nilai 24 jam berhasil diperbarui." },
+          "400": { description: "Payload tidak valid." },
+          "404": { description: "Stasiun tidak ditemukan." },
+        },
+      },
+    },
+
+    "/api/report/whatsapp-daily/config": {
+      patch: {
+        tags: ["Laporan"],
+        summary: "Perbarui konfigurasi visual grafik stasiun WhatsApp",
+        description:
+          "Mengubah judul grafik, nama lokasi, template caption, batas sumbu Y, garis Maximal, dan pita biru pada tabel tmas_wa_stations.",
+        operationId: "patchWhatsappDailyConfig",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: [
+                  "stationKey",
+                  "locationLabel",
+                  "chartTitle",
+                  "yMin",
+                  "yMax",
+                  "yStep",
+                  "showRightAxis",
+                  "showZeroLine",
+                  "maxLineValue",
+                  "bandMin",
+                  "bandMax",
+                  "captionTemplate",
+                ],
+                properties: {
+                  stationKey: { type: "string", example: "simpang_kanan" },
+                  locationLabel: { type: "string" },
+                  chartTitle: { type: "string" },
+                  yMin: { type: "number" },
+                  yMax: { type: "number" },
+                  yStep: { type: "number" },
+                  showRightAxis: { type: "boolean" },
+                  showZeroLine: { type: "boolean" },
+                  maxLineValue: { type: "number" },
+                  bandMin: { type: "number" },
+                  bandMax: { type: "number" },
+                  captionTemplate: { type: "string" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "Konfigurasi grafik berhasil disimpan." },
+          "400": { description: "Parameter konfigurasi tidak valid." },
+          "404": { description: "Stasiun tidak ditemukan." },
+        },
+      },
+    },
+
     "/api/system/status": {
       get: {
         tags: ["Sistem"],

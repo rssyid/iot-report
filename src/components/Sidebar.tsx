@@ -23,6 +23,7 @@ import {
   Clock,
   Activity,
   ClipboardCheck,
+  MessageSquare,
 } from "lucide-react";
 
 type SubMenuItem = {
@@ -66,6 +67,7 @@ const navigationConfig: MenuItem[] = [
       { title: "Laporan IoT", href: "/report/iot", icon: Database },
       { title: "Akurasi TMAT", href: "/report/tmat-accuracy", icon: Activity },
       { title: "Kelengkapan IoT", href: "/report/iot-completeness", icon: ClipboardCheck },
+      { title: "Laporan Harian WA", href: "/report/whatsapp-daily", icon: MessageSquare },
     ],
   },
   {
