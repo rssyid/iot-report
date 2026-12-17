@@ -613,99 +613,97 @@ export async function syncCoverageToDatabase(
   const manuals = Array.from(manualMap.values());
   const rains = Array.from(rainMap.values());
 
-  await upsertInChunks(stations, 250, async (slice) => {
-    await db
-      .insert(tmatAccuracyStations)
-      .values(slice)
-      .onConflictDoUpdate({
-        target: tmatAccuracyStations.pieRecordId,
-        set: {
-          coverage: sql`EXCLUDED.coverage`,
-          estCode: sql`EXCLUDED.est_code`,
-          estNewCode: sql`EXCLUDED.est_new_code`,
-          estDesc: sql`EXCLUDED.est_desc`,
-          block: sql`EXCLUDED.block`,
-          typeUnit: sql`EXCLUDED.type_unit`,
-          awlType: sql`EXCLUDED.awl_type`,
-          deviceId: sql`EXCLUDED.device_id`,
-          deviceName: sql`EXCLUDED.device_name`,
-          activeCalibrasiM: sql`EXCLUDED.active_calibrasi_m`,
-          latestCalibStartAt: sql`EXCLUDED.latest_calib_start_at`,
-          updatedAt: sql`EXCLUDED.updated_at`,
-        },
-      });
-  });
-
-  await upsertInChunks(calibs, 250, async (slice) => {
-    await db
-      .insert(tmatAccuracyCalibrations)
-      .values(slice)
-      .onConflictDoUpdate({
-        target: [
-          tmatAccuracyCalibrations.pieRecordId,
-          tmatAccuracyCalibrations.pzoiotStationId,
-          tmatAccuracyCalibrations.startAt,
-          tmatAccuracyCalibrations.deviceId,
-        ],
-        set: {
-          calibrasiM: sql`EXCLUDED.calibrasi_m`,
-        },
-      });
-  });
-
-  await upsertInChunks(iots, 250, async (slice) => {
-    await db
-      .insert(tmatAccuracyIot)
-      .values(slice)
-      .onConflictDoUpdate({
-        target: [
-          tmatAccuracyIot.pieRecordId,
-          tmatAccuracyIot.deviceId,
-          tmatAccuracyIot.recordAt,
-        ],
-        set: {
-          valueFinalCm: sql`EXCLUDED.value_final_cm`,
-          calibrasiFinalM: sql`EXCLUDED.calibrasi_final_m`,
-        },
-      });
-  });
-
-  await upsertInChunks(manuals, 250, async (slice) => {
-    await db
-      .insert(tmatAccuracyManual)
-      .values(slice)
-      .onConflictDoUpdate({
-        target: [
-          tmatAccuracyManual.sourceId,
-          tmatAccuracyManual.pieRecordId,
-          tmatAccuracyManual.measuredAt,
-        ],
-        set: {
-          ketinggianCm: sql`EXCLUDED.ketinggian_cm`,
-          kondisi: sql`EXCLUDED.kondisi`,
-          weekNum: sql`EXCLUDED.week_num`,
-          monthName: sql`EXCLUDED.month_name`,
-        },
-      });
-  });
-
-  await upsertInChunks(rains, 250, async (slice) => {
-    await db
-      .insert(tmatAccuracyRain)
-      .values(slice)
-      .onConflictDoUpdate({
-        target: [
-          tmatAccuracyRain.coverage,
-          tmatAccuracyRain.estCode,
-          tmatAccuracyRain.estNewCode,
-          tmatAccuracyRain.stationId,
-          tmatAccuracyRain.recordedAt,
-        ],
-        set: {
-          rainfallMm: sql`EXCLUDED.rainfall_mm`,
-        },
-      });
-  });
+  await Promise.all([
+    upsertInChunks(stations, 500, async (slice) => {
+      await db
+        .insert(tmatAccuracyStations)
+        .values(slice)
+        .onConflictDoUpdate({
+          target: tmatAccuracyStations.pieRecordId,
+          set: {
+            coverage: sql`EXCLUDED.coverage`,
+            estCode: sql`EXCLUDED.est_code`,
+            estNewCode: sql`EXCLUDED.est_new_code`,
+            estDesc: sql`EXCLUDED.est_desc`,
+            block: sql`EXCLUDED.block`,
+            typeUnit: sql`EXCLUDED.type_unit`,
+            awlType: sql`EXCLUDED.awl_type`,
+            deviceId: sql`EXCLUDED.device_id`,
+            deviceName: sql`EXCLUDED.device_name`,
+            activeCalibrasiM: sql`EXCLUDED.active_calibrasi_m`,
+            latestCalibStartAt: sql`EXCLUDED.latest_calib_start_at`,
+            updatedAt: sql`EXCLUDED.updated_at`,
+          },
+        });
+    }),
+    upsertInChunks(calibs, 500, async (slice) => {
+      await db
+        .insert(tmatAccuracyCalibrations)
+        .values(slice)
+        .onConflictDoUpdate({
+          target: [
+            tmatAccuracyCalibrations.pieRecordId,
+            tmatAccuracyCalibrations.pzoiotStationId,
+            tmatAccuracyCalibrations.startAt,
+            tmatAccuracyCalibrations.deviceId,
+          ],
+          set: {
+            calibrasiM: sql`EXCLUDED.calibrasi_m`,
+          },
+        });
+    }),
+    upsertInChunks(iots, 500, async (slice) => {
+      await db
+        .insert(tmatAccuracyIot)
+        .values(slice)
+        .onConflictDoUpdate({
+          target: [
+            tmatAccuracyIot.pieRecordId,
+            tmatAccuracyIot.deviceId,
+            tmatAccuracyIot.recordAt,
+          ],
+          set: {
+            valueFinalCm: sql`EXCLUDED.value_final_cm`,
+            calibrasiFinalM: sql`EXCLUDED.calibrasi_final_m`,
+          },
+        });
+    }),
+    upsertInChunks(manuals, 500, async (slice) => {
+      await db
+        .insert(tmatAccuracyManual)
+        .values(slice)
+        .onConflictDoUpdate({
+          target: [
+            tmatAccuracyManual.sourceId,
+            tmatAccuracyManual.pieRecordId,
+            tmatAccuracyManual.measuredAt,
+          ],
+          set: {
+            ketinggianCm: sql`EXCLUDED.ketinggian_cm`,
+            kondisi: sql`EXCLUDED.kondisi`,
+            weekNum: sql`EXCLUDED.week_num`,
+            monthName: sql`EXCLUDED.month_name`,
+          },
+        });
+    }),
+    upsertInChunks(rains, 500, async (slice) => {
+      await db
+        .insert(tmatAccuracyRain)
+        .values(slice)
+        .onConflictDoUpdate({
+          target: [
+            tmatAccuracyRain.coverage,
+            tmatAccuracyRain.estCode,
+            tmatAccuracyRain.estNewCode,
+            tmatAccuracyRain.stationId,
+            tmatAccuracyRain.recordedAt,
+          ],
+          set: {
+            rainfallMm: sql`EXCLUDED.rainfall_mm`,
+          },
+        });
+    }),
+  ]);
 
   return {
     coverage: region,

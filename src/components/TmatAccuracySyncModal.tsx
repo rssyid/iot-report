@@ -5,6 +5,7 @@ import { Activity, RefreshCw } from "lucide-react";
 import NeoModal from "@/components/ui/NeoModal";
 import InlineAlert from "@/components/ui/InlineAlert";
 import {
+  CHUNK_DAYS,
   DEFAULT_COVERAGES,
   getDefault30DayRangeWib,
 } from "@/lib/tmat-accuracy-engine";
@@ -25,6 +26,49 @@ interface SyncProgressState {
   iotRows: number;
   manualRows: number;
   rainRows: number;
+}
+
+function addDaysYmd(ymd: string, days: number): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return dt.toISOString().slice(0, 10);
+}
+
+function buildClientDateChunks(
+  startDateStr: string,
+  endDateStr: string
+): Array<{ start: string; end: string }> {
+  const chunks: Array<{ start: string; end: string }> = [];
+  let cur = startDateStr;
+  while (cur <= endDateStr) {
+    const cand = addDaysYmd(cur, CHUNK_DAYS - 1);
+    const nxt = cand <= endDateStr ? cand : endDateStr;
+    chunks.push({ start: cur, end: nxt });
+    cur = addDaysYmd(nxt, 1);
+  }
+  return chunks;
+}
+
+async function readJsonSafe(
+  res: Response,
+  fallbackLabel: string
+): Promise<Record<string, unknown>> {
+  const text = await res.text();
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    if (res.status === 504 || res.status === 502) {
+      throw new Error(
+        `Permintaan ke server melebihi batas waktu (HTTP ${res.status}).`
+      );
+    }
+    const cleanHead = text.replace(/<[^>]+>/g, " ").trim().slice(0, 140);
+    throw new Error(
+      cleanHead
+        ? `${fallbackLabel} (HTTP ${res.status}): ${cleanHead}`
+        : `${fallbackLabel} (HTTP ${res.status}).`
+    );
+  }
 }
 
 export default function TmatAccuracySyncModal({
@@ -126,17 +170,25 @@ export default function TmatAccuracySyncModal({
           endDate: range.endDate,
         }),
       });
-      const startJson = await startRes.json();
+      const startJson = await readJsonSafe(
+        startRes,
+        "Gagal memulai sesi sinkronisasi GIS-IoT"
+      );
       if (!startRes.ok) {
         throw new Error(
-          startJson.error || "Gagal memulai sesi sinkronisasi GIS-IoT."
+          (typeof startJson.error === "string" && startJson.error) ||
+            "Gagal memulai sesi sinkronisasi GIS-IoT."
         );
       }
 
-      activeBatchId = startJson.batchId as string;
+      activeBatchId = String(startJson.batchId || "");
       const targetCoverages: string[] = Array.isArray(startJson.coverages)
-        ? startJson.coverages
+        ? (startJson.coverages as string[])
         : [coverage];
+
+      const chunks = buildClientDateChunks(range.startDate, range.endDate);
+      const totalSteps = targetCoverages.length * chunks.length;
+      let stepIndex = 0;
 
       let totals = {
         stationsCount: 0,
@@ -152,56 +204,87 @@ export default function TmatAccuracySyncModal({
         }
 
         const cov = targetCoverages[i];
-        setProgress({
-          current: i + 1,
-          total: targetCoverages.length,
-          currentCoverage: cov,
-          ...totals,
-        });
+        let covHadError = false;
+        let latestCovStations = 0;
 
-        try {
-          const covRes = await fetch("/api/report/tmat-accuracy/sync", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              action: "sync-coverage",
-              batchId: activeBatchId,
-              coverage: cov,
-              startDate: range.startDate,
-              endDate: range.endDate,
-            }),
-          });
-          const covJson = await covRes.json();
-          if (!covRes.ok) {
-            throw new Error(covJson.error || `Gagal menarik data ${cov}.`);
+        for (let cIdx = 0; cIdx < chunks.length; cIdx++) {
+          if (cancelRef.current) {
+            stepErrors.push("Sinkronisasi dihentikan oleh pengguna.");
+            covHadError = true;
+            break;
           }
 
-          successCount += 1;
-          const r = covJson.result || {};
-          totals = {
-            stationsCount: totals.stationsCount + (r.stationsCount || 0),
-            iotRows: totals.iotRows + (r.iotRows || 0),
-            manualRows: totals.manualRows + (r.manualRows || 0),
-            rainRows: totals.rainRows + (r.rainRows || 0),
-          };
+          const chunk = chunks[cIdx];
+          stepIndex += 1;
+          const isLastChunk = cIdx === chunks.length - 1;
+
           setProgress({
-            current: i + 1,
-            total: targetCoverages.length,
-            currentCoverage: cov,
+            current: stepIndex,
+            total: totalSteps,
+            currentCoverage: `${cov} (${chunk.start} s.d. ${chunk.end})`,
             ...totals,
           });
-        } catch (err) {
+
+          try {
+            const covRes = await fetch("/api/report/tmat-accuracy/sync", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "sync-coverage",
+                batchId: activeBatchId,
+                coverage: cov,
+                startDate: chunk.start,
+                endDate: chunk.end,
+                countCoverageSuccess: isLastChunk && !covHadError,
+              }),
+            });
+            const covJson = await readJsonSafe(
+              covRes,
+              `Gagal menarik data ${cov}`
+            );
+            if (!covRes.ok) {
+              throw new Error(
+                (typeof covJson.error === "string" && covJson.error) ||
+                  `Gagal menarik data ${cov}.`
+              );
+            }
+
+            const r = (covJson.result || {}) as Record<string, number>;
+            if (r.stationsCount && r.stationsCount > latestCovStations) {
+              totals.stationsCount += r.stationsCount - latestCovStations;
+              latestCovStations = r.stationsCount;
+            }
+            totals = {
+              stationsCount: totals.stationsCount,
+              iotRows: totals.iotRows + (r.iotRows || 0),
+              manualRows: totals.manualRows + (r.manualRows || 0),
+              rainRows: totals.rainRows + (r.rainRows || 0),
+            };
+            setProgress({
+              current: stepIndex,
+              total: totalSteps,
+              currentCoverage: `${cov} (${chunk.start} s.d. ${chunk.end})`,
+              ...totals,
+            });
+          } catch (err) {
+            covHadError = true;
+            stepErrors.push(
+              `${cov} (${chunk.start}..${chunk.end}): ${err instanceof Error ? err.message : String(err)}`
+            );
+          }
+        }
+
+        if (covHadError) {
           failedCount += 1;
-          stepErrors.push(
-            `${cov}: ${err instanceof Error ? err.message : String(err)}`
-          );
+        } else {
+          successCount += 1;
         }
       }
 
       const finalStatus =
         failedCount === 0 && !cancelRef.current
           ? "completed"
-          : successCount > 0
+          : successCount > 0 || totals.iotRows > 0
             ? "partial"
             : "failed";
 
@@ -229,7 +312,7 @@ export default function TmatAccuracySyncModal({
 
       if (stepErrors.length > 0) {
         setWarnings(stepErrors);
-        if (successCount > 0) {
+        if (successCount > 0 || totals.iotRows > 0) {
           onSuccess();
         } else {
           setError(stepErrors[0]);
@@ -317,13 +400,13 @@ export default function TmatAccuracySyncModal({
         {warnings.length > 0 && !error && (
           <InlineAlert
             variant="warning"
-            title="Sebagian coverage mengalami kendala"
+            title="Sebagian tahap mengalami kendala"
             message={warnings.join(" | ")}
           />
         )}
 
         <p className="text-xs font-bold text-slate-700 leading-relaxed">
-          Data stasiun KLHK, riwayat kalibrasi, bacaan sensor IoT, pengukuran manual mingguan, dan curah hujan diambil dari server GIS-IoT lalu disimpan idempoten ke database.
+          Data stasiun KLHK, riwayat kalibrasi, bacaan sensor IoT, pengukuran manual mingguan, dan curah hujan diambil bertahap per 7 hari dari server GIS-IoT lalu disimpan idempoten ke database.
         </p>
 
         <div>

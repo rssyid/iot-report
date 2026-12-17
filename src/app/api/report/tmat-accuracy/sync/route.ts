@@ -17,6 +17,8 @@ import {
 import { ensureTmatAccuracyTables } from "@/lib/tmat-accuracy-ddl";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
+export const fetchCache = "force-no-store";
 export const maxDuration = 60;
 
 const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -27,6 +29,7 @@ const syncBodySchema = z.object({
   startDate: z.string().regex(YMD_RE, "Format tanggal mulai harus YYYY-MM-DD").optional(),
   endDate: z.string().regex(YMD_RE, "Format tanggal selesai harus YYYY-MM-DD").optional(),
   batchId: z.string().uuid().optional(),
+  countCoverageSuccess: z.boolean().optional(),
   status: z.enum(["completed", "partial", "failed"]).optional(),
   errorMessage: z.string().max(1000).optional(),
 });
@@ -157,11 +160,16 @@ export async function POST(req: Request) {
           endDate
         );
 
+        const countCoverage = body.countCoverageSuccess !== false;
         await db
           .update(tmatAccuracySyncBatches)
           .set({
-            successCount: drizzleSql`${tmatAccuracySyncBatches.successCount} + 1`,
-            stationsCount: drizzleSql`${tmatAccuracySyncBatches.stationsCount} + ${result.stationsCount}`,
+            successCount: countCoverage
+              ? drizzleSql`${tmatAccuracySyncBatches.successCount} + 1`
+              : tmatAccuracySyncBatches.successCount,
+            stationsCount: countCoverage
+              ? drizzleSql`${tmatAccuracySyncBatches.stationsCount} + ${result.stationsCount}`
+              : tmatAccuracySyncBatches.stationsCount,
             iotRows: drizzleSql`${tmatAccuracySyncBatches.iotRows} + ${result.iotRows}`,
             manualRows: drizzleSql`${tmatAccuracySyncBatches.manualRows} + ${result.manualRows}`,
             rainRows: drizzleSql`${tmatAccuracySyncBatches.rainRows} + ${result.rainRows}`,
